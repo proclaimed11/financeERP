@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="380" viewBox="0 0 600 380">
+  <rect width="600" height="380" rx="18" fill="#f4f6f8" stroke="#c9d1d9" stroke-width="2"/>
+  <rect x="32" y="32" width="150" height="190" rx="10" fill="#dfe5ea"/>
+  <circle cx="107" cy="105" r="38" fill="#b8c2cc"/>
+  <rect x="62" y="155" width="90" height="48" rx="24" fill="#b8c2cc"/>
+  <text x="210" y="70" font-family="Arial, sans-serif" font-size="26" font-weight="bold" fill="#334155">SAMPLE DOCUMENT</text>
+  <text x="210" y="105" font-family="Arial, sans-serif" font-size="15" fill="#64748b">Demo file. This template has no backend,</text>
+  <text x="210" y="127" font-family="Arial, sans-serif" font-size="15" fill="#64748b">so every uploaded file shows this preview.</text>
+  <rect x="210" y="160" width="330" height="12" rx="6" fill="#dfe5ea"/>
+  <rect x="210" y="185" width="280" height="12" rx="6" fill="#dfe5ea"/>
+  <rect x="210" y="210" width="300" height="12" rx="6" fill="#dfe5ea"/>
+  <rect x="32" y="260" width="536" height="2" fill="#dfe5ea"/>
+  <text x="32" y="310" font-family="Courier New, monospace" font-size="18" fill="#94a3b8">ID&lt;&lt;DEMO&lt;&lt;FUNDORA&lt;&lt;0000000000&lt;&lt;&lt;</text>
+</svg>

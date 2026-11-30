@@ -1,0 +1,703 @@
+@layer theme, base, mantine, mantine-datatable, components, utilities;
+@import "tailwindcss";
+
+html {
+  /* every rem size (Mantine and Tailwind) scales from this; was 14.29px, about 5% smaller now */
+  font-size: 14.7px;
+}
+
+@theme {
+  --font-sans: 'Source Sans 3 Variable', sans-serif;
+  --font-heading: 'Source Sans 3 Variable', sans-serif;
+}
+
+@theme inline {
+  --color-brand: var(--app-brand);
+  --color-brand-deep: var(--app-brand-deep);
+  --color-brand-dark: var(--app-brand-dark);
+  --color-brand-light: var(--app-brand-light);
+  --color-brand-subtle: var(--app-brand-subtle);
+  --color-sidebar-highlight: var(--app-sidebar-highlight);
+  --color-sidebar-indicator: var(--app-sidebar-indicator);
+  --color-sidebar-background: var(--app-sidebar-background);
+  --color-sidebar-text: var(--app-sidebar-text);
+  --color-sidebar-muted: var(--app-sidebar-muted);
+  --color-sidebar-border: var(--app-sidebar-border);
+  --color-sidebar-highlight-text: var(--app-sidebar-highlight-text);
+  --color-sidebar-avatar: var(--app-sidebar-avatar);
+  --color-sidebar-avatar-text: var(--app-sidebar-avatar-text);
+  --color-content-background: var(--app-content-background);
+  --color-loader: var(--app-loader);
+}
+
+.scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
+
+.botanical-header-skin {
+  position: relative;
+  isolation: isolate;
+  --botanical-accent: var(--app-brand);
+  --botanical-light: color-mix(in srgb, var(--botanical-accent) 16%, white);
+}
+
+.botanical-header-skin::before {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  content: "";
+  inset: 0 0 auto;
+  height: 124px;
+  background-color: #fff;
+  background-image:
+    radial-gradient(ellipse 180px 40px at 18% 100%, var(--botanical-light) 0 62%, transparent 65%),
+    radial-gradient(ellipse 120px 28px at 55% 94%, var(--botanical-light) 0 62%, transparent 66%),
+    radial-gradient(ellipse 90px 23px at 36% 72%, var(--botanical-light) 0 58%, transparent 63%),
+    radial-gradient(ellipse 180px 40px at 82% 100%, var(--botanical-light) 0 62%, transparent 65%),
+    radial-gradient(ellipse 120px 28px at 45% 94%, var(--botanical-light) 0 62%, transparent 66%),
+    radial-gradient(ellipse 90px 23px at 64% 72%, var(--botanical-light) 0 58%, transparent 63%),
+    radial-gradient(circle at center, transparent 0 5px, var(--botanical-light) 5.5px 6.5px, transparent 7px),
+    radial-gradient(circle at center, transparent 0 5px, var(--botanical-light) 5.5px 6.5px, transparent 7px),
+    radial-gradient(circle, var(--botanical-light) 1.2px, transparent 1.8px),
+    radial-gradient(circle, var(--botanical-light) 1px, transparent 1.6px),
+    radial-gradient(ellipse 17px 6px at center, var(--botanical-light) 0 58%, transparent 68%),
+    radial-gradient(ellipse 13px 5px at center, var(--botanical-light) 0 58%, transparent 68%),
+    radial-gradient(ellipse 17px 6px at center, var(--botanical-light) 0 58%, transparent 68%),
+    radial-gradient(ellipse 13px 5px at center, var(--botanical-light) 0 58%, transparent 68%),
+    radial-gradient(ellipse 20px 42px at 50% 100%, var(--botanical-light) 0 62%, transparent 65%),
+    radial-gradient(circle at center, transparent 0 3px, var(--botanical-light) 3.5px 4.5px, transparent 5px),
+    radial-gradient(circle at center, transparent 0 3px, var(--botanical-light) 3.5px 4.5px, transparent 5px),
+    radial-gradient(circle at center, transparent 0 3px, var(--botanical-light) 3.5px 4.5px, transparent 5px),
+    radial-gradient(circle at center, transparent 0 3px, var(--botanical-light) 3.5px 4.5px, transparent 5px);
+  background-size:
+    270px 74px,
+    250px 66px,
+    190px 60px,
+    270px 74px,
+    250px 66px,
+    190px 60px,
+    30px 30px,
+    30px 30px,
+    40px 34px,
+    34px 29px,
+    40px 20px,
+    32px 18px,
+    40px 20px,
+    32px 18px,
+    44px 60px,
+    12px 12px,
+    12px 12px,
+    12px 12px,
+    12px 12px;
+  background-position:
+    left 14rem bottom,
+    left calc(14rem + 65px) bottom,
+    left calc(14rem + 12px) bottom,
+    right 14rem bottom,
+    right calc(14rem + 65px) bottom,
+    right calc(14rem + 12px) bottom,
+    8% 65%,
+    92% 65%,
+    7% 68%,
+    92% 72%,
+    left calc(14rem + 20px) bottom 25px,
+    left calc(14rem + 62px) bottom 43px,
+    right calc(14rem + 20px) bottom 25px,
+    right calc(14rem + 62px) bottom 43px,
+    82.3% bottom,
+    40% 52%,
+    45% 64%,
+    55% 64%,
+    60% 52%;
+  background-repeat: no-repeat;
+}
+
+.botanical-header-skin::after {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  content: "";
+  inset: 0 0 auto;
+  height: 124px;
+  background-image:
+    repeating-radial-gradient(ellipse at 0% 100%, transparent 0 7px, var(--botanical-light) 8px 9px, transparent 10px 14px),
+    repeating-radial-gradient(ellipse at 100% 100%, transparent 0 7px, var(--botanical-light) 8px 9px, transparent 10px 14px),
+    repeating-linear-gradient(138deg, transparent 0 8px, var(--botanical-light) 8.5px 9px, transparent 9.5px 15px),
+    repeating-linear-gradient(42deg, transparent 0 8px, var(--botanical-light) 8.5px 9px, transparent 9.5px 15px),
+    radial-gradient(circle, var(--botanical-light) 1.4px, transparent 1.9px),
+    radial-gradient(circle, var(--botanical-light) 1.2px, transparent 1.7px),
+    conic-gradient(from 22.5deg at 50% 50%, transparent 0deg 15deg, var(--botanical-light) 15deg 40deg, transparent 40deg 60deg, var(--botanical-light) 60deg 85deg, transparent 85deg 105deg, var(--botanical-light) 105deg 130deg, transparent 130deg 150deg, var(--botanical-light) 150deg 175deg, transparent 175deg 195deg, var(--botanical-light) 195deg 220deg, transparent 220deg 240deg, var(--botanical-light) 240deg 265deg, transparent 265deg 285deg, var(--botanical-light) 285deg 310deg, transparent 310deg 330deg, var(--botanical-light) 330deg 355deg, transparent 355deg),
+    conic-gradient(from 22.5deg at 50% 50%, transparent 0deg 15deg, var(--botanical-light) 15deg 40deg, transparent 40deg 60deg, var(--botanical-light) 60deg 85deg, transparent 85deg 105deg, var(--botanical-light) 105deg 130deg, transparent 130deg 150deg, var(--botanical-light) 150deg 175deg, transparent 175deg 195deg, var(--botanical-light) 195deg 220deg, transparent 220deg 240deg, var(--botanical-light) 240deg 265deg, transparent 265deg 285deg, var(--botanical-light) 285deg 310deg, transparent 310deg 330deg, var(--botanical-light) 330deg 355deg, transparent 355deg),
+    linear-gradient(135deg, transparent 48%, var(--botanical-light) 49% 51%, transparent 52%),
+    linear-gradient(45deg, transparent 48%, var(--botanical-light) 49% 51%, transparent 52%),
+    radial-gradient(circle, var(--botanical-light) 2px, transparent 2.7px),
+    radial-gradient(circle, var(--botanical-light) 2px, transparent 2.7px),
+    radial-gradient(circle, var(--botanical-light) 2px, transparent 2.7px),
+    radial-gradient(circle, var(--botanical-light) 2px, transparent 2.7px),
+    radial-gradient(circle, var(--botanical-light) 2px, transparent 2.7px),
+    radial-gradient(circle, var(--botanical-light) 2px, transparent 2.7px);
+  background-size:
+    280px 124px,
+    280px 124px,
+    58px 38px,
+    58px 38px,
+    34px 30px,
+    30px 28px,
+    30px 30px,
+    30px 30px,
+    54px 40px,
+    54px 40px,
+    7px 7px,
+    7px 7px,
+    7px 7px,
+    7px 7px,
+    7px 7px,
+    7px 7px;
+  background-position:
+    left bottom,
+    right bottom,
+    left 34px bottom 12px,
+    right 34px bottom 12px,
+    left 17% bottom 27px,
+    right 17% bottom 27px,
+    left 10% bottom 28px,
+    right 10% bottom 28px,
+    left 16px bottom 14px,
+    right 16px bottom 14px,
+    left 26px bottom 38px,
+    left 47px bottom 24px,
+    left 65px bottom 48px,
+    right 26px bottom 38px,
+    right 47px bottom 24px,
+    right 65px bottom 48px;
+  background-repeat: no-repeat;
+  mask-image:
+    radial-gradient(ellipse 225px 124px at 0% 100%, #000 0 52%, transparent 78%),
+    radial-gradient(ellipse 225px 124px at 100% 100%, #000 0 52%, transparent 78%);
+  mask-composite: add;
+}
+
+.botanical-header-skin > * {
+  position: relative;
+  z-index: 1;
+}
+
+
+/* alternative header background: contour lines drawn with an SVG noise filter, chosen in Theme Settings */
+.texture-header-skin {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The contour lines come from the SVG below. They used to be painted white on a white band, so they were
+   invisible; now the SVG is a stencil (mask) over a light tint of the brand color, so the lines show and
+   follow the palette. Shared by the real header and the preview tile in Theme Settings */
+.texture-header-skin::before,
+.texture-pattern {
+  background-color: #ffffff;
+}
+
+.texture-header-skin::after,
+.texture-pattern::after {
+  --texture-brand: var(--texture-preview-brand, var(--app-brand));
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--texture-brand) 26%, white);
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Cfilter id='c' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.011 0.005' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2.6 0 0 0 -0.8'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23c)'/%3E%3C/svg%3E");
+}
+
+.texture-header-skin::before,
+.texture-header-skin::after {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  content: "";
+  inset: 0 0 auto;
+  height: 124px;
+}
+
+/* the preview tile in Theme Settings */
+.texture-pattern {
+  position: relative;
+  overflow: hidden;
+}
+
+.texture-pattern::after {
+  inset: 0;
+}
+
+.texture-header-skin > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* alternative header background: a fine dot grid in the brand tint, strong at the sides and fading
+   towards the middle so the title stays on clean white, chosen in Theme Settings */
+.dots-header-skin {
+  position: relative;
+  isolation: isolate;
+}
+
+/* the white band with a soft brand glow in the top right corner (header and preview tile) */
+.dots-header-skin::before,
+.dots-pattern {
+  --dots-brand: var(--dots-preview-brand, var(--app-brand));
+  background-color: #ffffff;
+  background-repeat: no-repeat;
+  background-image: radial-gradient(
+    ellipse 55% 140% at 100% 0%,
+    color-mix(in srgb, var(--dots-brand) 9%, transparent),
+    transparent 70%
+  );
+}
+
+/* the dots, on their own layer so only they fade out */
+.dots-header-skin::after,
+.dots-pattern::after {
+  --dots-brand: var(--dots-preview-brand, var(--app-brand));
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--dots-brand) 30%, white) 1.3px, transparent 1.9px);
+  background-size: 16px 16px;
+  mask-image: radial-gradient(ellipse 62% 150% at 50% 0%, transparent 35%, #000 85%);
+}
+
+.dots-header-skin::before,
+.dots-header-skin::after {
+  z-index: 0;
+  inset: 0 0 auto;
+  height: 124px;
+}
+
+.dots-header-skin::before {
+  position: absolute;
+  pointer-events: none;
+  content: "";
+}
+
+.dots-header-skin > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* the preview tile in Theme Settings */
+.dots-pattern {
+  position: relative;
+  overflow: hidden;
+}
+
+.dots-pattern::after {
+  inset: 0;
+  background-size: 10px 10px;
+}
+
+/* the bottom of the header band (124px tall) melts into the white page instead of stopping on a hard edge.
+   It sits above the pattern and below the header, title and cards, so the overlapping cards are unchanged.
+   Defined after the skins so it wins over their "> *" rule */
+.header-band-fade {
+  position: absolute;
+  z-index: 1;
+  top: 64px;
+  left: 0;
+  right: 0;
+  height: 62px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0%), #ffffff 92%);
+}
+
+@media (max-width: 1023px) {
+  .botanical-header-skin::before {
+    background-position:
+      left bottom,
+      left 65px bottom,
+      left 12px bottom,
+      right bottom,
+      right 65px bottom,
+      right 12px bottom,
+      8% 65%,
+      92% 65%,
+      7% 68%,
+      92% 72%,
+      left 18px bottom 25px,
+      left 58px bottom 43px,
+      right 18px bottom 25px,
+      right 58px bottom 43px,
+      82% bottom,
+      40% 52%,
+      45% 64%,
+      55% 64%,
+      60% 52%;
+  }
+}
+
+/* ---------- page loader: a 3 x 3 tile grid lit in a diagonal wave (src/components/preloader.tsx) ---------- */
+
+.route-loader {
+  background: rgb(255 255 255 / 88%);
+  backdrop-filter: blur(6px);
+}
+
+.route-loader__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  animation: route-loader-enter 300ms ease-out both;
+}
+
+.route-loader__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 0.625rem);
+  gap: 0.3125rem;
+}
+
+.route-loader__grid span {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+  background: var(--app-loader);
+  opacity: 0.14;
+  animation: route-loader-wave 1.2s ease-in-out infinite;
+}
+
+.route-loader__label {
+  color: #6b7280;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* each tile brightens and lifts slightly, then fades back */
+@keyframes route-loader-wave {
+  0%, 60%, 100% {
+    opacity: 0.14;
+    transform: scale(0.85);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes route-loader-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* reduced motion: a steady grid, no wave */
+@media (prefers-reduced-motion: reduce) {
+  .route-loader__content,
+  .route-loader__grid span {
+    animation: none;
+  }
+  .route-loader__grid span {
+    opacity: 0.5;
+  }
+}
+
+
+/* ---------- sidebar icon chips: the small boxes behind the menu icons (src/components/layout/sidebar.tsx) ---------- */
+/* A clean white chip that pops off the light sidebar (the dark sidebar has its own version below): a hairline edge with a hint of the theme colour,
+   a soft drop shadow and a thin top highlight. The icon inside is drawn in the theme colour so it reads on white. */
+
+.sidebar-icon-box {
+  background: #ffffff;
+  /* a hairline edge: half a pixel on sharp (high-density) screens; standard screens round it up to 1px,
+     so the colour is kept light as well */
+  border: 0.5px solid color-mix(in srgb, var(--app-brand) 8%, #eef0f3);
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 5%),
+    0 1px 2px color-mix(in srgb, var(--app-brand) 3%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 45%);
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+/* the icon on the white chip (wins over the row's text colour, which is light on the dark sidebar) */
+.sidebar-icon-box:not(.sidebar-icon-box--active) svg {
+  color: var(--app-brand);
+  opacity: 1;
+}
+
+/* hovering the row lifts the chip a little more, with a soft theme-coloured glow */
+.group:hover .sidebar-icon-box:not(.sidebar-icon-box--active) {
+  border-color: color-mix(in srgb, var(--app-brand) 40%, #e5e7eb);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 5%),
+    0 1px 4px color-mix(in srgb, var(--app-brand) 7%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 45%);
+  transform: translateY(-1px);
+}
+
+/* the dark sidebar: pure white glares there, so the chip is a flat slate tile a few shades lighter than the sidebar,
+   with a neutral edge and a soft shadow; the icon is a lighter tint of the theme colour */
+[data-sidebar='dark'] .sidebar-icon-box {
+  /* flat slate, neutral hairline edge: no theme colour in the tile itself, so nothing glows inside it */
+  background: #3c485b;
+  /* the dark sidebar keeps a full 1px edge (the light sidebar uses a half-pixel hairline) */
+  border-width: 1px;
+  border-color: rgb(255 255 255 / 9%);
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 11%),
+    0 1px 2px rgb(0 0 0 / 6%);
+}
+
+[data-sidebar='dark'] .sidebar-icon-box:not(.sidebar-icon-box--active) svg {
+  /* a muted tint of the theme colour: mostly soft grey-blue, so the icon reads calm on the slate tile */
+  color: color-mix(in srgb, var(--app-brand) 25%, #cbd5e1);
+}
+
+[data-sidebar='dark'] .group:hover .sidebar-icon-box:not(.sidebar-icon-box--active) {
+  /* hover: a shade lighter, and only now a hint of the theme colour on the edge */
+  background: #434f63;
+  border-color: color-mix(in srgb, var(--app-brand) 35%, rgb(255 255 255 / 8%));
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 11%),
+    0 1px 4px rgb(0 0 0 / 7%);
+}
+
+/* the current page: filled with the brand colour and a soft brand glow (on both sidebars) */
+.sidebar-icon-box--active,
+[data-sidebar='dark'] .sidebar-icon-box--active {
+  background: var(--app-brand);
+  border-color: transparent;
+  box-shadow:
+    0 1px 3px color-mix(in srgb, var(--app-brand) 11%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 10%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .sidebar-icon-box {
+    transform: none;
+  }
+}
+
+
+/* ---------- sidebar sub navs: a line under the main nav's icon with a dot per link (sidebar.tsx) ---------- */
+
+.sub-nav-line {
+  /* fainter than the sidebar border: about half strength */
+  background: color-mix(in srgb, var(--app-sidebar-border) 55%, transparent);
+}
+
+/* the dot sits on the line; its ring is the row's own background, so the line looks cut around it */
+.sub-nav-dot {
+  width: 6px;
+  height: 6px;
+  /* a soft, muted dot (the current page's dot stays full theme colour) */
+  background: color-mix(in srgb, var(--app-sidebar-muted) 50%, var(--app-sidebar-background));
+  box-shadow: 0 0 0 2px var(--app-sidebar-background);
+  transition: background-color 150ms ease, width 150ms ease, height 150ms ease, box-shadow 150ms ease;
+}
+
+/* hover: the row turns the highlight colour, so the ring follows it, and the dot takes the theme colour */
+.group:hover .sub-nav-dot {
+  background: var(--app-brand);
+  box-shadow: 0 0 0 2px var(--app-sidebar-highlight);
+}
+
+/* the current page: a bigger theme-coloured dot with a soft halo */
+.sub-nav-dot--active,
+.group:hover .sub-nav-dot--active {
+  width: 7px;
+  height: 7px;
+  background: var(--app-brand);
+  box-shadow:
+    0 0 0 2px var(--app-sidebar-highlight),
+    0 0 0 3px color-mix(in srgb, var(--app-brand) 28%, transparent);
+}
+
+
+/* ---------- the collapsed rail's pop-up menus (sidebar.tsx RailSection): the sidebar's own colours ---------- */
+/* built from the --app-sidebar-* variables, so a dark sidebar gets a dark menu and a light sidebar a light one */
+
+.rail-menu {
+  background: var(--app-sidebar-background);
+  border: 1px solid var(--app-sidebar-border);
+  color: var(--app-sidebar-text);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 18%), 0 2px 6px rgb(0 0 0 / 10%);
+}
+
+.rail-menu__label {
+  color: var(--app-sidebar-text);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.rail-menu__item {
+  color: var(--app-sidebar-text);
+  font-size: 13.25px;
+  font-weight: 300;
+}
+
+.rail-menu__item[data-hovered] {
+  background: var(--app-sidebar-highlight);
+  color: var(--app-sidebar-highlight-text);
+}
+
+/* the current page: a soft wash of the theme colour, the text in the theme colour (lighter on the dark sidebar) */
+.rail-menu__item--active,
+.rail-menu__item--active[data-hovered] {
+  background: color-mix(in srgb, var(--app-brand) 14%, var(--app-sidebar-background));
+  color: var(--app-brand);
+  font-weight: 400;
+}
+
+[data-sidebar='dark'] .rail-menu__item--active,
+[data-sidebar='dark'] .rail-menu__item--active[data-hovered] {
+  background: color-mix(in srgb, var(--app-brand) 22%, var(--app-sidebar-background));
+  color: color-mix(in srgb, var(--app-brand) 55%, #ffffff);
+}
+
+/* the small dot before each link, like the full sidebar's stepper */
+.rail-menu__dot {
+  width: 6px;
+  height: 6px;
+  background: color-mix(in srgb, var(--app-sidebar-muted) 55%, var(--app-sidebar-background));
+}
+
+.rail-menu__item[data-hovered] .rail-menu__dot {
+  background: var(--app-brand);
+}
+
+.rail-menu__dot--active,
+.rail-menu__item[data-hovered] .rail-menu__dot--active {
+  width: 8px;
+  height: 8px;
+  background: var(--app-brand);
+}
+
+
+/* ---------- stepper: round nodes joined by a line (use className="app-stepper") ---------- */
+
+.app-stepper {
+  /* the circle size; the line, the label position and the ring all follow it */
+  --node: 34px;
+}
+
+/* each step box is only as wide as its node, so the lines run right up to the circles and the row reads
+   as one piece; the label hangs centred under its node. The row spans the full width like the form below
+   it (first node on the left edge, last on the right); the padding leaves room for the labels */
+.app-stepper .mantine-Stepper-steps {
+  align-items: flex-start;
+  padding: 0 0 2.75rem;
+}
+
+.app-stepper .mantine-Stepper-step {
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+}
+
+.app-stepper .mantine-Stepper-stepWrapper {
+  padding: 3px; /* room for the ring around the active node */
+}
+
+.app-stepper .mantine-Stepper-stepBody {
+  position: absolute;
+  top: calc(var(--node) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  text-align: center;
+}
+
+/* the first label starts at its node and the last ends at its node, so neither sticks out past the form */
+.app-stepper .mantine-Stepper-step:first-child .mantine-Stepper-stepBody {
+  left: 0;
+  transform: none;
+  text-align: left;
+}
+
+.app-stepper .mantine-Stepper-step:last-child .mantine-Stepper-stepBody {
+  left: auto;
+  right: 0;
+  transform: none;
+  text-align: right;
+}
+
+.app-stepper .mantine-Stepper-stepLabel {
+  color: #6b7280;
+  font-size: 0.8rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.app-stepper .mantine-Stepper-step[data-progress] .mantine-Stepper-stepLabel {
+  color: #111827;
+  font-weight: 700;
+}
+
+.app-stepper .mantine-Stepper-step[data-completed] .mantine-Stepper-stepLabel {
+  color: #374151;
+}
+
+/* upcoming: white node, grey outline */
+.app-stepper .mantine-Stepper-stepIcon {
+  width: var(--node);
+  height: var(--node);
+  min-width: var(--node);
+  border: 1px solid #d1d5db;
+  border-radius: 9999px;
+  background: #fff;
+  color: #6b7280;
+  transition: background-color 150ms, border-color 150ms, box-shadow 150ms;
+}
+
+.app-stepper .mantine-Stepper-stepIcon:is([data-progress], [data-completed]) {
+  border-color: var(--app-brand);
+  background: var(--app-brand);
+  color: #fff;
+}
+
+/* current: filled node with a ring around it */
+.app-stepper .mantine-Stepper-stepIcon[data-progress] {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 4px var(--app-brand);
+}
+
+.app-stepper .mantine-Stepper-stepCompletedIcon {
+  color: #fff;
+}
+
+/* the line runs through the middle of the nodes, not of node + label */
+.app-stepper .mantine-Stepper-separator {
+  height: 2px;
+  /* -3px each side reaches past the ring padding, so the line touches the circle's edge */
+  margin: calc(var(--node) / 2 + 2px) -3px 0;
+  background: #d1d5db;
+}
+
+.app-stepper .mantine-Stepper-separator[data-active] {
+  background: var(--app-brand);
+}
+
+/* rejected applicants: same design in red */
+.app-stepper-danger {
+  --app-brand: #e03131;
+}
+
+/* the date shown under a step label */
+.app-stepper .mantine-Stepper-stepDescription {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: #9ca3af;
+}
