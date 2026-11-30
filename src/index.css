@@ -497,8 +497,9 @@ html {
 
 /* the dot sits on the line; its ring is the row's own background, so the line looks cut around it */
 .sub-nav-dot {
-  width: 6px;
-  height: 6px;
+  /* odd size (like the 7px active dot) so it centres exactly on the 1px line */
+  width: 5px;
+  height: 5px;
   /* a soft, muted dot (the current page's dot stays full theme colour) */
   background: color-mix(in srgb, var(--app-sidebar-muted) 50%, var(--app-sidebar-background));
   box-shadow: 0 0 0 2px var(--app-sidebar-background);

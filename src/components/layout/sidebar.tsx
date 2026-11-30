@@ -358,18 +358,15 @@ export function Sidebar({
                           each link, like a mini stepper (src/index.css .sub-nav-line / .sub-nav-dot). The last link's
                           line stops at its dot */}
                       {foldable && (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className={`sub-nav-line absolute left-[47.5px] top-0 w-px ${isLastItem ? 'h-1/2' : 'h-full'} ${expandedOnly}`}
-                          />
-                          <span
-                            aria-hidden="true"
-                            className={`sub-nav-dot absolute left-12 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ${
-                              isActive ? 'sub-nav-dot--active' : ''
-                            } ${expandedOnly}`}
-                          />
-                        </>
+                        // one 7px-wide column (44-51px) holds both line and dot, so they share the same centre on whole
+                        // pixels: the 1px line sits 3px in, the odd-sized dot (5px, 7px active) is centred by flex
+                        <span
+                          aria-hidden="true"
+                          className={`absolute inset-y-0 left-[44px] flex w-[7px] items-center justify-center ${expandedOnly}`}
+                        >
+                          <span className={`sub-nav-line absolute left-[3px] top-0 w-px ${isLastItem ? 'h-1/2' : 'h-full'}`} />
+                          <span className={`sub-nav-dot relative shrink-0 rounded-full ${isActive ? 'sub-nav-dot--active' : ''}`} />
+                        </span>
                       )}
                       {/* the icon: always for main navs; for sub navs only on the icon rail, where there is no text */}
                       <span
