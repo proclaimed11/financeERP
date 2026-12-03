@@ -56,7 +56,7 @@ export function Login({ onLogin }: LoginProps) {
 
         <TextInput
           label="Email"
-          placeholder="you@fundora.co.tz"
+          placeholder="you@company.com"
           type="email"
           autoComplete="email"
           value={email}
@@ -96,10 +96,24 @@ export function Login({ onLogin }: LoginProps) {
           </Text>
         )}
 
-        <div className="flex justify-end">
-          <Button type="submit" loading={loading} className="w-full sm:w-auto">
-            Sign in
-          </Button>
+        <Button type="submit" loading={loading} fullWidth>
+          Sign in
+        </Button>
+
+        {/* the new public screens: company sign-up and invited-user activation */}
+        <div className="space-y-1 text-center text-xs">
+          <div>
+            <span className="text-gray-500">New company? </span>
+            <Link to="/register" className="text-brand-dark no-underline hover:underline">
+              Register your company
+            </Link>
+          </div>
+          <div>
+            <span className="text-gray-500">Got an invitation? </span>
+            <Link to="/accept-invitation" className="text-brand-dark no-underline hover:underline">
+              Activate your account
+            </Link>
+          </div>
         </div>
       </form>
     </AuthLayout>

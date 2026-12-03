@@ -8,7 +8,7 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navig
 // the same width as Tailwind's xl, where the full search box replaces the icon
 const WIDE_SCREEN = '(min-width: 80rem)'
 import { visibleSections } from './navItems'
-import { useRoles } from '../../pages/administration/roles/rolesContext'
+import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 
 /** fluid: fill the space the header gives it (it shrinks when the breadcrumb is long) instead of a fixed width */
 export function NavSearch({ onNavigate, fluid = false }: { onNavigate: (key: string) => void; fluid?: boolean }) {

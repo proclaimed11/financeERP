@@ -2,7 +2,7 @@ import { api } from './client'
 
 export type SessionLimits = { idleTimeoutMinutes: number; absoluteTimeoutHours: number }
 
-const SAVED_KEY = 'fundora-session-limits-v1'
+const SAVED_KEY = 'finerp-session-limits-v1'
 
 const rec = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}

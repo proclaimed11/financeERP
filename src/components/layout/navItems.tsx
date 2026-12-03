@@ -76,6 +76,16 @@ export const navSections: NavSection[] = [
       { key: 'audit', label: 'Audit Log', icon: 'history', path: '/audit', area: 'administration', page: 'audit' },
     ],
   },
+  {
+    // the master dashboard across all companies. area 'platform' has no role permission, so for now only the
+    // Admin role sees it (Admin passes every check); later it follows the user's platform-admin flag
+    label: 'Platform', group: 'Master', icon: 'landmark',
+    items: [
+      { key: 'platform-overview', label: 'Overview', icon: 'gauge', path: '/platform', area: 'platform' },
+      { key: 'platform-companies', label: 'Companies', icon: 'building-2', path: '/platform/companies', area: 'platform' },
+      { key: 'platform-admins', label: 'Platform Admins', icon: 'shield', path: '/platform/admins', area: 'platform' },
+    ],
+  },
 ]
 
 // the sections and items a role may see, a section with no visible item is dropped

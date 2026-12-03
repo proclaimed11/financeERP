@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Text } from '@mantine/core'
 import { AppIcon } from '../../components/appIcon'
-import logo from '../../assets/logo.png'
+import { BrandLogo } from '../../components/brandLogo'
 
 type ErrorPageProps = {
   /** big label above the title, like 404 */
@@ -19,7 +19,7 @@ export function ErrorPage({ code, icon, title, message, children }: ErrorPagePro
   return (
     <div className="flex min-h-screen items-center justify-center bg-content-background p-4">
       <div className="w-full max-w-md rounded-md border-t-4 border-brand bg-white p-8 text-center shadow-sm">
-        <img src={logo} alt="Fundora Saccos" className="mx-auto mb-4 h-20 w-56 max-w-full object-cover" />
+        <BrandLogo size={36} className="mx-auto mb-5" />
 
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-subtle text-brand-dark">
           <AppIcon name={icon} size={28} strokeWidth={1.5} />

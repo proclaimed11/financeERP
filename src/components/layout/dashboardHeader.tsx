@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionIcon, Avatar, Badge, Button, Menu, Text, UnstyledButton } from '@mantine/core'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
-import logo from '../../assets/logo.png'
+import { BrandLogo } from '../brandLogo'
 import { AppIcon } from '../appIcon'
 import { NavSearch } from './navSearch'
 import { useAppTheme } from '../../theme/themeContext'
-import { EVENT, SAMPLE_NOTIFICATIONS } from '../../pages/administration/notifications/notificationsData'
-import { initials } from '../../pages/applicants/applicantsData'
-import { useRoles } from '../../pages/administration/roles/rolesContext'
+import { EVENT, SAMPLE_NOTIFICATIONS } from '../../pages/company/administration/notifications/notificationsData'
+import { initials } from '../../pages/company/applicants/applicantsData'
+import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 import { useApplicants, usePendingKycSince } from '../../api/applicants'
 import { useAwaitingApprovals } from '../../api/loanApplications'
 
@@ -205,12 +205,9 @@ export function DashboardHeader({
             collapsed ? 'lg:w-14 lg:justify-center lg:px-0' : 'lg:w-[13.25rem]'
           }`}
         >
-          <img
-            src={logo}
-            alt="Company logo"
-            className={`h-9 w-20 max-w-full object-cover transition-opacity sm:w-28 lg:w-32 ${
-              collapsed ? 'lg:pointer-events-none lg:opacity-0' : ''
-            }`}
+          <BrandLogo
+            size={26}
+            className={`transition-opacity ${collapsed ? 'lg:pointer-events-none lg:opacity-0' : ''}`}
           />
           <ActionIcon
             variant="subtle"

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ActionIcon, Button, Modal, Text, TextInput, Tooltip } from '@mantine/core'
 import { AppIcon } from '../appIcon'
-import { useRoles } from '../../pages/administration/roles/rolesContext'
+import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 import { useAuth } from '../../auth/authContext'
 import { useApplicants } from '../../api/applicants'
 import { useAwaitingApprovals } from '../../api/loanApplications'
@@ -91,8 +91,8 @@ const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
 
 /* ---------- remembered in this browser (storage can be unavailable, e.g. private mode) ---------- */
 
-const FOLD_KEY = 'fundora.dashboard.quickActionsFolded'
-const pinsKey = (userId: number | undefined) => `fundora.dashboard.quickActionPins.${userId ?? 'guest'}`
+const FOLD_KEY = 'finerp.dashboard.quickActionsFolded'
+const pinsKey = (userId: number | undefined) => `finerp.dashboard.quickActionPins.${userId ?? 'guest'}`
 
 function readFolded() {
   try {

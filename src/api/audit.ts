@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { useQuery } from '@tanstack/react-query'
 import { api } from './client'
-import type { AuditLog } from '../pages/administration/audit/auditData'
+import type { AuditLog } from '../pages/company/administration/audit/auditData'
 
 /* ---------- GET /api/audit-logs ---------- */
 

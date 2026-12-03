@@ -1,4 +1,4 @@
-import { useRoles } from '../administration/roles/rolesContext'
+import { useRoles } from '../company/administration/roles/rolesContext'
 
 // what the signed-in role may do on one page, for example usePageAccess('loans', 'contracts')
 export function usePageAccess(area: string, page?: string) {

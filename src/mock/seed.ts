@@ -1,6 +1,6 @@
 // DEMO DATA: the starting contents of the fake backend (see ./server.ts).
 // Everything lives in memory, so a page refresh puts it back to exactly this.
-import { MODULES } from '../pages/administration/roles/rolesData'
+import { MODULES } from '../pages/company/administration/roles/rolesData'
 
 export type Row = { id: number; [key: string]: unknown }
 export type Tables = Record<string, Row[]>
@@ -64,6 +64,8 @@ export function createSeed() {
     { id: 2, name: 'Loan Officer', description: 'Registers applicants and prepares loan applications', isActive: true, isSys: false, createdAt: '2026-01-05T08:00:00' },
     { id: 3, name: 'Approver', description: 'Credit committee, approves or rejects loan applications', isActive: true, isSys: false, createdAt: '2026-01-05T08:00:00' },
     { id: 4, name: 'Collector', description: 'Follows up repayments and collections', isActive: true, isSys: false, createdAt: '2026-02-01T08:00:00' },
+    // the platform owner: sees only the master dashboard (/platform), never a company's pages
+    { id: 5, name: 'Platform Admin', description: 'Manages every company on the platform (master dashboard)', isActive: true, isSys: true, createdAt: '2026-01-05T08:00:00' },
   ]
 
   const user = (
@@ -71,7 +73,7 @@ export function createSeed() {
     extra: { active?: boolean; twoFactor?: boolean; lastLogin?: string | null; created: string; phone: string },
   ): Row => ({
     id, username, firstName, middleName: '', lastName,
-    email: `${username}@fundora.co.tz`, phone: extra.phone, roleId,
+    email: `${username}@demofinance.co.tz`, phone: extra.phone, roleId,
     isActive: extra.active ?? true, isTwoFactorEnabled: extra.twoFactor ?? false,
     lastLoginAt: extra.lastLogin === null ? null : `${extra.lastLogin ?? '2026-11-28'}T09:15:00`,
     createdAt: `${extra.created}T08:00:00`, password: DEMO_PASSWORD,
@@ -84,6 +86,8 @@ export function createSeed() {
     user(4, 'Credit', 'Committee', 'committee', 3, { phone: '0765444333', created: '2026-02-10', twoFactor: true }),
     user(5, 'Rehema', 'Salim', 'rehema', 4, { phone: '0688555666', created: '2026-04-18', lastLogin: '2026-11-22' }),
     user(6, 'Daudi', 'Mwanga', 'daudi', 4, { phone: '0654777888', created: '2026-03-01', active: false, lastLogin: '2026-08-15' }),
+    // the super admin, signs in with superadmin@finerp.com (the backend document's default platform admin email)
+    { ...user(7, 'Platform', 'Admin', 'superadmin', 5, { phone: '0700000007', created: '2026-01-05' }), email: 'superadmin@finerp.com' },
   ]
 
   /* ---------- applicants ---------- */
@@ -171,7 +175,7 @@ export function createSeed() {
       const income = 1_200_000 + a.id * 150_000
       profiles.push({
         id: profiles.length + 1, applicantId: a.id, assessedAt: `${day}T13:00:00`, incomeSource: a.id % 2 ? 'Employed' : 'Self-employed',
-        remarks: a.id % 2 ? 'Fundora Tech Ltd' : 'Own business', monthlyIncome: income, monthlyExpenses: Math.round(income * 0.45), monthlyCashFlow: Math.round(income * 0.55),
+        remarks: a.id % 2 ? 'Demo Tech Ltd' : 'Own business', monthlyIncome: income, monthlyExpenses: Math.round(income * 0.45), monthlyCashFlow: Math.round(income * 0.55),
       })
       accounts.push({
         id: accounts.length + 1, applicantId: a.id, accountType: 'MOBILE_MONEY', bankName: 'M-Pesa', accountNumber: a.phone,

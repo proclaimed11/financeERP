@@ -99,7 +99,7 @@ export function ResetPassword() {
           <form onSubmit={submit} noValidate className="space-y-4">
             <TextInput
               label="Email"
-              placeholder="you@fundora.co.tz"
+              placeholder="you@company.com"
               type="email"
               autoComplete="email"
               leftSection={<AppIcon name="mail" />}

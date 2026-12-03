@@ -1,7 +1,7 @@
 import { api } from './client'
 import { userSchema, type UserRecord } from './schemas'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { User } from '../pages/administration/users/usersData'
+import type { User } from '../pages/company/administration/users/usersData'
 import { formatUserName } from '../utils/userName'
 import { useMemo } from 'react'
 /* ---------- small readers, the response shape is not documented so nothing is trusted blindly ---------- */

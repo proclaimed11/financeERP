@@ -4,7 +4,7 @@ import dayjs from 'dayjs'
 import { ApiError, api } from './client'
 import { queryClient } from './queryClient'
 import { messageResponseSchema, type MessageResponse } from './schemas'
-import { fullName, normalizeStatus, type Applicant } from '../pages/applicants/applicantsData'
+import { fullName, normalizeStatus, type Applicant } from '../pages/company/applicants/applicantsData'
 
 /* ---------- reading applicants: GET /api/applicants (raw CRUD) ---------- */
 

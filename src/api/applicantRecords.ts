@@ -8,7 +8,7 @@ import type {
   ApplicantDocument,
   ExistingDebt,
   FinancialProfile,
-} from '../pages/applicants/applicantsData'
+} from '../pages/company/applicants/applicantsData'
 
 // The records an applicant has besides the applicant row itself. These are raw CRUD modules: the API document
 // lists them but not their fields, so the fields below follow the database tables (dbTables.txt), camelCased.

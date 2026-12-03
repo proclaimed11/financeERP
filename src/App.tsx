@@ -1,52 +1,64 @@
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth/authContext'
 import { RequirePermission } from './pages/auth/requirePermission'
+import { useRoles } from './pages/company/administration/roles/rolesContext'
 import { Login } from './pages/auth/login'
 import { TwoFactor } from './pages/auth/twoFactor'
 import { ForgotPassword } from './pages/auth/forgotPassword'
 import { ResetPassword } from './pages/auth/resetPassword'
+import { Register } from './pages/auth/register'
+import { AccountLocked } from './pages/auth/accountLocked'
+import { AcceptInvitation } from './pages/auth/acceptInvitation'
+import { Landing } from './pages/landing'
+import { PlatformOverviewPage } from './pages/platform/platformOverview'
+import { PlatformCompaniesPage } from './pages/platform/platformCompanies'
+import { PlatformCompanyDetailPage } from './pages/platform/platformCompanyDetail'
+import { PlatformAdminsPage } from './pages/platform/platformAdmins'
 import { MyAccountPage } from './pages/auth/myAccount'
 import { NotFound } from './pages/errors/notFound'
 import { NoAccess } from './pages/errors/noAccess'
 import { SessionExpired } from './pages/errors/sessionExpired'
-import { Dashboard } from './pages/dashboard'
-import { Applicants } from './pages/applicants/allApplicants'
-import { NewApplicantPage } from './pages/applicants/newApplicant'
-import { ApplicantProfile } from './pages/applicants/applicantProfile'
-import { KycReview } from './pages/applicants/applicantsKYCReview'
+import { Dashboard } from './pages/company/dashboard'
+import { Applicants } from './pages/company/applicants/allApplicants'
+import { NewApplicantPage } from './pages/company/applicants/newApplicant'
+import { ApplicantProfile } from './pages/company/applicants/applicantProfile'
+import { KycReview } from './pages/company/applicants/applicantsKYCReview'
 import { Preloader } from './components/preloader'
-import { LoanApplications } from './pages/loans/loanApplications'
-import { LoanApplicationProfile } from './pages/loans/loanApplicationProfile'
-import { NewLoanApplicationPage } from './pages/loans/newLoanApplication'
-import { ApprovalsPage } from './pages/loans/approvals'
-import { ContractsPage } from './pages/loans/contracts'
-import { DisbursementsPage } from './pages/loans/disbursements'
-import { LoansPage } from './pages/loans/loans'
-import { LoanProfile } from './pages/loans/loanProfile'
-import { ThemeSettingsPage } from './pages/administration/themeSettings'
-import { PaymentsPage } from './pages/loans/payments'
-import { PenaltiesPage } from './pages/loans/penalties'
-import { CollectionCasesPage } from './pages/collections/collectionCases'
-import { RecoveryCasesPage } from './pages/collections/recoveryCases'
-import { NplPage } from './pages/collections/npl'
-import { ChartOfAccountsPage } from './pages/accounting/chartOfAccounts'
-import { GlTransactionsPage } from './pages/accounting/glTransactions'
-import { ReportsPage } from './pages/reports/reports'
-import { UsersPage } from './pages/administration/users/users'
-import { RolesPage } from './pages/administration/roles/roles'
-import { ApprovalHierarchyPage } from './pages/administration/approvalHierarchy/approvalHierarchy'
-import { CompanyProfilePage } from './pages/administration/companyProfile/companyProfile'
-import { SecurityPage } from './pages/administration/security/security'
-import { NotificationsPage } from './pages/administration/notifications/notifications'
-import { AuditPage } from './pages/administration/audit/audit'
-import { SecuritiesPage } from './pages/loans/securities'
+import { LoanApplications } from './pages/company/loans/loanApplications'
+import { LoanApplicationProfile } from './pages/company/loans/loanApplicationProfile'
+import { NewLoanApplicationPage } from './pages/company/loans/newLoanApplication'
+import { ApprovalsPage } from './pages/company/loans/approvals'
+import { ContractsPage } from './pages/company/loans/contracts'
+import { DisbursementsPage } from './pages/company/loans/disbursements'
+import { LoansPage } from './pages/company/loans/loans'
+import { LoanProfile } from './pages/company/loans/loanProfile'
+import { ThemeSettingsPage } from './pages/company/administration/themeSettings'
+import { PaymentsPage } from './pages/company/loans/payments'
+import { PenaltiesPage } from './pages/company/loans/penalties'
+import { CollectionCasesPage } from './pages/company/collections/collectionCases'
+import { RecoveryCasesPage } from './pages/company/collections/recoveryCases'
+import { NplPage } from './pages/company/collections/npl'
+import { ChartOfAccountsPage } from './pages/company/accounting/chartOfAccounts'
+import { GlTransactionsPage } from './pages/company/accounting/glTransactions'
+import { ReportsPage } from './pages/company/reports/reports'
+import { UsersPage } from './pages/company/administration/users/users'
+import { RolesPage } from './pages/company/administration/roles/roles'
+import { ApprovalHierarchyPage } from './pages/company/administration/approvalHierarchy/approvalHierarchy'
+import { CompanyProfilePage } from './pages/company/administration/companyProfile/companyProfile'
+import { SecurityPage } from './pages/company/administration/security/security'
+import { NotificationsPage } from './pages/company/administration/notifications/notifications'
+import { AuditPage } from './pages/company/administration/audit/audit'
+import { SecuritiesPage } from './pages/company/loans/securities'
 import { SessionWatcher } from './auth/sessionWatcher'
 import { ErrorBoundary } from './components/errorBoundary'
 
 // pages inside this route need a logged-in user
 function ProtectedRoute() {
   const { isAuthenticated } = useAuth()
-  return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />
+  const { pathname } = useLocation()
+  if (isAuthenticated) return <Outlet />
+  // a signed-out visitor at the main address sees the landing page; any other page still asks them to sign in
+  return pathname === '/' ? <Landing /> : <Navigate to="/login" replace />
 }
 
 function LoginRoute() {
@@ -96,6 +108,19 @@ function ResetPasswordRoute() {
   return <ResetPassword />
 }
 
+// the home page after sign-in: the super admin (the only role that can open 'platform') goes to the master
+// dashboard, everyone else gets the company dashboard
+function HomeRoute() {
+  const { can } = useRoles()
+  return can('platform') ? <Navigate to="/platform" replace /> : <Dashboard />
+}
+
+// public pages for signed-out visitors only: a signed-in user goes to the dashboard instead
+function SignedOutOnly({ children }: { children: React.ReactElement }) {
+  const { isAuthenticated } = useAuth()
+  return isAuthenticated ? <Navigate to="/" replace /> : children
+}
+
 function App() {
   const { isAuthenticated } = useAuth()
   const { pathname } = useLocation()
@@ -109,11 +134,14 @@ function App() {
         <Route path="/two-factor" element={<TwoFactorRoute />} />
         <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
         <Route path="/reset-password" element={<ResetPasswordRoute />} />
+        <Route path="/register" element={<SignedOutOnly><Register /></SignedOutOnly>} />
+        <Route path="/account-locked" element={<SignedOutOnly><AccountLocked /></SignedOutOnly>} />
+        <Route path="/accept-invitation" element={<SignedOutOnly><AcceptInvitation /></SignedOutOnly>} />
         <Route path="/session-expired" element={<SessionExpired />} />
 
           <Route element={<ProtectedRoute />}>
           {/* open to every signed-in user, whatever the role (the 403 page must stay here or it would redirect forever) */}
-          <Route path="/" element={<Dashboard />} />
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/account" element={<MyAccountPage />} />
           <Route path="/no-access" element={<NoAccess />} />
           <Route path="/notifications" element={<NotificationsPage />} />
@@ -208,6 +236,14 @@ function App() {
           </Route>
           <Route element={<RequirePermission area="administration" page="theme-settings" />}>
             <Route path="/theme-settings" element={<ThemeSettingsPage />} />
+          </Route>
+
+          {/* platform (master dashboard): only the Admin role for now, see navItems.tsx */}
+          <Route element={<RequirePermission area="platform" />}>
+            <Route path="/platform" element={<PlatformOverviewPage />} />
+            <Route path="/platform/companies" element={<PlatformCompaniesPage />} />
+            <Route path="/platform/companies/:id" element={<PlatformCompanyDetailPage />} />
+            <Route path="/platform/admins" element={<PlatformAdminsPage />} />
           </Route>
 
           {/* new pages go here: add the page to rolesData.ts, then wrap its route in its own guard */}

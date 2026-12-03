@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { useQuery } from '@tanstack/react-query'
 import { api } from './client'
-import { SAMPLE_SETTINGS } from '../pages/administration/security/securityData'
+import { SAMPLE_SETTINGS } from '../pages/company/administration/security/securityData'
 import { MIN_PASSWORD } from './schemas'
 
 export function useMinPasswordLength() {

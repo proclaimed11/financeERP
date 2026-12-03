@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, Outlet } from 'react-router-dom'
-import { useRoles } from '../administration/roles/rolesContext'
+import { useRoles } from '../company/administration/roles/rolesContext'
 
 type GuardProps = {
   /** a MODULES key from rolesData.ts, like 'loans' */

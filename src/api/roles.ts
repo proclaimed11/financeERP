@@ -4,9 +4,9 @@ import { api } from './client'
 import { rolePermissionsRequest } from './auth'
 import { permissionSchema } from './schemas'
 import { useApiRoles } from './users'
-import { permits, toPermissions, type Permissions, type Role } from '../pages/administration/roles/rolesData'
+import { permits, toPermissions, type Permissions, type Role } from '../pages/company/administration/roles/rolesData'
 
-import { ADMIN_ROLE } from '../pages/administration/roles/rolesContext'
+import { ADMIN_ROLE } from '../pages/company/administration/roles/rolesContext'
 
 // GET /api/permissions, the read-only catalogue
 export const usePermissionCatalogue = () =>

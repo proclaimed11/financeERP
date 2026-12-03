@@ -2,10 +2,10 @@ import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Text } from '@mantine/core'
 import { AppIcon } from '../appIcon'
 import { visibleSections } from '../layout/navItems'
-import { useRoles } from '../../pages/administration/roles/rolesContext'
+import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 import { useAuth } from '../../auth/authContext'
-import { SAMPLE_NOTIFICATIONS } from '../../pages/administration/notifications/notificationsData'
-import { initials } from '../../pages/applicants/applicantsData'
+import { SAMPLE_NOTIFICATIONS } from '../../pages/company/administration/notifications/notificationsData'
+import { initials } from '../../pages/company/applicants/applicantsData'
 
 const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
 

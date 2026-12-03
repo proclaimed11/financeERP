@@ -17,7 +17,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { queryClient } from './api/queryClient'
 
 import { AppThemeProvider } from './theme/appThemeProvider'
-import { RolesProvider } from './pages/administration/roles/rolesProvider'
+import { RolesProvider } from './pages/company/administration/roles/rolesProvider'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
