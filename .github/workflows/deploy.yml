@@ -1,0 +1,52 @@
+name: Deploy frontend
+
+# Runs only when you press "Run workflow" on GitHub (Actions tab), because the server is not always on.
+# Builds the app and uploads the result to /var/www/finance-erp on the Lightsail server, where nginx serves it.
+# Needs 3 repository secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY.
+on:
+  workflow_dispatch:
+
+# never run two deploys at the same time
+concurrency: deploy-frontend
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      # type-checks (tsc -b) and builds into dist/. Lint is left out for now: the project has
+      # existing lint errors that would fail every deploy.
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Upload to the server
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          # --delete removes old files so the server matches this build exactly
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" dist/ "$USER@$HOST:/var/www/finance-erp/"
+
+      - name: Check the site answers
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "http://$HOST/")
+          echo "Site answered HTTP $code"
+          test "$code" = "200"
