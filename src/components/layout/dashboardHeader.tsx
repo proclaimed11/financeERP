@@ -1,5 +1,27 @@
+/**
+ * ==========================================================================================
+ *  DASHBOARD HEADER: the top bar (logo, search, company name, bell) and page title
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link DashboardHeader}: draws the top bar and the page title / breadcrumbs
+ *   2. {@link KycReviewAlert}: pinned bell alert while applicants wait for a KYC decision
+ *   3. {@link CompanyName}: the signed-in user's company and its plan, just before the bell;
+ *      click for the details card (real data)
+ *   4. the account menu (name, role, Profile, Logout) is at the bottom of the sidebar (sidebar.tsx)
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ActionIcon, Avatar, Badge, Button, Menu, Text, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Badge, Button, Menu, Text, UnstyledButton } from '@mantine/core'
+import { useAuth } from '../../auth/authContext'
+import { useMyCompany } from '../../api/companies'
+import { PLAN_LABEL, planStatusOf, useCurrentSubscription } from '../../api/subscriptions'
+import { formatTzs } from '../../utils/format'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { BrandLogo } from '../brandLogo'
@@ -7,10 +29,116 @@ import { AppIcon } from '../appIcon'
 import { NavSearch } from './navSearch'
 import { useAppTheme } from '../../theme/themeContext'
 import { EVENT, SAMPLE_NOTIFICATIONS } from '../../pages/company/administration/notifications/notificationsData'
-import { initials } from '../../pages/company/applicants/applicantsData'
 import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 import { useApplicants, usePendingKycSince } from '../../api/applicants'
 import { useAwaitingApprovals } from '../../api/loanApplications'
+
+/** One label + value row in the company card. */
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-1">
+      <Text size="xs" c="dimmed">
+        {label}
+      </Text>
+      <Text size="xs" fw={500} className="text-right text-slate-800">
+        {children}
+      </Text>
+    </div>
+  )
+}
+
+/**
+ * The signed-in user's company and its plan, just before the bell. Click for the details card.
+ * Real data: GET /api/v1/companies/profile and /api/v1/subscriptions/current (each hidden when not allowed).
+ */
+function CompanyName() {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const isCompanyUser = !!user && !user.isPlatformAdmin
+  const { data: company } = useMyCompany(isCompanyUser)
+  const { data: plan } = useCurrentSubscription(isCompanyUser)
+  if (!company) return null
+
+  const status = plan ? planStatusOf(plan) : null
+  const planName = plan ? (PLAN_LABEL[plan.subscriptionName] ?? plan.subscriptionName) : null
+  const individual = company.businessType === 'INDIVIDUAL'
+  const price = plan?.monthlyCost ? `${formatTzs(plan.monthlyCost)} / month` : 'Free'
+
+  return (
+    <>
+    <Menu position="bottom-end" shadow="lg" width={290} offset={8} withinPortal>
+      <Menu.Target>
+        {/* two lines, no box: the name, the plan below it, then a thin divider before the bell */}
+        <UnstyledButton
+          type="button"
+          aria-label={`Company: ${company.companyBusinessName}`}
+          title={company.companyBusinessName}
+          className="mr-3 hidden max-w-64 items-center gap-2 rounded-[var(--mantine-radius-md)] px-2 py-1 text-right transition-colors hover:bg-slate-900/[0.04] md:flex"
+        >
+          <span className="min-w-0">
+            <span className="block truncate text-[13px] font-semibold leading-4 text-slate-800">
+              {company.companyBusinessName}
+            </span>
+            {planName && (
+              <span className="block truncate text-[11px] leading-4 text-slate-500">
+                {planName} plan{status && status.label !== 'Active' ? ` · ${status.label}` : ''}
+              </span>
+            )}
+          </span>
+          <AppIcon name="chevron-down" size={13} className="shrink-0 text-slate-400" />
+        </UnstyledButton>
+      </Menu.Target>
+
+      <Menu.Dropdown className="!p-0">
+        {/* the company */}
+        <div className="border-b border-slate-100 px-4 pb-3 pt-3.5">
+          <Text size="sm" fw={600} className="text-slate-800">
+            {company.companyBusinessName}
+          </Text>
+          <Text size="xs" c="dimmed" mt={2}>
+            {company.companyId} · {individual ? 'Individual' : 'Company'}
+          </Text>
+        </div>
+
+        {/* its plan */}
+        <div className="px-4 py-3">
+          <div className="mb-1.5 flex items-center justify-between">
+            <Text size="11px" fw={600} tt="uppercase" c="dimmed" className="tracking-[0.06em]">
+              Subscription
+            </Text>
+            {status && (
+              <Badge size="xs" radius="sm" variant="light" color={status.color}>
+                {status.label}
+              </Badge>
+            )}
+          </div>
+          {plan ? (
+            <>
+              <InfoRow label="Plan">{planName}</InfoRow>
+              <InfoRow label="Price">{price}</InfoRow>
+              <InfoRow label="Payment">{plan.paymentStatus === 'PAID' ? 'Paid' : 'Unpaid'}</InfoRow>
+              <InfoRow label="Users allowed">
+                {individual ? 'Only you' : (plan.companyUsersAccount ?? '—')}
+              </InfoRow>
+            </>
+          ) : (
+            <Text size="xs" c="dimmed">
+              Your role cannot see the plan details.
+            </Text>
+          )}
+        </div>
+
+        <div className="border-t border-slate-100 p-1.5">
+          <Menu.Item leftSection={<AppIcon name="building-2" />} onClick={() => navigate('/company-profile')}>
+            Company profile
+          </Menu.Item>
+        </div>
+      </Menu.Dropdown>
+    </Menu>
+    <span aria-hidden="true" className="mr-2 hidden h-6 w-px bg-slate-200 md:block" />
+    </>
+  )
+}
 
 // a pinned alert at the top of the bell list while applicants wait for a KYC decision, from GET /api/applicants.
 // Its own component so the request only runs for roles that can open the KYC Review page.
@@ -118,9 +246,8 @@ export type DashboardHeaderProps = {
   onNavigate: (key: string) => void
   sidebar: ReactNode
   overlap?: boolean
+  /** the signed-in user (its role picks the approvals alert; the account menu is in the sidebar) */
   user: { name: string; role: string }
-  onSettings?: () => void
-  onLogout?: () => void
   children: ReactNode
 }
 
@@ -137,8 +264,6 @@ export function DashboardHeader({
   sidebar,
   overlap = true,
   user,
-  onSettings,
-  onLogout,
   children,
 }: DashboardHeaderProps) {
   const parts = Array.isArray(title) ? title : [title]
@@ -290,6 +415,8 @@ export function DashboardHeader({
         </div>
 
         <div className="relative z-10 ml-auto flex shrink-0 items-center gap-0.5 px-1.5 sm:gap-1 sm:px-3">
+          <CompanyName />
+
           <Menu position="bottom-end" shadow="lg" width={340} withArrow>
             <Menu.Target>
               <UnstyledButton
@@ -380,46 +507,6 @@ export function DashboardHeader({
                   View all notifications
                 </Button>
               </div>
-            </Menu.Dropdown>
-          </Menu>
-
-          <Menu position="bottom-end" shadow="md" width={220} withArrow>
-            <Menu.Target>
-              <UnstyledButton
-                type="button"
-                aria-label={`Account menu for ${user.name}`}
-                title={user.name}
-                className="ml-1 flex max-w-40 items-center gap-1 rounded-md p-1 text-left transition-colors hover:bg-emerald-950/5 sm:ml-2 sm:max-w-48 sm:gap-2"
-              >
-                <Avatar size="sm" radius="xl" color="brand" variant="light" className="shrink-0">
-                  {initials(user.name)}
-                </Avatar>
-                <span className="min-w-0 max-w-[3.5rem] sm:max-w-32">
-                  <Text size="xs" fw={500} truncate className="text-slate-800">
-                    {user.name}
-                  </Text>
-                  <Text size="10px" truncate className="hidden text-slate-500 sm:block">
-                    {user.role}
-                  </Text>
-                </span>
-                <AppIcon name="chevron-down" size={14} className="hidden shrink-0 text-slate-500 sm:block" />
-              </UnstyledButton>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item
-                leftSection={<AppIcon name="circle-user-round" />}
-                onClick={onSettings}
-              >
-                Profile
-              </Menu.Item>
-              <Menu.Divider />
-              <Menu.Item
-                color="red"
-                leftSection={<AppIcon name="log-out" />}
-                onClick={onLogout}
-              >
-                Logout
-              </Menu.Item>
             </Menu.Dropdown>
           </Menu>
         </div>

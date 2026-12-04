@@ -1,43 +1,59 @@
+/**
+ * ==========================================================================================
+ *  PLATFORM OVERVIEW PAGE: the platform admin's home, every company at a glance
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link PlatformOverviewPage}: loads all companies from the server (usePlatformCompanies)
+ *   2. the four number tiles count them (total, pending approval, approved, disabled)
+ *   3. "Recent registrations" lists the newest five; "Needs attention" lists the ones
+ *      waiting for approval or switched off, each opening its detail page
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useNavigate } from 'react-router-dom'
-import { Badge, Button, Text } from '@mantine/core'
+import { Alert, Badge, Button, Text } from '@mantine/core'
 import { AppIcon } from '../../components/appIcon'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
 import { StatWidget } from '../../components/statsWidgets'
 import { CustomTable, type CustomTableColumn } from '../../components/customTable/customTable'
-import { STATUS_COLOR, STATUS_LABEL, formatDate, usePlatformData, type PlatformCompany } from './platformData'
+import { usePlatformCompanies } from '../../api/platform'
+import type { CompanyProfile } from '../../api/companies'
+import { APPROVAL_COLOR, APPROVAL_LABEL, BUSINESS_TYPE_LABEL, formatDate, labelOf } from './platformData'
 
-// the platform owner's home: every company at a glance (UI only, sample data from platformData.ts)
+// #region Page
 
 const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
 
+/** The overview. */
 export function PlatformOverviewPage() {
   const navigate = useNavigate()
-  const { companies, users } = usePlatformData()
+  const { data: companies = [], isLoading, error } = usePlatformCompanies()
 
-  const count = (status: PlatformCompany['registrationStatus']) =>
-    companies.filter((c) => c.registrationStatus === status).length
-  const usersOf = (id: string) => users.filter((u) => u.companyId === id).length
-
+  const pending = companies.filter((c) => c.approvalStatus === 'PENDING_REVIEW')
   const stats = [
     { label: 'Total Companies', value: companies.length, icon: 'building-2', color: '#45bdfc' },
-    { label: 'Active', value: count('ACTIVE'), icon: 'circle-check', color: 'var(--app-brand)' },
-    { label: 'Suspended', value: count('SUSPENDED'), icon: 'circle-x', color: '#ef4444' },
-    { label: 'Total Users', value: users.length, icon: 'users', color: '#8e44ad', hint: `${users.filter((u) => u.active).length} active` },
+    { label: 'Pending Approval', value: pending.length, icon: 'hourglass', color: '#f59e0b' },
+    { label: 'Approved', value: companies.filter((c) => c.approvalStatus === 'APPROVED').length, icon: 'circle-check', color: 'var(--app-brand)' },
+    { label: 'Disabled', value: companies.filter((c) => c.companyStatus === 'DISABLED').length, icon: 'circle-x', color: '#ef4444' },
   ]
 
-  const recent = [...companies].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5)
-  const attention = companies.filter((c) => c.registrationStatus !== 'ACTIVE')
+  const recent = [...companies].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).slice(0, 5)
+  const attention = companies.filter((c) => c.approvalStatus === 'PENDING_REVIEW' || c.companyStatus === 'DISABLED')
 
-  const columns: CustomTableColumn<PlatformCompany>[] = [
+  const columns: CustomTableColumn<CompanyProfile>[] = [
     { accessor: 'companyBusinessName', header: 'Company', render: (c) => <Text size="sm" fw={500}>{c.companyBusinessName}</Text> },
-    { accessor: 'region', header: 'Region' },
-    { accessor: 'id', header: 'Users', align: 'right', render: (c) => usersOf(c.id) },
+    { accessor: 'businessType', header: 'Type', render: (c) => labelOf(BUSINESS_TYPE_LABEL, c.businessType) },
     {
-      accessor: 'registrationStatus',
-      header: 'Status',
+      accessor: 'approvalStatus',
+      header: 'Approval',
       render: (c) => (
-        <Badge variant="light" radius="sm" size="sm" color={STATUS_COLOR[c.registrationStatus]}>
-          {STATUS_LABEL[c.registrationStatus]}
+        <Badge variant="light" radius="sm" size="sm" color={APPROVAL_COLOR[c.approvalStatus ?? ''] ?? 'gray'}>
+          {labelOf(APPROVAL_LABEL, c.approvalStatus)}
         </Badge>
       ),
     },
@@ -56,14 +72,18 @@ export function PlatformOverviewPage() {
       }
     >
       <div className="space-y-4">
-        {/* row 1: key numbers */}
+        {error && (
+          <Alert color="red" variant="light" icon={<AppIcon name="triangle-alert" />}>
+            <Text size="sm">{error.message}</Text>
+          </Alert>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {stats.map((s) => (
             <StatWidget key={s.label} {...s} />
           ))}
         </div>
 
-        {/* row 2: newest companies, and the ones that need a look */}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           <div className={`${CARD} p-4 xl:col-span-2`}>
             <div className="mb-3 flex items-center justify-between">
@@ -74,10 +94,11 @@ export function PlatformOverviewPage() {
                 View all
               </Button>
             </div>
-            <CustomTable<PlatformCompany>
+            <CustomTable<CompanyProfile>
               size="sm"
               data={recent}
               columns={columns}
+              loading={isLoading}
               defaultSort={null}
               pagination={false}
               onRowClick={(c) => navigate(`/platform/companies/${c.id}`)}
@@ -90,7 +111,7 @@ export function PlatformOverviewPage() {
             </Text>
             {attention.length === 0 ? (
               <Text size="xs" c="dimmed">
-                Every company is active.
+                {isLoading ? 'Loading…' : 'Nothing is waiting. Every company is approved and switched on.'}
               </Text>
             ) : (
               <div className="divide-y divide-gray-100">
@@ -106,11 +127,11 @@ export function PlatformOverviewPage() {
                         {c.companyBusinessName}
                       </Text>
                       <Text size="xs" c="dimmed">
-                        {c.registrationStatus === 'SUSPENDED' ? 'Suspended, users cannot sign in' : 'Email not verified yet'}
+                        {c.companyStatus === 'DISABLED' ? 'Disabled, users cannot sign in' : 'Waiting for your approval'}
                       </Text>
                     </div>
-                    <Badge variant="light" radius="sm" size="sm" color={STATUS_COLOR[c.registrationStatus]}>
-                      {STATUS_LABEL[c.registrationStatus]}
+                    <Badge variant="light" radius="sm" size="sm" color={c.companyStatus === 'DISABLED' ? 'gray' : 'yellow'}>
+                      {c.companyStatus === 'DISABLED' ? 'Disabled' : 'Pending'}
                     </Badge>
                   </button>
                 ))}
@@ -122,3 +143,5 @@ export function PlatformOverviewPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

@@ -1,29 +1,55 @@
+/**
+ * ==========================================================================================
+ *  PLATFORM DATA: labels and colours for the master dashboard, plus the Admins page samples
+ * ==========================================================================================
+ *
+ * How it is used, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link APPROVAL_LABEL} / {@link APPROVAL_COLOR}: a company's review state (real data)
+ *   2. {@link COMPANY_STATUS_LABEL} / {@link COMPANY_STATUS_COLOR}: on or off (real data)
+ *   3. {@link BUSINESS_TYPE_LABEL}: Company or Individual (real data)
+ *   4. {@link formatDate}: dates as "04 Dec 2026"
+ *   5. {@link usePlatformData}: SAMPLE users for the Platform Admins page only, until it is wired
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useSyncExternalStore } from 'react'
 
-// UI ONLY: sample data for the platform (master) dashboard. Shapes follow the backend document
-// (CompanyProfileResponse, UserResponse). Later these come from /api/v1/platform/...:
-//   GET /companies, GET /companies/{id}, PATCH /companies/{id}/status,
-//   GET /companies/{id}/users, PATCH /users/{id}/status, PATCH /users/{id}/platform-admin
-// Changes made on the pages live in memory and reset on page refresh.
+// #region Labels for the real data (/api/v1/platform)
 
-export type CompanyStatus = 'ACTIVE' | 'SUSPENDED' | 'PENDING_VERIFICATION'
-
-export type PlatformCompany = {
-  id: string
-  companyId: string
-  companyBusinessName: string
-  companyEmail: string
-  tinNumber: string
-  companyPhoneNumber: string
-  country: string
-  region: string
-  district: string
-  companyCurrency: string
-  registrationStatus: CompanyStatus
-  emailVerifiedAt: string | null
-  createdAt: string
+/** A company's review state, as words. */
+export const APPROVAL_LABEL: Record<string, string> = {
+  PENDING_REVIEW: 'Pending approval',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
 }
+/** A company's review state, as a badge colour. */
+export const APPROVAL_COLOR: Record<string, string> = { PENDING_REVIEW: 'yellow', APPROVED: 'green', REJECTED: 'red' }
 
+/** On / off switch of a company, as words. */
+export const COMPANY_STATUS_LABEL: Record<string, string> = { ACTIVE: 'Active', DISABLED: 'Disabled' }
+/** On / off switch of a company, as a badge colour. */
+export const COMPANY_STATUS_COLOR: Record<string, string> = { ACTIVE: 'green', DISABLED: 'gray' }
+
+/** Company or Individual, as words. */
+export const BUSINESS_TYPE_LABEL: Record<string, string> = { COMPANY: 'Company', INDIVIDUAL: 'Individual' }
+
+/** A label from a map, or the raw value when unknown, or a dash when empty. */
+export const labelOf = (map: Record<string, string>, value: string | null | undefined) =>
+  value ? (map[value] ?? value) : '—'
+
+/** "2026-12-04T..." -> "04 Dec 2026". */
+export const formatDate = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+
+// #endregion
+
+// #region SAMPLE data: Platform Admins page only (replace when that page uses /api/v1/platform/users)
+
+/** A sample platform user. */
 export type PlatformUser = {
   id: string
   companyId: string
@@ -38,55 +64,16 @@ export type PlatformUser = {
   createdAt: string
 }
 
-export const STATUS_LABEL: Record<CompanyStatus, string> = {
-  ACTIVE: 'Active',
-  SUSPENDED: 'Suspended',
-  PENDING_VERIFICATION: 'Pending verification',
-}
-export const STATUS_COLOR: Record<CompanyStatus, string> = {
-  ACTIVE: 'green',
-  SUSPENDED: 'red',
-  PENDING_VERIFICATION: 'yellow',
-}
-
-// the signed-in platform admin: the API refuses to let them change their own flag or deactivate themselves
+/** The sample "me": cannot change their own flag. */
 export const ME_USER_ID = 'u-001'
 
-const company = (
-  id: string,
-  companyBusinessName: string,
-  companyEmail: string,
-  region: string,
-  district: string,
-  registrationStatus: CompanyStatus,
-  createdAt: string,
-): PlatformCompany => ({
-  id,
-  companyId: `${companyBusinessName.slice(0, 3).toUpperCase()}${id.replace(/\D/g, '').padStart(9, '1')}`,
-  companyBusinessName,
-  companyEmail,
-  tinNumber: `1${id.replace(/\D/g, '').padStart(8, '0')}`,
-  companyPhoneNumber: `+2557000000${id.replace(/\D/g, '').slice(-2)}`,
-  country: 'Tanzania',
-  region,
-  district,
-  companyCurrency: 'TZS',
-  registrationStatus,
-  emailVerifiedAt: registrationStatus === 'PENDING_VERIFICATION' ? null : createdAt,
-  createdAt,
-})
-
-const initialCompanies: PlatformCompany[] = [
-  company('c-01', 'Platform Operations', 'ops@finerp.com', 'Dar es Salaam', 'Ilala', 'ACTIVE', '2026-01-05T08:00:00Z'),
-  company('c-02', 'Demo Microfinance', 'info@demofinance.co.tz', 'Dar es Salaam', 'Kinondoni', 'ACTIVE', '2026-03-12T09:30:00Z'),
-  company('c-03', 'Kilimo Microfinance', 'hello@kilimo.co.tz', 'Arusha', 'Arusha City', 'ACTIVE', '2026-05-20T11:15:00Z'),
-  company('c-04', 'Pwani Credit Ltd', 'admin@pwanicredit.co.tz', 'Pwani', 'Kibaha', 'SUSPENDED', '2026-06-02T14:45:00Z'),
-  company('c-05', 'Mwanza Lending Co', 'contact@mwanzalending.co.tz', 'Mwanza', 'Nyamagana', 'ACTIVE', '2026-08-18T10:00:00Z'),
-  company('c-06', 'Dodoma Finance', 'finance@dodomafin.co.tz', 'Dodoma', 'Dodoma City', 'PENDING_VERIFICATION', '2026-11-28T16:20:00Z'),
-  company('c-07', 'Mbeya Growth Fund', 'team@mbeyagrowth.co.tz', 'Mbeya', 'Mbeya City', 'ACTIVE', '2026-11-30T07:50:00Z'),
-  company('c-08', 'Tanga Savings Group', 'office@tangasavings.co.tz', 'Tanga', 'Tanga City', 'PENDING_VERIFICATION', '2026-12-02T13:05:00Z'),
+/** Sample company names, only so the Admins page can show where each admin works. */
+const sampleCompanies = [
+  { id: 'c-01', companyBusinessName: 'Platform Operations' },
+  { id: 'c-02', companyBusinessName: 'Demo Microfinance' },
 ]
 
+/** Builds one sample user. */
 const user = (
   id: string,
   companyId: string,
@@ -94,7 +81,6 @@ const user = (
   lastName: string,
   email: string,
   companyPosition: string,
-  roleName: string,
   extra: Partial<PlatformUser> = {},
 ): PlatformUser => ({
   id,
@@ -103,62 +89,48 @@ const user = (
   lastName,
   email,
   companyPosition,
-  roleName,
+  roleName: 'Admin',
   active: true,
   verified: true,
-  platformAdmin: false,
+  platformAdmin: true,
   createdAt: '2026-06-01T08:00:00Z',
   ...extra,
 })
 
 const initialUsers: PlatformUser[] = [
-  user('u-001', 'c-01', 'Platform', 'Admin', 'superadmin@finerp.com', 'Platform owner', 'Admin', { platformAdmin: true, createdAt: '2026-01-05T08:00:00Z' }),
-  user('u-002', 'c-01', 'Grace', 'Mushi', 'grace@finerp.com', 'Support lead', 'Admin', { platformAdmin: true }),
-  user('u-003', 'c-02', 'Jane', 'Doe', 'jane@demofinance.co.tz', 'Director', 'Admin'),
-  user('u-004', 'c-02', 'John', 'Smith', 'john@demofinance.co.tz', 'Accountant', 'Accountant'),
-  user('u-005', 'c-02', 'Amina', 'Said', 'amina@demofinance.co.tz', 'Loan officer', 'Loan Officer', { verified: false }),
-  user('u-006', 'c-03', 'Peter', 'Massawe', 'peter@kilimo.co.tz', 'Managing director', 'Admin'),
-  user('u-007', 'c-03', 'Neema', 'Kimaro', 'neema@kilimo.co.tz', 'Credit analyst', 'Loan Officer'),
-  user('u-008', 'c-04', 'Hassan', 'Juma', 'hassan@pwanicredit.co.tz', 'Director', 'Admin', { active: false }),
-  user('u-009', 'c-05', 'Rehema', 'Mollel', 'rehema@mwanzalending.co.tz', 'CEO', 'Admin'),
-  user('u-010', 'c-05', 'Baraka', 'Mwita', 'baraka@mwanzalending.co.tz', 'Collections officer', 'Collections'),
-  user('u-011', 'c-07', 'Joseph', 'Mwakyusa', 'joseph@mbeyagrowth.co.tz', 'Director', 'Admin', { createdAt: '2026-11-30T07:50:00Z' }),
+  user('u-001', 'c-01', 'Platform', 'Admin', 'superadmin@finerp.com', 'Platform owner', { createdAt: '2026-01-05T08:00:00Z' }),
+  user('u-002', 'c-01', 'Grace', 'Mushi', 'grace@finerp.com', 'Support lead'),
+  user('u-003', 'c-02', 'Jane', 'Doe', 'jane@demofinance.co.tz', 'Director', { platformAdmin: false }),
 ]
 
-/* ---------- a tiny in-memory store shared by the platform pages ---------- */
-
-type State = { companies: PlatformCompany[]; users: PlatformUser[] }
-let state: State = { companies: initialCompanies, users: initialUsers }
+type State = { companies: typeof sampleCompanies; users: PlatformUser[] }
+let state: State = { companies: sampleCompanies, users: initialUsers }
 const listeners = new Set<() => void>()
 
+/** Replaces the sample state and tells the pages. */
 function setState(next: State) {
   state = next
   listeners.forEach((l) => l())
 }
 
+/** Lets a page listen for changes. */
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
+/** The Admins page's sample users (changes reset on refresh). */
 export function usePlatformData() {
   const data = useSyncExternalStore(subscribe, () => state)
   return {
     ...data,
-    // suspending a company signs all its users out (on the real server)
-    setCompanyStatus: (id: string, status: CompanyStatus) =>
-      setState({
-        ...state,
-        companies: state.companies.map((c) => (c.id === id ? { ...c, registrationStatus: status } : c)),
-      }),
-    setUserActive: (id: string, active: boolean) =>
-      setState({ ...state, users: state.users.map((u) => (u.id === id ? { ...u, active } : u)) }),
     setPlatformAdmin: (id: string, platformAdmin: boolean) =>
       setState({ ...state, users: state.users.map((u) => (u.id === id ? { ...u, platformAdmin } : u)) }),
   }
 }
 
-export const fullName = (u: PlatformUser) => `${u.firstName} ${u.lastName}`
+/** "First Last". */
+export const fullName = (u: { firstName?: string | null; lastName?: string | null }) =>
+  `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim()
 
-export const formatDate = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+// #endregion

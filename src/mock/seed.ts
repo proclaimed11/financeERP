@@ -1,13 +1,30 @@
-// DEMO DATA: the starting contents of the fake backend (see ./server.ts).
-// Everything lives in memory, so a page refresh puts it back to exactly this.
+/**
+ * ==========================================================================================
+ *  DEMO DATA: the starting sample data for the demo backend (./server.ts)
+ * ==========================================================================================
+ *
+ * How it is used, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link createSeed}: builds every sample table (roles, users, applicants, loans...)
+ *   2. {@link buildCatalogue}: the sample permission list, from the Roles page's modules
+ *   3. {@link DEMO_CODE}: the code the sample pages accept (applicant / guarantor OTP, reset)
+ *
+ * Nobody signs in with these sample users any more: sign-in is real (src/api/auth.ts).
+ * Everything lives in memory, so a page refresh puts it back to exactly this.
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { MODULES } from '../pages/company/administration/roles/rolesData'
 
+/** One sample row. */
 export type Row = { id: number; [key: string]: unknown }
+/** All sample tables by name. */
 export type Tables = Record<string, Row[]>
 
-/** every demo account signs in with this password */
-export const DEMO_PASSWORD = 'demo1234'
-/** every emailed code (2FA, password reset, applicant OTP, guarantor OTP) is this */
+/** Every emailed code on the sample pages (password reset, applicant OTP, guarantor OTP) is this. */
 export const DEMO_CODE = '123456'
 
 /* ---------- permissions catalogue, built from the Roles page's module list ---------- */
@@ -64,8 +81,6 @@ export function createSeed() {
     { id: 2, name: 'Loan Officer', description: 'Registers applicants and prepares loan applications', isActive: true, isSys: false, createdAt: '2026-01-05T08:00:00' },
     { id: 3, name: 'Approver', description: 'Credit committee, approves or rejects loan applications', isActive: true, isSys: false, createdAt: '2026-01-05T08:00:00' },
     { id: 4, name: 'Collector', description: 'Follows up repayments and collections', isActive: true, isSys: false, createdAt: '2026-02-01T08:00:00' },
-    // the platform owner: sees only the master dashboard (/platform), never a company's pages
-    { id: 5, name: 'Platform Admin', description: 'Manages every company on the platform (master dashboard)', isActive: true, isSys: true, createdAt: '2026-01-05T08:00:00' },
   ]
 
   const user = (
@@ -76,7 +91,7 @@ export function createSeed() {
     email: `${username}@demofinance.co.tz`, phone: extra.phone, roleId,
     isActive: extra.active ?? true, isTwoFactorEnabled: extra.twoFactor ?? false,
     lastLoginAt: extra.lastLogin === null ? null : `${extra.lastLogin ?? '2026-11-28'}T09:15:00`,
-    createdAt: `${extra.created}T08:00:00`, password: DEMO_PASSWORD,
+    createdAt: `${extra.created}T08:00:00`,
   })
 
   const users: Row[] = [
@@ -86,8 +101,6 @@ export function createSeed() {
     user(4, 'Credit', 'Committee', 'committee', 3, { phone: '0765444333', created: '2026-02-10', twoFactor: true }),
     user(5, 'Rehema', 'Salim', 'rehema', 4, { phone: '0688555666', created: '2026-04-18', lastLogin: '2026-11-22' }),
     user(6, 'Daudi', 'Mwanga', 'daudi', 4, { phone: '0654777888', created: '2026-03-01', active: false, lastLogin: '2026-08-15' }),
-    // the super admin, signs in with superadmin@finerp.com (the backend document's default platform admin email)
-    { ...user(7, 'Platform', 'Admin', 'superadmin', 5, { phone: '0700000007', created: '2026-01-05' }), email: 'superadmin@finerp.com' },
   ]
 
   /* ---------- applicants ---------- */

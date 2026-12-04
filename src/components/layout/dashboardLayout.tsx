@@ -1,3 +1,20 @@
+/**
+ * ==========================================================================================
+ *  DASHBOARD LAYOUT: the frame around every signed-in page (top bar + sidebar + content)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link DashboardLayout}: a page passes its title, breadcrumbs and content
+ *   2. the URL picks the highlighted menu link (getActiveKey)
+ *   3. DashboardHeader draws the top bar; Sidebar draws the menu and the account footer
+ *      (Profile -> /account, Logout -> signs out)
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { getActiveKey, navItems } from './navItems'
@@ -7,7 +24,7 @@ import { DashboardHeader, type DashboardHeaderProps } from './dashboardHeader'
 
 type DashboardLayoutProps = Omit<
   DashboardHeaderProps,
-  'collapsed' | 'onMenuClick' | 'onNavigate' | 'sidebar' | 'user' | 'onSettings' | 'onLogout'
+  'collapsed' | 'onMenuClick' | 'onNavigate' | 'sidebar' | 'user'
 > & {
   /** pull the page content up over the header, default true */
   overlap?: boolean
@@ -34,6 +51,8 @@ export function DashboardLayout({
 
   // the highlighted item comes from the URL, so refresh and back/forward stay correct
   const active = getActiveKey(pathname)
+  /** The name and role shown in the sidebar's account footer. */
+  const account = { name: user?.name ?? 'User', role: user?.role ?? 'No role' }
 
   const handleMenuClick = () => {
     if (window.matchMedia('(min-width: 1024px)').matches) {
@@ -58,9 +77,7 @@ export function DashboardLayout({
       collapsed={collapsed}
       onMenuClick={handleMenuClick}
       onNavigate={handleNavigate}
-      user={{ name: user?.name ?? 'User', role: user?.role ?? 'No role' }}
-      onSettings={onSettings ?? (() => navigate('/account'))}
-      onLogout={onLogout ?? logout}
+      user={account}
       overlap={overlap}
       sidebar={
         <Sidebar
@@ -69,6 +86,9 @@ export function DashboardLayout({
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
           collapsed={collapsed}
+          user={account}
+          onSettings={onSettings ?? (() => navigate('/account'))}
+          onLogout={onLogout ?? logout}
         />
       }
     >

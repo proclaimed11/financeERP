@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  TWO-FACTOR PAGE: asks for the 6-digit code emailed during sign-in
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link TwoFactor}: opened by the sign-in page with the email in its state
+ *   2. the 5-minute countdown runs ({@link CODE_MINUTES})
+ *   3. submit sends email + code (verifyTwoFactor); on success the app opens the home page
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../components/appIcon'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -7,15 +23,17 @@ import { twoFactorSchema, type TwoFactorInput } from '../../api/schemas'
 import { useAuth } from '../../auth/authContext'
 import { validateForm } from '../../utils/zodErrors'
 
-// the API says the emailed code expires after 5 minutes
+/** The emailed code expires after 5 minutes. */
 const CODE_MINUTES = 5
 
-// 300 -> "5:00"
+/** 300 -> "5:00" */
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
-type LocationState = { twoFactorToken?: string; message?: string; username?: string } | null
+/** What the sign-in page passes here. */
+type LocationState = { email?: string; message?: string } | null
 
+/** The code page. */
 export function TwoFactor() {
   const { verifyTwoFactor } = useAuth()
   const state = useLocation().state as LocationState
@@ -39,7 +57,7 @@ export function TwoFactor() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (blocked || !state?.twoFactorToken) return
+    if (blocked || !state?.email) return
 
     const result = validateForm<TwoFactorInput>(twoFactorSchema, { code })
     if (result.errors) {
@@ -50,17 +68,12 @@ export function TwoFactor() {
     setLoading(true)
     try {
       // on success the session is set and the route redirects to the dashboard
-      await verifyTwoFactor(state.twoFactorToken, result.data.code)
+      await verifyTwoFactor(state.email, result.data.code)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not verify the code. Please try again.'
       const m = message.toLowerCase()
-      if (m.includes('session')) {
-        // "Invalid or expired two-factor session"
-        setSessionLost(true)
-      } else if (m.includes('expired')) {
-        // "2FA code has expired"
-        setSecondsLeft(0)
-      }
+      if (m.includes('expired')) setSecondsLeft(0)
+      else if (m.includes('attempts')) setSessionLost(true)
       setError(message)
     } finally {
       setLoading(false)

@@ -1,3 +1,21 @@
+/**
+ * ==========================================================================================
+ *  APP: every page address (route) and who may open it
+ * ==========================================================================================
+ *
+ * How a visit is handled, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link App}: matches the address to a page
+ *   2. {@link LoginRoute}: signs in; when a code was emailed it opens {@link TwoFactorRoute}
+ *   3. {@link ProtectedRoute}: signed-out visitors go to the landing page or /login
+ *   4. {@link HomeRoute}: platform admin -> /platform, everyone else -> company dashboard
+ *   5. RequirePermission: each page group checks the role may open it
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth/authContext'
 import { RequirePermission } from './pages/auth/requirePermission'
@@ -69,17 +87,11 @@ function LoginRoute() {
 
   return (
     <Login
-      onLogin={async (username, password) => {
-        const result = await login(username, password)
+      onLogin={async (email, password) => {
+        const result = await login(email, password)
         // 2FA is on: the code was emailed, go and ask for it
         if (result.status === 'two-factor') {
-          navigate('/two-factor', {
-            state: {
-              twoFactorToken: result.twoFactorToken,
-              message: result.message,
-              username: result.username,
-            },
-          })
+          navigate('/two-factor', { state: { email: result.email, message: result.message } })
         }
         // otherwise the session is set and the check above redirects to the dashboard
       }}
@@ -89,10 +101,10 @@ function LoginRoute() {
 
 function TwoFactorRoute() {
   const { isAuthenticated } = useAuth()
-  const state = useLocation().state as { twoFactorToken?: string } | null
+  const state = useLocation().state as { email?: string } | null
   if (isAuthenticated) return <Navigate to="/" replace />
   // opened directly, without having signed in first
-  if (!state?.twoFactorToken) return <Navigate to="/login" replace />
+  if (!state?.email) return <Navigate to="/login" replace />
   return <TwoFactor />
 }
 
@@ -108,7 +120,7 @@ function ResetPasswordRoute() {
   return <ResetPassword />
 }
 
-// the home page after sign-in: the super admin (the only role that can open 'platform') goes to the master
+// the home page after sign-in: a platform admin ("PLATFORM:ADMIN" in the login reply) goes to the master
 // dashboard, everyone else gets the company dashboard
 function HomeRoute() {
   const { can } = useRoles()
@@ -238,7 +250,7 @@ function App() {
             <Route path="/theme-settings" element={<ThemeSettingsPage />} />
           </Route>
 
-          {/* platform (master dashboard): only the Admin role for now, see navItems.tsx */}
+          {/* platform (master dashboard): platform admins only, see rolesProvider.tsx */}
           <Route element={<RequirePermission area="platform" />}>
             <Route path="/platform" element={<PlatformOverviewPage />} />
             <Route path="/platform/companies" element={<PlatformCompaniesPage />} />

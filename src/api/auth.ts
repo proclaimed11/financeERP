@@ -1,31 +1,71 @@
+/**
+ * ==========================================================================================
+ *  AUTH API: sign in, two-factor code, sign out (real backend) and the demo-only extras
+ * ==========================================================================================
+ *
+ * How signing in works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link loginRequest}: sends email + password; the reply has tokens, or says a code was emailed
+ *   2. {@link verifyTwoFactorRequest}: sends email + the emailed code; the reply has the tokens
+ *   3. {@link companyUsersRequest}: reads the company's users, to find the signed-in user's name and role
+ *   4. {@link logoutRequest}: ends the session on the server
+ *   5. Demo backend (until their steps): {@link forgotPasswordRequest}, {@link resetPasswordRequest},
+ *      {@link toggleTwoFactorRequest}, {@link rolePermissionsRequest}
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { api } from './client'
 import { z } from 'zod'
 import {
   loginResponseSchema,
   messageResponseSchema,
   permissionSchema,
+  userResponseSchema,
   type LoginResponse,
   type MessageResponse,
   type Permission,
+  type UserResponse,
 } from './schemas'
 
-// what a role may do, read again on every page load so a change on the server shows up
-export const rolePermissionsRequest = (roleId: number) =>
-  api<Permission[]>(`/api/roles/${roleId}/permissions`, { schema: z.array(permissionSchema) })
+// #region Real backend (/api/v1/auth)
 
-// the login body key: the API document says "username", change to { email, password } if your server wants email
-// the API document's login body is { email, password }
+/** Signs in with email + password. */
 export const loginRequest = (email: string, password: string) =>
-  api<LoginResponse>('/api/auth/login', {
+  api<LoginResponse>('/api/v1/auth/login', {
     method: 'POST',
     body: { email, password },
     schema: loginResponseSchema,
     public: true,
   })
 
-export const logoutRequest = () =>
-  api('/api/auth/logout', { method: 'POST', schema: messageResponseSchema })
+/** Finishes a two-factor sign-in with the emailed 6-digit code. */
+export const verifyTwoFactorRequest = (email: string, otp: string) =>
+  api<LoginResponse>('/api/v1/auth/verify-2fa', {
+    method: 'POST',
+    body: { email, otp },
+    schema: loginResponseSchema,
+    public: true,
+  })
 
+/** Ends this session on the server. */
+export const logoutRequest = () => api('/api/v1/auth/logout', { method: 'POST' })
+
+/** The signed-in user's company users (needs USER_MANAGEMENT:READ). */
+export const companyUsersRequest = () =>
+  api<UserResponse[]>('/api/v1/users', { schema: z.array(userResponseSchema) })
+
+// #endregion
+
+// #region Demo backend (replaced in later steps)
+
+/** What a demo role may do (Roles page sample data). */
+export const rolePermissionsRequest = (roleId: number) =>
+  api<Permission[]>(`/api/roles/${roleId}/permissions`, { schema: z.array(permissionSchema) })
+
+/** Forgot password: sends a reset code (demo). */
 export const forgotPasswordRequest = (email: string) =>
   api<MessageResponse>('/api/auth/forgot-password', {
     method: 'POST',
@@ -34,6 +74,7 @@ export const forgotPasswordRequest = (email: string) =>
     public: true,
   })
 
+/** Sets a new password with the reset code (demo). */
 export const resetPasswordRequest = (email: string, code: string, newPassword: string) =>
   api<MessageResponse>('/api/auth/reset-password', {
     method: 'POST',
@@ -42,17 +83,12 @@ export const resetPasswordRequest = (email: string, code: string, newPassword: s
     public: true,
   })
 
-export const verifyTwoFactorRequest = (twoFactorToken: string, code: string) =>
-  api<LoginResponse>('/api/auth/verify-2fa', {
-    method: 'POST',
-    body: { twoFactorToken, code },
-    schema: loginResponseSchema,
-    public: true,
-  })
-
+/** Turns two-factor on or off (demo). */
 export const toggleTwoFactorRequest = (enabled: boolean) =>
   api<MessageResponse>('/api/auth/2fa/toggle', {
     method: 'POST',
     body: { enabled },
     schema: messageResponseSchema,
   })
+
+// #endregion

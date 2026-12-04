@@ -26,3 +26,6 @@ dist-ssr
 # Secrets / local config
 .env
 DEMO_CREDENTIALS.txt
+
+# Server and database notes: kept on this computer only (the repo is public)
+docs/

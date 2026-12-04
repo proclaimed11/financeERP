@@ -1,7 +1,26 @@
-// A fake backend that runs inside the browser. src/api/client.ts sends every request here instead of the
-// network, and this answers with the same shapes the Spring API used to. Data is in memory only, so a page
-// refresh resets it to ./seed.ts. Demo accounts and codes: see DEMO_PASSWORD / DEMO_CODE in ./seed.ts.
+/**
+ * ==========================================================================================
+ *  DEMO BACKEND: answers the sample pages (loans, applicants...) that have no real API yet
+ * ==========================================================================================
+ *
+ * How a call flows, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link mockRequest}: src/api/client.ts sends every non-/api/v1 call here
+ *   2. {@link userOfToken}: anyone signed in for real acts as one stand-in sample user
+ *      ({@link SAMPLE_PAGES_USER_ID}); there is no demo sign-in any more
+ *   3. {@link route}: finds the sample data and answers in the old API's shapes
+ *
+ * Data lives in memory only, so a page refresh resets it to ./seed.ts (demo code: DEMO_CODE there).
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { createSeed, DEMO_CODE, type Row } from './seed'
+
+/** The sample user every real sign-in acts as on the sample pages (seed.ts user 1, "Admin User"). */
+export const SAMPLE_PAGES_USER_ID = 1
 
 export type MockRequest = { method: string; url: string; body: unknown; token: string | null; isPublic: boolean }
 export type MockResponse = { status: number; body: unknown }
@@ -62,34 +81,14 @@ const publicUser = (u: Row) => {
   return { ...rest, role: role ? { id: role.id, name: role.name } : null }
 }
 
-const tokenFor = (u: Row) => `demo-token.${u.id}.${Math.random().toString(36).slice(2, 10)}`
+/** Anyone holding a real session token acts as the stand-in sample user. */
 function userOfToken(token: string | null): Row | undefined {
-  const match = /^demo-token\.(\d+)\./.exec(token ?? '')
-  const user = match ? byId('users', Number(match[1])) : undefined
-  return user && user.isActive !== false ? user : undefined
+  return token ? byId('users', SAMPLE_PAGES_USER_ID) : undefined
 }
 
 const permissionsOf = (roleId: number | null) => {
   const ids = new Set(roleId === null ? [] : (db.rolePermissions[roleId] ?? []))
   return table('permissions').filter((p) => ids.has(p.id))
-}
-
-const loginAnswer = (u: Row) => {
-  u.lastLoginAt = now()
-  audit(u.id, 'LOGIN', 'SESSION', null, null, null)
-  return ok({
-    success: true,
-    message: 'Login successful',
-    userId: u.id,
-    username: u.username,
-    firstName: u.firstName,
-    middleName: u.middleName,
-    lastName: u.lastName,
-    email: u.email,
-    role: roleName(u),
-    token: tokenFor(u),
-    permissions: permissionsOf(num(u.roleId)),
-  })
 }
 
 /* ---------- audit trail ---------- */
@@ -475,20 +474,7 @@ function route(req: MockRequest): MockResponse {
   /* auth */
   if (head === 'auth') {
     const action = rest.join('/')
-    if (action === 'login') {
-      const u = table('users').find((x) => str(x.email).toLowerCase() === str(b.email).toLowerCase())
-      if (!u || u.password !== b.password) return fail(401, 'Invalid email or password')
-      if (u.isActive === false) return fail(403, 'This account is disabled. Contact your administrator.')
-      if (u.isTwoFactorEnabled)
-        return ok({ success: true, message: `A 2FA code was sent to ${str(u.email)}. Demo code: ${DEMO_CODE}`, requiresTwoFactor: true, twoFactorToken: `2fa.${u.id}`, userId: u.id, username: u.username })
-      return loginAnswer(u)
-    }
-    if (action === 'verify-2fa') {
-      const u = byId('users', num(/^2fa\.(\d+)$/.exec(str(b.twoFactorToken))?.[1]))
-      if (!u) return fail(401, 'The two-factor session has expired, sign in again')
-      if (str(b.code) !== DEMO_CODE) return fail(401, `Invalid 2FA code (demo code is ${DEMO_CODE})`)
-      return loginAnswer(u)
-    }
+    // sign-in, 2FA sign-in and sign-out are real now (src/api/auth.ts); forgot/reset are still demo
     if (action === 'forgot-password') return done(`If that email is registered, a reset code was sent. Demo code: ${DEMO_CODE}`)
     if (action === 'reset-password') {
       const u = table('users').find((x) => str(x.email).toLowerCase() === str(b.email).toLowerCase())
@@ -497,7 +483,6 @@ function route(req: MockRequest): MockResponse {
       u.password = str(b.newPassword)
       return done('Password reset. You can sign in with the new password.')
     }
-    if (action === 'logout') return done('Logged out')
     if (action === '2fa/toggle' && user) {
       user.isTwoFactorEnabled = b.enabled === true
       return done(`Two-factor authentication ${b.enabled ? 'enabled' : 'disabled'}`)

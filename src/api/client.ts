@@ -1,12 +1,31 @@
+/**
+ * ==========================================================================================
+ *  API CLIENT: sends every API call, to the real backend (/api/v1/...) or the demo backend
+ * ==========================================================================================
+ *
+ * How a call flows, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link RequestOptions}: the caller describes the call (method, body, params...)
+ *   2. {@link api}: receives the call
+ *   3. {@link isRealApi}: decides real backend or demo backend
+ *   4. {@link realRequest}: sends it to the real backend
+ *   5. {@link buildUrl}: adds the query string to the path
+ *   6. {@link messageFrom}: on failure, turns the server's reply into a readable message
+ *   7. {@link ApiError}: the error thrown back to the caller
+ *   8. {@link setUnauthorizedHandler}: on 401/403, signs the user out
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import type { ZodType } from 'zod'
 import { tokenStore } from './token'
 import { mockRequest } from '../mock/server'
 
-// TEMPLATE MODE: there is no backend. Every request is answered by the in-browser demo backend in
-// src/mock/server.ts (data from src/mock/seed.ts, reset on page refresh). To connect a real API again,
-// replace the mockRequest call in api() below with a fetch to your server.
+// #region Shared: error type, session handler, options, URL builder
 
-// one error type for everything: business failures, Spring errors, network errors and 401
+/** The error api() throws: a user-safe `message` and the HTTP `status` (0 = server unreachable). */
 export class ApiError extends Error {
   status: number
 
@@ -17,23 +36,25 @@ export class ApiError extends Error {
   }
 }
 
-// set by the app so a 401 can sign the user out and show the session expired page
+/** Signs the user out when the session ends (set by src/auth/authContext.tsx). */
 let onUnauthorized: (() => void) | null = null
+
+/** Sets the "session ended" handler. */
 export const setUnauthorizedHandler = (fn: (() => void) | null) => {
   onUnauthorized = fn
 }
 
+/** Options for api(); all optional. */
 type RequestOptions<T> = {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
-  /** query string values, empty ones are skipped */
   params?: Record<string, string | number | boolean | null | undefined>
-  /** checks the shape of the response, see src/api/schemas.ts */
   schema?: ZodType<T>
-  /** true for the public endpoints (login, forgot password...), they never carry a token */
+  /** true = no-login endpoint: no token sent, no sign-out on 401/403 */
   public?: boolean
 }
 
+/** Adds the query string to a path, skipping empty values. */
 function buildUrl(path: string, params?: RequestOptions<unknown>['params']) {
   const url = path
   if (!params) return url
@@ -45,10 +66,76 @@ function buildUrl(path: string, params?: RequestOptions<unknown>['params']) {
   return text ? `${url}?${text}` : url
 }
 
+// #endregion
+
+// #region Real backend (/api/v1/...), see "FINANCE ERP BACKEND API.md"
+
+const REAL_API_PREFIX = '/api/v1/'
+
+/** true = real backend, false = demo backend */
+export const isRealApi = (path: string) => path.startsWith(REAL_API_PREFIX)
+
+/** Readable message from a backend error reply. */
+function messageFrom(data: unknown, status: number): string {
+  const obj = data && typeof data === 'object' ? (data as Record<string, unknown>) : null
+  if (obj && typeof obj.message === 'string' && obj.message) return obj.message
+  if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
+  if (status >= 500) return 'The server had a problem. Please try again.'
+  return (obj && typeof obj.error === 'string' && obj.error) || `Request failed (${status})`
+}
+
+/** Sends one request to the real backend. Signs out on 401, or 403 without a token. */
+async function realRequest<T>(path: string, options: RequestOptions<T>): Promise<T> {
+  const { method = 'GET', body, params, schema } = options
+  const token = options.public ? null : tokenStore.get()
+  const isForm = body instanceof FormData
+
+  let res: Response
+  try {
+    res = await fetch(buildUrl(path, params), {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError('Cannot reach the server. Check your connection and try again.', 0)
+  }
+
+  const text = await res.text()
+  let data: unknown = null
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = text
+    }
+  }
+
+  if (!options.public && (res.status === 401 || (res.status === 403 && !token))) {
+    onUnauthorized?.()
+    throw new ApiError(messageFrom(data, res.status) || 'Unauthorized or session expired', res.status)
+  }
+
+  if (!res.ok) throw new ApiError(messageFrom(data, res.status), res.status)
+
+  return schema ? schema.parse(data) : (data as T)
+}
+
+// #endregion
+
+// #region api(): used by every file in src/api
+
+/** Makes an API call: "/api/v1/..." to the real backend, anything else to the demo backend. */
 export async function api<T = unknown>(path: string, options: RequestOptions<T> = {}): Promise<T> {
+  if (isRealApi(path)) return realRequest(path, options)
+
+  // ---- demo backend ----
   const { method = 'GET', body, params, schema } = options
 
-  // the demo backend answers like the real API did: a status and a JSON body
   const res = await mockRequest({
     method,
     url: buildUrl(path, params),
@@ -57,7 +144,6 @@ export async function api<T = unknown>(path: string, options: RequestOptions<T> 
     isPublic: !!options.public,
   })
 
-  // the session ended: sign out, except on the public pages where a 401 is just a wrong answer
   if (res.status === 401 && !options.public) {
     onUnauthorized?.()
     throw new ApiError('Unauthorized or session expired', 401)
@@ -66,7 +152,6 @@ export async function api<T = unknown>(path: string, options: RequestOptions<T> 
   const data = res.body
   const obj = data && typeof data === 'object' ? (data as Record<string, unknown>) : null
 
-  // the API reports business failures as { success: false, message }, sometimes with HTTP 200
   if (obj && obj.success === false) {
     throw new ApiError(String(obj.message ?? 'Something went wrong'), res.status)
   }
@@ -78,3 +163,5 @@ export async function api<T = unknown>(path: string, options: RequestOptions<T> 
 
   return schema ? schema.parse(data) : (data as T)
 }
+
+// #endregion

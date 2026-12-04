@@ -1,3 +1,21 @@
+/**
+ * ==========================================================================================
+ *  SCHEMAS: the shape of form inputs and server replies, checked with zod
+ * ==========================================================================================
+ *
+ * How it is used, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link loginSchema}: checks the sign-in form before it is sent
+ *   2. {@link loginResponseSchema}: checks the real login reply (tokens + permissions)
+ *   3. {@link userResponseSchema}: checks a real user record (name, role...)
+ *   4. {@link messageResponseSchema}: checks simple { message } replies
+ *   5. {@link permissionSchema} / {@link userSchema}: demo-backend shapes, still used by sample pages
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { z } from 'zod'
 
 // the API asks for at least 8 characters (minPasswordLength in /api/security/settings)
@@ -48,28 +66,33 @@ export const permissionSchema = z.object({
 })
 export type Permission = z.infer<typeof permissionSchema>
 
-// login answers with a token, or with requiresTwoFactor and a twoFactorToken
-// (a failure never reaches here, the client turns { success: false } into an error)
+/** Reply of POST /api/v1/auth/login and /verify-2fa. twoFaRequired = no tokens yet, a code was emailed. */
 export const loginResponseSchema = z.object({
-  success: z.boolean().optional(),
-  message: z.string().optional(),
-  userId: z.number(),
-  username: z.string(),
-  firstName: z.string().nullable().optional(),
-  middleName: z.string().nullable().optional(),
-  lastName: z.string().nullable().optional(),
-  first_name: z.string().nullable().optional(),
-  middle_name: z.string().nullable().optional(),
-  last_name: z.string().nullable().optional(),
-  email: z.string().optional(),
-  role: z.string().nullable().optional(),
-  token: z.string().optional(),
-  permissions: z.array(permissionSchema).optional(),
-  requiresTwoFactor: z.boolean().optional(),
-  twoFactorToken: z.string().optional(),
+  twoFaRequired: z.boolean().nullish(),
+  accessToken: z.string().nullish(),
+  refreshToken: z.string().nullish(),
+  expiresAt: z.string().nullish(),
+  /** "PAGE:ACTION" strings, e.g. "USER_MANAGEMENT:READ"; a platform admin has "PLATFORM:ADMIN" */
+  permissions: z.array(z.string()).nullish(),
 })
-
 export type LoginResponse = z.infer<typeof loginResponseSchema>
+
+/** One user from the real backend (UserResponse). */
+export const userResponseSchema = z.object({
+  id: z.string(),
+  firstName: z.string().nullish(),
+  middleName: z.string().nullish(),
+  lastName: z.string().nullish(),
+  email: z.string(),
+  phoneNumber: z.string().nullish(),
+  companyPosition: z.string().nullish(),
+  roleId: z.string().nullish(),
+  roleName: z.string().nullish(),
+  active: z.boolean().nullish(),
+  verified: z.boolean().nullish(),
+  createdAt: z.string().nullish(),
+})
+export type UserResponse = z.infer<typeof userResponseSchema>
 
 // forgot password, reset password, logout and 2fa toggle all answer with { success, message }
 export const messageResponseSchema = z.object({

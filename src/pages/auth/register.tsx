@@ -1,28 +1,102 @@
+/**
+ * ==========================================================================================
+ *  REGISTER PAGE: a new company signs up in 3 steps and gets its first (admin) user
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link Register}: shows the steps, with {@link RegisterGuide} explaining them on the side
+ *   2. {@link companySchema}: step 1 picks Company or Individual and checks the details;
+ *      {@link certificateError} checks the certificate file (Company only)
+ *   3. {@link adminSchema}: step 2 checks the admin details, then {@link toRegisterBody} sends everything
+ *      (registerCompanyRequest), and the server emails a code to the company email
+ *   4. {@link codeSchema}: step 3 checks the code and sends it (verifyCompanyOtpRequest);
+ *      the server creates the company and the admin user. "Resend code" asks for a new one
+ *   5. Done: Individual can sign in now; Company waits for a platform admin's approval
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon, stepIcon } from '../../components/appIcon'
 import { BrandLogo } from '../../components/brandLogo'
 import logoMark from '../../assets/erplogo-mark.png'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Alert, Button, Group, PasswordInput, Select, SimpleGrid, Stepper, Text, TextInput } from '@mantine/core'
+import {
+  Alert,
+  Button,
+  FileInput,
+  Group,
+  PasswordInput,
+  SegmentedControl,
+  Select,
+  SimpleGrid,
+  Stepper,
+  Text,
+  TextInput,
+} from '@mantine/core'
 import { z } from 'zod'
 import { AuthLayout } from './authLayout'
 import { validateForm, type FieldErrors } from '../../utils/zodErrors'
+import {
+  registerCompanyRequest,
+  resendCompanyOtpRequest,
+  verifyCompanyOtpRequest,
+  type RegisterCompanyBody,
+} from '../../api/companies'
 
-// UI ONLY: nothing is sent to a server yet. Each step checks its fields and moves on.
-// Later: step 2 -> POST /api/v1/companies/register, step 3 -> POST /api/v1/companies/verify-email-otp,
-// "Resend code" -> POST /api/v1/companies/resend-email-otp
+// #region Form rules and empty values
 
-// the registration API asks for an admin password of at least 12 characters
+/** The registration API asks for an admin password of at least 12 characters. */
 const REGISTER_MIN_PASSWORD = 12
+/** Seconds to wait before another code can be requested (server rule). */
+const RESEND_WAIT_SECONDS = 60
+/** A NIDA number has 20 digits, shown on the card in groups of 8-5-5-2. */
+const NIDA_LENGTH = 20
+const NIDA_GROUPS = [8, 5, 5, 2]
+/** Only the digits of a NIDA number (what the server receives). */
+const nidaDigits = (v: string) => v.replace(/\D/g, '').slice(0, NIDA_LENGTH)
+/** Shows a NIDA number like the card: 19900101-12345-00001-25. */
+function formatNida(v: string) {
+  let rest = nidaDigits(v)
+  const parts: string[] = []
+  for (const size of NIDA_GROUPS) {
+    if (!rest) break
+    parts.push(rest.slice(0, size))
+    rest = rest.slice(size)
+  }
+  return parts.join('-')
+}
+/** Certificate rules (server): PNG, JPEG or PDF, up to 5 MB. */
+const CERT_TYPES = ['image/png', 'image/jpeg', 'application/pdf']
+const CERT_MAX_MB = 5
+/** Problem with the certificate, or undefined when it is fine. */
+function certificateError(file: File | null): string | undefined {
+  if (!file) return 'Upload the business registration certificate'
+  if (!CERT_TYPES.includes(file.type)) return 'The certificate must be a PNG, JPEG or PDF file'
+  if (file.size > CERT_MAX_MB * 1024 * 1024) return `The certificate must be ${CERT_MAX_MB} MB or smaller`
+  return undefined
+}
+/** File size in readable form, e.g. "1.2 MB" or "350 KB". */
+const fileSize = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
+/** A required email field. */
 const email = (what: string) => z.string().trim().min(1, `Enter the ${what}`).email('Enter a valid email address')
 
+/** Step 1 rules: company details. */
 const companySchema = z.object({
+  businessType: z.enum(['COMPANY', 'INDIVIDUAL']),
   companyBusinessName: z.string().trim().min(1, 'Enter the business name'),
   companyEmail: email('company email'),
   tinNumber: z.string().trim().min(1, 'Enter the TIN number'),
   companyPhoneNumber: z.string().trim(),
   applicantName: z.string().trim(),
-  applicantNidaNumber: z.string().trim(),
+  applicantNidaNumber: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || nidaDigits(v).length === NIDA_LENGTH, `NIDA number must be ${NIDA_LENGTH} digits`),
   country: z.string().trim(),
   region: z.string().trim(),
   district: z.string().trim(),
@@ -30,6 +104,7 @@ const companySchema = z.object({
 })
 type CompanyValues = z.infer<typeof companySchema>
 
+/** Step 2 rules: the admin account. */
 const adminSchema = z
   .object({
     adminFirstName: z.string().trim().min(1, 'Enter the first name'),
@@ -46,9 +121,12 @@ const adminSchema = z
   .refine((v) => v.adminPassword === v.confirm, { path: ['confirm'], message: 'The two passwords do not match' })
 type AdminValues = z.infer<typeof adminSchema>
 
+/** Step 3 rule: a 6-digit code. */
 const codeSchema = z.object({ otp: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') })
 
+/** Empty company form. */
 const emptyCompany: CompanyValues = {
+  businessType: 'COMPANY',
   companyBusinessName: '',
   companyEmail: '',
   tinNumber: '',
@@ -61,6 +139,7 @@ const emptyCompany: CompanyValues = {
   companyCurrency: 'TZS',
 }
 
+/** Empty admin form. */
 const emptyAdmin: AdminValues = {
   adminFirstName: '',
   adminMiddleName: '',
@@ -72,11 +151,28 @@ const emptyAdmin: AdminValues = {
   confirm: '',
 }
 
-// the walkthrough beside the form: what each step needs, with the current step highlighted
+/** Joins both forms into what the server expects; empty optional fields are left out. */
+function toRegisterBody(company: CompanyValues, admin: AdminValues): RegisterCompanyBody {
+  const all: Record<string, string> = { ...company, ...admin }
+  delete all.confirm
+  all.applicantNidaNumber = nidaDigits(all.applicantNidaNumber)
+  return Object.fromEntries(
+    Object.entries(all).map(([k, v]) => [k, k === 'adminPassword' ? v : v.trim()]).filter(([, v]) => v !== ''),
+  ) as RegisterCompanyBody
+}
+
+/** Readable text from any thrown error. */
+const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Please try again.')
+
+// #endregion
+
+// #region Side guide
+
+/** The walkthrough beside the form: what each step needs. */
 const GUIDE = [
   {
     title: 'Company details',
-    text: 'Business name, company email and TIN number. The rest (phone, location, currency) can be changed later.',
+    text: 'Company or Individual, then business name, company email and TIN number. A Company also uploads its registration certificate.',
   },
   {
     title: 'Admin account',
@@ -88,10 +184,10 @@ const GUIDE = [
   },
 ]
 
+/** The side panel: logo, the 3 steps (current one highlighted) and a checklist. */
 function RegisterGuide({ step }: { step: number }) {
   return (
     <div className="flex h-full flex-col">
-      {/* watermark: a large, faint copy of the system logo in the corner, purely decorative */}
       <img
         src={logoMark}
         alt=""
@@ -99,7 +195,6 @@ function RegisterGuide({ step }: { step: number }) {
         className="pointer-events-none absolute -bottom-12 -right-12 h-72 w-72 object-contain opacity-[0.07]"
       />
 
-      {/* the system logo, same as the landing page's top bar */}
       <BrandLogo size={32} className="relative mb-6" />
 
       <Text size="xs" fw={600} tt="uppercase" c="dimmed" className="relative">
@@ -142,6 +237,7 @@ function RegisterGuide({ step }: { step: number }) {
         <ul className="space-y-1.5">
           {[
             'Your TIN number',
+            'Registration certificate (Company only): PNG, JPEG or PDF, up to 5 MB',
             'Access to the company email inbox',
             'A password of at least 12 characters',
           ].map((item) => (
@@ -156,6 +252,11 @@ function RegisterGuide({ step }: { step: number }) {
   )
 }
 
+// #endregion
+
+// #region Register page
+
+/** The register page: company -> admin -> email code -> done. */
 export function Register() {
   const navigate = useNavigate()
   // 0 company, 1 admin account, 2 email code, 3 done
@@ -166,9 +267,38 @@ export function Register() {
   const [companyErrors, setCompanyErrors] = useState<FieldErrors<CompanyValues>>({})
   const [adminErrors, setAdminErrors] = useState<FieldErrors<AdminValues>>({})
   const [otpError, setOtpError] = useState<string>()
-  const [resent, setResent] = useState(false)
+  const [serverError, setServerError] = useState<string>()
+  const [notice, setNotice] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [resendWait, setResendWait] = useState(0)
+  const [certificate, setCertificate] = useState<File | null>(null)
+  const [certError, setCertError] = useState<string>()
+  /** Set after verifying: APPROVED can sign in now, anything else waits for review. */
+  const [approvalStatus, setApprovalStatus] = useState<string>()
+  const isCompany = company.businessType === 'COMPANY'
+  /** A temporary link to the chosen certificate, for "Preview". */
+  const certificateUrl = useMemo(() => (certificate ? URL.createObjectURL(certificate) : undefined), [certificate])
 
-  // one text field bound to the company or admin values, clearing its error when typed in
+  // frees the old temporary link when the file changes or the page closes
+  useEffect(() => () => {
+    if (certificateUrl) URL.revokeObjectURL(certificateUrl)
+  }, [certificateUrl])
+
+  // counts the resend wait down by one every second
+  useEffect(() => {
+    if (resendWait <= 0) return
+    const t = setTimeout(() => setResendWait((s) => s - 1), 1000)
+    return () => clearTimeout(t)
+  }, [resendWait])
+
+  /** Moves to another step and clears old messages. */
+  const goTo = (next: number) => {
+    setServerError(undefined)
+    setNotice(undefined)
+    setStep(next)
+  }
+
+  /** One text field bound to the company values. */
   const companyField = (key: keyof CompanyValues) => ({
     value: company[key],
     error: companyErrors[key],
@@ -178,6 +308,7 @@ export function Register() {
       setCompanyErrors((x) => ({ ...x, [key]: undefined }))
     },
   })
+  /** One text field bound to the admin values. */
   const adminField = (key: keyof AdminValues) => ({
     value: admin[key],
     error: adminErrors[key],
@@ -188,37 +319,79 @@ export function Register() {
     },
   })
 
+  /** Step 1: check the company details and move on. */
   const submitCompany = (e: FormEvent) => {
     e.preventDefault()
     const result = validateForm<CompanyValues>(companySchema, company)
-    if (result.errors) return setCompanyErrors(result.errors)
-    setCompanyErrors({})
-    setStep(1)
+    const certProblem = isCompany ? certificateError(certificate) : undefined
+    setCompanyErrors(result.errors ?? {})
+    setCertError(certProblem)
+    if (result.errors || certProblem) return
+    goTo(1)
   }
 
-  const submitAdmin = (e: FormEvent) => {
+  /** Step 2: check the admin details, then send the registration. */
+  const submitAdmin = async (e: FormEvent) => {
     e.preventDefault()
     const result = validateForm<AdminValues>(adminSchema, admin)
     if (result.errors) return setAdminErrors(result.errors)
     setAdminErrors({})
-    // later: send the registration here, the server then emails the code to the company email
-    setStep(2)
+    setServerError(undefined)
+    setBusy(true)
+    try {
+      await registerCompanyRequest(toRegisterBody(company, admin), isCompany ? certificate : null)
+      setOtp('')
+      setResendWait(RESEND_WAIT_SECONDS)
+      goTo(2)
+    } catch (err) {
+      setServerError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const submitCode = (e: FormEvent) => {
+  /** Step 3: check the code, then send it to finish. */
+  const submitCode = async (e: FormEvent) => {
     e.preventDefault()
     const result = validateForm<{ otp: string }>(codeSchema, { otp })
     if (result.errors) return setOtpError(result.errors.otp)
     setOtpError(undefined)
-    // later: verify the code here, the server then creates the company and the admin user
-    setStep(3)
+    setServerError(undefined)
+    setBusy(true)
+    try {
+      const profile = await verifyCompanyOtpRequest(company.companyEmail.trim(), otp)
+      setApprovalStatus(profile.approvalStatus ?? undefined)
+      goTo(3)
+    } catch (err) {
+      setServerError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** "Resend code": asks the server for a new code. */
+  const resendCode = async () => {
+    setServerError(undefined)
+    setNotice(undefined)
+    setBusy(true)
+    try {
+      await resendCompanyOtpRequest(company.companyEmail.trim())
+      setNotice('A new code is on its way. Check the company inbox.')
+      setResendWait(RESEND_WAIT_SECONDS)
+    } catch (err) {
+      setServerError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const titles = [
     { icon: 'building-2', title: 'Register your company', text: 'Step 1 of 3: tell us about the business.' },
     { icon: 'user-round', title: 'Create the admin account', text: 'Step 2 of 3: the first user, who manages everyone else.' },
     { icon: 'mail', title: 'Verify the company email', text: `Step 3 of 3: enter the 6-digit code we sent to ${company.companyEmail}.` },
-    { icon: 'circle-check', title: 'Company registered', text: 'Your company and admin account are ready.' },
+    approvalStatus === 'APPROVED'
+      ? { icon: 'circle-check', title: 'Registration complete', text: 'Your account is ready.' }
+      : { icon: 'hourglass', title: 'Waiting for approval', text: 'Your email is verified. Our team now reviews your company.' },
   ] as const
   const header = titles[step]
 
@@ -238,7 +411,6 @@ export function Register() {
         </div>
 
         {step < 3 && (
-          // the app's shared stepper look (src/index.css .app-stepper), same as New Applicant / New Loan Application
           <Stepper
             active={step}
             size="xs"
@@ -246,7 +418,7 @@ export function Register() {
             className="app-stepper"
             mb="lg"
             allowNextStepsSelect={false}
-            onStepClick={setStep}
+            onStepClick={(s) => !busy && step < 2 && goTo(s)}
           >
             <Stepper.Step label="Company" {...stepIcon('building-2')} />
             <Stepper.Step label="Admin" {...stepIcon('user-round')} />
@@ -254,15 +426,58 @@ export function Register() {
           </Stepper>
         )}
 
+        {serverError && (
+          <Alert color="red" variant="light" mb="md" icon={<AppIcon name="triangle-alert" />}>
+            <Text size="sm">{serverError}</Text>
+          </Alert>
+        )}
+
         {step === 0 && (
           <form onSubmit={submitCompany} noValidate className="space-y-3">
+            <div>
+              <Text size="sm" fw={500} mb={4}>
+                Registering as
+              </Text>
+              <SegmentedControl
+                fullWidth
+                color="brand"
+                styles={{
+                  root: { backgroundColor: 'white', border: '1px solid var(--mantine-color-brand-filled)' },
+                }}
+                value={company.businessType}
+                onChange={(v) => {
+                  setCompany((c) => ({ ...c, businessType: v as CompanyValues['businessType'] }))
+                  setCertificate(null)
+                  setCertError(undefined)
+                }}
+                data={[
+                  { value: 'COMPANY', label: 'Company' },
+                  { value: 'INDIVIDUAL', label: 'Individual' },
+                ]}
+              />
+              <Text size="xs" c="dimmed" mt={4}>
+                {isCompany
+                  ? 'Needs a registration certificate. You can sign in once our team approves the company.'
+                  : 'No certificate needed. You can sign in right after verifying the email, as the only user.'}
+              </Text>
+            </div>
             <TextInput label="Business name" withAsterisk placeholder="Test Finance Co" autoFocus {...companyField('companyBusinessName')} />
             <TextInput label="Company email" withAsterisk type="email" placeholder="company@example.com" description="The verification code is sent here" leftSection={<AppIcon name="mail" />} {...companyField('companyEmail')} />
             <SimpleGrid cols={2} spacing="sm">
               <TextInput label="TIN number" withAsterisk placeholder="123456789" {...companyField('tinNumber')} />
               <TextInput label="Company phone" placeholder="+255700000000" {...companyField('companyPhoneNumber')} />
               <TextInput label="Applicant name" placeholder="Jane Doe" {...companyField('applicantName')} />
-              <TextInput label="Applicant NIDA number" placeholder="NIDA number" {...companyField('applicantNidaNumber')} />
+              <TextInput
+                label="Applicant NIDA number"
+                placeholder="19900101-12345-00001-25"
+                inputMode="numeric"
+                {...companyField('applicantNidaNumber')}
+                onChange={(e) => {
+                  const value = formatNida(e.currentTarget.value)
+                  setCompany((c) => ({ ...c, applicantNidaNumber: value }))
+                  setCompanyErrors((x) => ({ ...x, applicantNidaNumber: undefined }))
+                }}
+              />
               <TextInput label="Country" {...companyField('country')} />
               <TextInput label="Region" placeholder="Dar es Salaam" {...companyField('region')} />
               <TextInput label="District" placeholder="Ilala" {...companyField('district')} />
@@ -274,10 +489,41 @@ export function Register() {
                 ]}
                 allowDeselect={false}
                 value={company.companyCurrency}
-                onChange={(v) => v && setCompany((c) => ({ ...c, companyCurrency: v }))}
+                onChange={(v) => v && setCompany((c) => ({ ...c, companyCurrency: v as CompanyValues['companyCurrency'] }))}
                 error={companyErrors.companyCurrency}
               />
             </SimpleGrid>
+            {isCompany && (
+              <FileInput
+                label="Registration certificate"
+                withAsterisk
+                placeholder="Choose file"
+                accept={CERT_TYPES.join(',')}
+                clearable
+                leftSection={<AppIcon name="upload" />}
+                value={certificate}
+                onChange={(file) => {
+                  setCertificate(file)
+                  setCertError(undefined)
+                }}
+                error={certError}
+                inputWrapperOrder={['label', 'input', 'description', 'error']}
+                description={
+                  certificate && certificateUrl ? (
+                    <span className="flex items-center justify-between gap-2">
+                      <span>
+                        {fileSize(certificate.size)} of {CERT_MAX_MB} MB max
+                      </span>
+                      <a href={certificateUrl} target="_blank" rel="noreferrer" className="text-brand-dark hover:underline">
+                        Preview
+                      </a>
+                    </span>
+                  ) : (
+                    `PNG, JPEG or PDF, up to ${CERT_MAX_MB} MB`
+                  )
+                }
+              />
+            )}
             <Button type="submit" fullWidth rightSection={<AppIcon name="chevron-right" />}>
               Continue
             </Button>
@@ -297,10 +543,12 @@ export function Register() {
             <PasswordInput label="Password" withAsterisk description={`At least ${REGISTER_MIN_PASSWORD} characters`} autoComplete="new-password" leftSection={<AppIcon name="lock-keyhole" />} {...adminField('adminPassword')} />
             <PasswordInput label="Confirm password" withAsterisk autoComplete="new-password" leftSection={<AppIcon name="lock-keyhole" />} {...adminField('confirm')} />
             <Group grow>
-              <Button variant="default" leftSection={<AppIcon name="arrow-left" />} onClick={() => setStep(0)}>
+              <Button variant="default" leftSection={<AppIcon name="arrow-left" />} onClick={() => goTo(0)} disabled={busy}>
                 Back
               </Button>
-              <Button type="submit">Register</Button>
+              <Button type="submit" loading={busy}>
+                Register
+              </Button>
             </Group>
           </form>
         )}
@@ -323,21 +571,25 @@ export function Register() {
               }}
               error={otpError}
             />
-            {resent && (
+            {notice && (
               <Alert color="green" variant="light" icon={<AppIcon name="circle-check" />}>
-                <Text size="sm">A new code is on its way. You can ask again in 60 seconds.</Text>
+                <Text size="sm">{notice}</Text>
               </Alert>
             )}
-            <Button type="submit" fullWidth>
+            <Button type="submit" fullWidth loading={busy}>
               Verify and finish
             </Button>
             <div className="flex items-center justify-between text-xs">
-              <button type="button" className="text-brand-dark hover:underline" onClick={() => setStep(1)}>
+              <button type="button" className="text-brand-dark hover:underline disabled:opacity-50" disabled={busy} onClick={() => goTo(1)}>
                 Change details
               </button>
-              {/* later: resend the code here */}
-              <button type="button" className="text-brand-dark hover:underline" onClick={() => setResent(true)}>
-                Resend code
+              <button
+                type="button"
+                className="text-brand-dark hover:underline disabled:cursor-not-allowed disabled:text-gray-400 disabled:no-underline"
+                disabled={busy || resendWait > 0}
+                onClick={resendCode}
+              >
+                {resendWait > 0 ? `Resend code in ${resendWait}s` : 'Resend code'}
               </button>
             </div>
           </form>
@@ -345,12 +597,22 @@ export function Register() {
 
         {step === 3 && (
           <div className="space-y-4">
-            <Alert color="green" variant="light" icon={<AppIcon name="circle-check" />}>
-              <Text size="sm">{company.companyBusinessName} is active.</Text>
-              <Text size="xs" c="dimmed" mt={4}>
-                Sign in as {admin.adminEmail} with the password you just chose.
-              </Text>
-            </Alert>
+            {approvalStatus === 'APPROVED' ? (
+              <Alert color="green" variant="light" icon={<AppIcon name="circle-check" />}>
+                <Text size="sm">{company.companyBusinessName} is active.</Text>
+                <Text size="xs" c="dimmed" mt={4}>
+                  Sign in as {admin.adminEmail} with the password you just chose.
+                </Text>
+              </Alert>
+            ) : (
+              <Alert color="yellow" variant="light" icon={<AppIcon name="hourglass" />}>
+                <Text size="sm">{company.companyBusinessName} is waiting for approval.</Text>
+                <Text size="xs" c="dimmed" mt={4}>
+                  A platform admin checks your certificate and approves the company. After that, sign in as{' '}
+                  {admin.adminEmail} with the password you just chose.
+                </Text>
+              </Alert>
+            )}
             <Button fullWidth onClick={() => navigate('/login', { replace: true })}>
               Go to sign in
             </Button>
@@ -369,3 +631,5 @@ export function Register() {
     </AuthLayout>
   )
 }
+
+// #endregion

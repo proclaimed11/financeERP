@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  COMPANY DASHBOARD: the company's home page, with the numbers and lists each role may see
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link Dashboard}: greets the user (the company name is in the top bar, dashboardHeader.tsx)
+ *   2. each widget checks its own permission (can('dashboard', 'view', widget))
+ *   3. the numbers and charts still come from sample data until their APIs exist
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import dayjs from 'dayjs'
 import { Text } from '@mantine/core'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
@@ -140,6 +156,7 @@ const overdueCollectionsQueue: Queue[] = views
     }
   })
 
+/** The company dashboard. */
 export function Dashboard() {
   const { surfaceColors } = useAppTheme()
   const { user } = useAuth()

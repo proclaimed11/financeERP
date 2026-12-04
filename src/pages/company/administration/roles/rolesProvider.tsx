@@ -1,11 +1,27 @@
+/**
+ * ==========================================================================================
+ *  ROLES PROVIDER: answers "may the signed-in user open this?" for every page and button
+ * ==========================================================================================
+ *
+ * How it decides, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link RolesProvider}: reads the signed-in user (role, platform-admin flag)
+ *   2. can(): platform admin -> only the platform area; company Admin -> everything else;
+ *      other roles -> their permissions (mapped from the real ones in a later step)
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
 import { useAuth } from '../../../../auth/authContext'
 import { ADMIN_ROLE, RolesContext, type RolesContextValue } from './rolesContext'
 import { MODULES, permits, toPermissions } from './rolesData'
 
-// the super admin's role name (src/mock/seed.ts); later this follows the user's platform-admin flag instead
-const PLATFORM_ADMIN_ROLE = 'Platform Admin'
+// #region Provider
 
+/** Gives can() and the current role to every page. */
 export function RolesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
 
@@ -18,14 +34,14 @@ export function RolesProvider({ children }: { children: ReactNode }) {
   const can = useCallback(
     (area?: string | null, action = 'view', page?: string) => {
       // the master dashboard belongs to the platform owner only, and the owner sees nothing else
-      if (currentRole?.name === PLATFORM_ADMIN_ROLE) return area === 'platform'
+      if (user?.isPlatformAdmin) return area === 'platform'
       if (area === 'platform') return false // not even a company Admin
       if (!area) return true // open to everyone
       if (!currentRole) return false // a user with no role
       if (currentRole.name === ADMIN_ROLE) return true // Admin never gets locked out of the UI
       return permits(permissions, area, action, page)
     },
-    [currentRole, permissions],
+    [currentRole, permissions, user?.isPlatformAdmin],
   )
 
   // development only: lists what the UI asks for and the database does not have
@@ -46,3 +62,5 @@ export function RolesProvider({ children }: { children: ReactNode }) {
 
   return <RolesContext.Provider value={value}>{children}</RolesContext.Provider>
 }
+
+// #endregion

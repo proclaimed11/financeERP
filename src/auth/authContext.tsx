@@ -1,84 +1,115 @@
+/**
+ * ==========================================================================================
+ *  AUTH CONTEXT: who is signed in, and the sign-in / sign-out actions (real backend)
+ * ==========================================================================================
+ *
+ * How signing in works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link AuthProvider}: wraps the app and keeps the session
+ *   2. login: email + password; if two-factor is on, it returns {@link LoginResult} "two-factor"
+ *      and the code page calls verifyTwoFactor
+ *   3. {@link startSession}: saves the token and builds the {@link AuthUser} from the reply;
+ *      platform admin (master dashboard) = "PLATFORM:ADMIN" in the permissions, or the
+ *      platform-only users list opens ({@link probePlatformAdmin}); shown as "Platform Admin", no company role
+ *   4. {@link loadProfile}: finds the user's name and role by email in the users list
+ *      (falls back to the email when the list is not allowed)
+ *   5. logout: tells the server, then clears everything
+ *   6. {@link useAuth}: how pages read all of this
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { setUnauthorizedHandler } from '../api/client'
 import { tokenStore } from '../api/token'
-import { loginRequest, logoutRequest, rolePermissionsRequest, toggleTwoFactorRequest, verifyTwoFactorRequest } from '../api/auth'
-import { getUserRequest } from '../api/users'
-import type { LoginResponse, Permission, UserRecord } from '../api/schemas'
+import { companyUsersRequest, loginRequest, logoutRequest, toggleTwoFactorRequest, verifyTwoFactorRequest } from '../api/auth'
+import { platformUsersRequest } from '../api/platform'
+import type { LoginResponse, Permission } from '../api/schemas'
+import { SAMPLE_PAGES_USER_ID } from '../mock/server'
 import { setCurrentUser } from './currentUser'
 import { markSessionStart } from './sessionClock'
 import { queryClient } from '../api/queryClient'
 import { formatUserName } from '../utils/userName'
 
+// #region Types
+
+/** The permission that marks a platform admin (master dashboard). */
+const PLATFORM_ADMIN_PERMISSION = 'PLATFORM:ADMIN'
+/** Shown under a platform admin's name instead of a company role (there is only one platform admin). */
+const PLATFORM_ADMIN_LABEL = 'Platform Admin'
+/** Where the signed-in user is saved in the browser. */
+const USER_KEY = 'pt_user'
+
+/** The signed-in user. */
 export type AuthUser = {
+  /** the sample pages' stand-in user id (numbers), until those pages use the real API */
   id: number
+  /** the real user id (uuid); empty until the users list is read */
+  userId: string
+  /** shown where the app used to show a username: the email */
   username: string
   firstName: string
   middleName: string
   lastName: string
-  /** "First M. Last" from the users table, or a generic fallback when names are unavailable */
+  /** "First M. Last", or the email when the name is not known */
   name: string
   email: string
   phone: string
-  /** role name from the API, must match a role name on the Roles page */
+  /** role name from the server, e.g. "Admin" */
   role: string | null
-  /** what the role may do, from role_permissions in the database */
+  /** sample-page permissions; empty for now (real permissions are mapped in a later step) */
   permissions: Permission[]
-  /** from the user record, so it is true when two-factor is switched on for this account */
+  /** the real "PAGE:ACTION" permissions from the login reply */
+  authorities: string[]
+  /** true = platform admin: sees only the master dashboard */
+  isPlatformAdmin: boolean
   twoFactor: boolean
 }
 
-// a sign-in either finishes, or needs the emailed code first
-export type LoginResult =
-  | { status: 'signed-in' }
-  | { status: 'two-factor'; twoFactorToken: string; message: string; username: string }
+/** A sign-in either finishes, or needs the emailed code first. */
+export type LoginResult = { status: 'signed-in' } | { status: 'two-factor'; email: string; message: string }
 
+/** What useAuth() gives the pages. */
 type AuthContextValue = {
   isAuthenticated: boolean
   user: AuthUser | null
-  login: (username: string, password: string) => Promise<LoginResult>
-  verifyTwoFactor: (twoFactorToken: string, code: string) => Promise<void>
-  /** turns two-factor on or off for the signed-in user, returns the API message */
+  login: (email: string, password: string) => Promise<LoginResult>
+  verifyTwoFactor: (email: string, code: string) => Promise<void>
+  /** turns two-factor on or off for the signed-in user (demo for now), returns the message */
   setTwoFactorEnabled: (enabled: boolean) => Promise<string>
   logout: () => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
-const USER_KEY = 'pt_user'
 
-const rec = (v: unknown): Record<string, unknown> =>
-  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+// #endregion
 
-// the user record may carry the role as a name, an object, or only as roleId
-const roleNameOf = (role: unknown): string | null => {
-  if (typeof role === 'string') return role || null
-  const name = rec(role).name
-  return typeof name === 'string' && name ? name : null
-}
+// #region Saved user
 
-const roleIdOf = (profile: UserRecord): number | null => {
-  if (typeof profile.roleId === 'number') return profile.roleId
-  const id = rec(profile.role).id
-  return typeof id === 'number' ? id : null
-}
-
+/** Reads the saved user; a session saved by the old demo sign-in (no authorities) is dropped. */
 function loadUser(): AuthUser | null {
   try {
     const raw = localStorage.getItem(USER_KEY)
     if (!raw) return null
-    // a user saved before newer fields existed has no such field, so it gets a default
-    const saved = JSON.parse(raw) as Partial<AuthUser> & { id: number; username: string }
+    const saved = JSON.parse(raw) as Partial<AuthUser>
+    if (!Array.isArray(saved.authorities) || !saved.email) return null
     return {
-      id: saved.id,
-      username: saved.username,
+      id: SAMPLE_PAGES_USER_ID,
+      userId: saved.userId ?? '',
+      username: saved.email,
       firstName: saved.firstName ?? '',
       middleName: saved.middleName ?? '',
       lastName: saved.lastName ?? '',
-      name: formatUserName(saved, 'User'),
-      email: saved.email ?? '',
+      name: saved.name || saved.email,
+      email: saved.email,
       phone: saved.phone ?? '',
       role: saved.role ?? null,
-      permissions: saved.permissions ?? [],
+      permissions: [],
+      authorities: saved.authorities,
+      isPlatformAdmin: saved.isPlatformAdmin ?? false,
       twoFactor: saved.twoFactor ?? false,
     }
   } catch {
@@ -86,14 +117,23 @@ function loadUser(): AuthUser | null {
   }
 }
 
+/** Saves the user in the browser so a refresh keeps the session. */
+const storeUser = (u: AuthUser) => localStorage.setItem(USER_KEY, JSON.stringify(u))
+
+// #endregion
+
+// #region Provider
+
+/** Keeps the session and gives the sign-in actions to the app. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
-  const [token, setToken] = useState<string | null>(() => tokenStore.get())
   const [user, setUser] = useState<AuthUser | null>(loadUser)
+  const [token, setToken] = useState<string | null>(() => (loadUser() ? tokenStore.get() : null))
 
   // the pages stamp actions with this name, keep it in step with the signed-in user
   setCurrentUser(user?.name ?? 'User')
 
+  /** Forgets the session in this browser. */
   const clear = () => {
     tokenStore.clear()
     localStorage.removeItem(USER_KEY)
@@ -113,110 +153,110 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate])
 
+  /** Saves and shows the user. */
   const saveUser = (next: AuthUser) => {
-    localStorage.setItem(USER_KEY, JSON.stringify(next))
+    storeUser(next)
     setUser(next)
   }
 
-  // asks the server again for the user record and the role's grants, so a change made by an
-  // admin shows up after a refresh. If a call fails, the sign-in still works with what we have
-  // (a 401 is handled by the client).
-  const loadProfile = async (userId: number) => {
+  /** Finds the user's name, phone and role by email in the users list; keeps what we have on failure. */
+  const loadProfile = async (email: string, isPlatformAdmin: boolean) => {
     try {
-      const profile = await getUserRequest(userId)
+      const list = isPlatformAdmin ? await platformUsersRequest() : await companyUsersRequest()
+      const me = list.find((u) => u.email.toLowerCase() === email.toLowerCase())
       const current = loadUser()
-      if (!current || current.id !== userId) return
-
-      const parts = {
-        firstName: profile.firstName ?? profile.first_name ?? current.firstName,
-        middleName: profile.middleName ?? profile.middle_name ?? current.middleName,
-        lastName: profile.lastName ?? profile.last_name ?? current.lastName,
-      }
+      if (!me || !current || current.email.toLowerCase() !== email.toLowerCase()) return
+      const parts = { firstName: me.firstName ?? '', middleName: me.middleName ?? '', lastName: me.lastName ?? '' }
       saveUser({
         ...current,
         ...parts,
-        name: formatUserName(parts, 'User'),
-        email: profile.email ?? current.email,
-        phone: profile.phone ?? current.phone,
-        role: roleNameOf(profile.role) ?? current.role,
-        twoFactor: profile.isTwoFactorEnabled ?? profile.twoFactorEnabled ?? current.twoFactor,
+        userId: me.id,
+        name: formatUserName(parts, current.email),
+        phone: me.phoneNumber ?? current.phone,
+        role: isPlatformAdmin ? PLATFORM_ADMIN_LABEL : (me.roleName ?? current.role),
       })
-
-      const roleId = roleIdOf(profile)
-      if (roleId !== null) {
-        const permissions = await rolePermissionsRequest(roleId)
-        const latest = loadUser()
-        if (latest && latest.id === userId) saveUser({ ...latest, permissions })
-      }
     } catch {
-      // keep what we have
+      // not allowed to read the users list (or offline): the email stays as the name
     }
   }
 
-  // after a refresh the saved user is used, so fetch the details again.
-  // This also finds out early when the token is no longer valid.
+  /** True when the platform-only users list opens for this token (the login reply may not list PLATFORM:ADMIN). */
+  const probePlatformAdmin = async () => {
+    try {
+      await platformUsersRequest()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  // after a refresh, read the details again; this also finds out early when the token is no longer valid
   useEffect(() => {
     const saved = loadUser()
-    if (tokenStore.get() && saved) void loadProfile(saved.id)
+    if (saved && tokenStore.get()) {
+      void (async () => {
+        const isPlatformAdmin = saved.isPlatformAdmin || (await probePlatformAdmin())
+        if (isPlatformAdmin && !saved.isPlatformAdmin) saveUser({ ...saved, isPlatformAdmin, role: PLATFORM_ADMIN_LABEL })
+        await loadProfile(saved.email, isPlatformAdmin)
+      })()
+    } else if (!saved) tokenStore.clear()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // both the plain login and the 2FA step end here
-  const startSession = (res: LoginResponse, sessionToken: string, twoFactor: boolean) => {
+  /** Saves the token and builds the user from the login reply (plain and 2FA sign-in both end here). */
+  const startSession = async (res: LoginResponse, email: string, twoFactor: boolean) => {
+    if (!res.accessToken) throw new Error('The server did not return a session token.')
     markSessionStart()
-    tokenStore.set(sessionToken)
-    setToken(sessionToken)
+    // stored first so the platform check below is sent with the token; the app only switches once it is done
+    tokenStore.set(res.accessToken)
 
-    const parts = {
-      firstName: res.firstName ?? res.first_name ?? '',
-      middleName: res.middleName ?? res.middle_name ?? '',
-      lastName: res.lastName ?? res.last_name ?? '',
-    }
+    const authorities = res.permissions ?? []
+    const isPlatformAdmin = authorities.includes(PLATFORM_ADMIN_PERMISSION) || (await probePlatformAdmin())
+    setToken(res.accessToken)
     saveUser({
-      id: res.userId,
-      username: res.username,
-      ...parts,
-      name: formatUserName(parts, 'User'),
-      email: res.email ?? '',
+      id: SAMPLE_PAGES_USER_ID,
+      userId: '',
+      username: email,
+      firstName: '',
+      middleName: '',
+      lastName: '',
+      name: email,
+      email,
       phone: '',
-      role: res.role ?? null,
-      permissions: res.permissions ?? [],
+      role: isPlatformAdmin ? PLATFORM_ADMIN_LABEL : null,
+      permissions: [],
+      authorities,
+      isPlatformAdmin,
       twoFactor,
     })
-    void loadProfile(res.userId)
+    void loadProfile(email, isPlatformAdmin)
   }
 
+  /** Signs in; returns "two-factor" when a code was emailed first. */
   const login = async (email: string, password: string): Promise<LoginResult> => {
-    const res = await loginRequest(email.trim(), password)
-
-    // 2FA is on: no token yet, the code was emailed and the twoFactorToken identifies this attempt
-    if (res.requiresTwoFactor) {
-      if (!res.twoFactorToken) throw new Error('The server did not return a two-factor session.')
-      return {
-        status: 'two-factor',
-        twoFactorToken: res.twoFactorToken,
-        message: res.message ?? 'A 2FA code was sent to your email.',
-        username: res.username,
-      }
+    const cleanEmail = email.trim()
+    const res = await loginRequest(cleanEmail, password)
+    if (res.twoFaRequired) {
+      return { status: 'two-factor', email: cleanEmail, message: `A 6-digit code was sent to ${cleanEmail}.` }
     }
-
-    if (!res.token) throw new Error('The server did not return a session token.')
-    startSession(res, res.token, false)
+    await startSession(res, cleanEmail, false)
     return { status: 'signed-in' }
   }
 
-  const verifyTwoFactor = async (twoFactorToken: string, code: string) => {
-    const res = await verifyTwoFactorRequest(twoFactorToken, code)
-    if (!res.token) throw new Error('The server did not return a session token.')
-    startSession(res, res.token, true)
+  /** Finishes a two-factor sign-in with the emailed code. */
+  const verifyTwoFactor = async (email: string, code: string) => {
+    const res = await verifyTwoFactorRequest(email, code)
+    await startSession(res, email, true)
   }
 
+  /** Turns two-factor on or off (still the demo backend). */
   const setTwoFactorEnabled = async (enabled: boolean) => {
     const res = await toggleTwoFactorRequest(enabled)
     if (user) saveUser({ ...user, twoFactor: enabled })
     return res.message
   }
 
+  /** Tells the server to end the session, then forgets it here. */
   const logout = () => {
     // fire the request first, it reads the token as it starts
     if (tokenStore.get()) logoutRequest().catch(() => {})
@@ -232,8 +272,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 }
 
+/** Reads the signed-in user and the sign-in actions. */
 export function useAuth() {
   const ctx = useContext(AuthContext)
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>')
   return ctx
 }
+
+// #endregion

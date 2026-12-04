@@ -1,11 +1,29 @@
+/**
+ * ==========================================================================================
+ *  SIDEBAR: the left menu (pages the role may open) and the signed-in user's account at the bottom
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link Sidebar}: lists the sections and links the role may see (full width or icon rail)
+ *   2. {@link RailSection}: on the icon rail, a section's links open in a small menu beside its icon
+ *   3. {@link CountPill}: red counts for items waiting (KYC review, approvals)
+ *   4. {@link SidebarAccount}: the footer: avatar, name and role; opens Profile / Logout
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../appIcon'
-import { Menu, ScrollArea, Text, UnstyledButton } from '@mantine/core'
+import { Avatar, Menu, ScrollArea, Text, UnstyledButton } from '@mantine/core'
 import { useState } from 'react'
 import { visibleSections, type NavSection } from './navItems'
 import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 import { useApplicants } from '../../api/applicants'
 import { useAwaitingApprovals } from '../../api/loanApplications'
 import { useAuth } from '../../auth/authContext'
+import { initials } from '../../pages/company/applicants/applicantsData'
 
 // the number of applicants waiting for a KYC decision, from GET /api/applicants (shared with the pages' cache)
 function useKycPendingCount() {
@@ -175,6 +193,75 @@ function CountPill({ count, what, collapsed, open }: { count: number; what: stri
   )
 }
 
+/* ---------- the signed-in user's account, at the bottom ---------- */
+
+/** The footer: avatar, name and role; click to open Profile / Logout (only the avatar on the icon rail). */
+function SidebarAccount({
+  user,
+  onSettings,
+  onLogout,
+  expandedOnly,
+}: {
+  user: { name: string; role: string }
+  onSettings: () => void
+  onLogout: () => void
+  expandedOnly: string
+}) {
+  return (
+    <div className="shrink-0 border-t border-sidebar-border p-2">
+      {/* opens to the right of the sidebar, in the sidebar's colours (dark or light), see .rail-menu in src/index.css */}
+      <Menu
+        position="right-end"
+        shadow="md"
+        width={220}
+        offset={14}
+        withinPortal
+        classNames={{ dropdown: 'rail-menu', item: 'rail-menu__item', label: 'rail-menu__label' }}
+        styles={{ divider: { borderColor: 'var(--app-sidebar-border)' } }}
+      >
+        <Menu.Target>
+          <UnstyledButton
+            type="button"
+            aria-label={`Account menu for ${user.name}`}
+            title={user.name}
+            className="flex w-full items-center justify-center gap-2.5 rounded-md p-1.5 text-left transition-colors hover:bg-sidebar-highlight"
+          >
+            <Avatar size="sm" radius="xl" color="brand" variant="filled" className="shrink-0">
+              {initials(user.name)}
+            </Avatar>
+            <span className={`min-w-0 flex-1 ${expandedOnly}`}>
+              <Text size="13px" fw={500} truncate className="text-sidebar-highlight-text">
+                {user.name}
+              </Text>
+              <Text size="11px" truncate className="text-sidebar-text opacity-80">
+                {user.role}
+              </Text>
+            </span>
+            <span className={`flex shrink-0 flex-col text-sidebar-text opacity-70 ${expandedOnly}`}>
+              <AppIcon name="chevron-up" size={11} />
+              <AppIcon name="chevron-down" size={11} className="-mt-1" />
+            </span>
+          </UnstyledButton>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Label>{user.name}</Menu.Label>
+          <Menu.Item leftSection={<AppIcon name="circle-user-round" />} onClick={onSettings}>
+            Profile
+          </Menu.Item>
+          <Menu.Divider />
+          <Menu.Item
+            leftSection={<AppIcon name="log-out" />}
+            onClick={onLogout}
+            style={{ color: 'var(--mantine-color-red-5)' }}
+          >
+            Logout
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </div>
+  )
+}
+
 type SidebarProps = {
   active: string
   onChange: (key: string) => void
@@ -183,14 +270,22 @@ type SidebarProps = {
   onClose: () => void
   /** icon-only rail, large screens only */
   collapsed: boolean
+  /** the signed-in user, shown at the bottom */
+  user: { name: string; role: string }
+  onSettings: () => void
+  onLogout: () => void
 }
 
+/** The left menu. */
 export function Sidebar({
   active,
   onChange,
   open,
   onClose,
   collapsed,
+  user,
+  onSettings,
+  onLogout,
 }: SidebarProps) {
   const { can } = useRoles()
 
@@ -438,6 +533,8 @@ export function Sidebar({
             })}
           </nav>
         </ScrollArea>
+
+        <SidebarAccount user={user} onSettings={onSettings} onLogout={onLogout} expandedOnly={expandedOnly} />
       </aside>
     </>
   )
