@@ -97,10 +97,10 @@ export function ProfitPanel({
             <Text size="11px" fw={600} tt="uppercase" className="tracking-[0.06em] text-slate-500">
               Net profit · this month
             </Text>
-            {/* "TZS" stays grey; only the amount is green (profit) or red (loss), like the tiles beside it */}
+            {/* "TZS" is in the theme colour; only the amount is green (profit) or red (loss) */}
             {/* the hero number, the largest on the card (it also fills its half beside the Cash in row) */}
             <div className="mt-1 flex items-baseline gap-1.5">
-              <span className="text-base font-semibold text-slate-500">TZS</span>
+              <span className="text-base font-semibold text-brand">TZS</span>
               <span
                 className={`text-[38px] font-bold leading-[2.75rem] tracking-tight ${
                   net > 0 ? 'text-emerald-500' : net < 0 ? 'text-red-500' : 'text-slate-800'
@@ -129,7 +129,7 @@ export function ProfitPanel({
             Cash & bank · available now
           </Text>
           <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-base font-semibold text-slate-500">TZS</span>
+            <span className="text-base font-semibold text-brand">TZS</span>
             {/* weight 650: a touch lighter than bold (700), so Net profit above stays the heaviest number */}
             <span className="text-[32px] font-[650] leading-10 tracking-tight text-slate-800">
               {cash.balance.toLocaleString('en-US', { maximumFractionDigits: 0 })}

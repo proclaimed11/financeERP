@@ -223,18 +223,19 @@ export function Dashboard() {
             aria-labelledby="financial-overview"
             className="overflow-hidden rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]"
           >
-            {/* the header strip is filled with a lighter shade of the theme colour (80% theme colour, 20% white,
-                so it follows Theme Settings), still dark enough for the white text */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-[color-mix(in_srgb,var(--app-brand)_80%,white)] px-6 py-1 text-white">
-              <div className="min-w-0">
-                <h2 id="financial-overview" className="text-[15px] font-medium text-white">
+            {/* the header strip: plain white like the rest of the card, with normal dark text (no line underneath) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-6 py-1.5">
+              <div className="flex min-w-0 items-center gap-2">
+                {/* a pie chart: the whole money picture at a glance, on its own in the theme colour */}
+                <AppIcon name="chart-pie" size={17} strokeWidth={1.5} className="shrink-0 text-brand" />
+                <h2 id="financial-overview" className="text-[15px] font-semibold text-slate-800">
                   Financial overview
                 </h2>
               </div>
-              <span className="flex shrink-0 items-center gap-1.5 text-xs text-white/80">
+              <span className="flex shrink-0 items-center gap-1.5 text-xs text-slate-500">
                 <AppIcon name="calendar" size={14} />
                 Balance as of
-                <span className="font-semibold text-white">{dayjs().format('D MMM YYYY')}</span>
+                <span className="font-semibold text-slate-700">{dayjs().format('D MMM YYYY')}</span>
               </span>
             </div>
             {/* how we are doing | a Cash in row over a Cash out row (stacked on small screens) */}

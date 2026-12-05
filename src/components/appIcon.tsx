@@ -105,6 +105,7 @@ import {
   BanknoteArrowDown,
   BanknoteArrowUp,
   TrendingUp,
+  ChartPie,
 } from 'lucide-react'
 
 // #region Icon list
@@ -200,6 +201,7 @@ const icons = {
  'banknote-arrow-down': BanknoteArrowDown,
  'banknote-arrow-up': BanknoteArrowUp,
  'trending-up': TrendingUp,
+ 'chart-pie': ChartPie,
 } satisfies Record<string, LucideIcon>
 
 /** A name that is in the icon list. */

@@ -108,8 +108,9 @@ function Tile({ tile }: { tile: SnapshotTile }) {
         <Text size="13px" className="truncate text-slate-500">
           {tile.label}
         </Text>
-        <span className={`flex items-baseline gap-1 whitespace-nowrap ${valueInk}`}>
-          <span className="text-[10px] font-semibold opacity-70">TZS</span>
+        {/* mt-1: a little space between the label and the amount */}
+        <span className={`mt-1 flex items-baseline gap-1 whitespace-nowrap ${valueInk}`}>
+          <span className="text-[10px] font-semibold text-brand">TZS</span>
           {/* secondary figures: smaller and lighter than the left column's numbers; weight 550 sits halfway
               between medium and semi-bold (the app font is variable, so in-between weights work) */}
           <span className="text-[19px] font-[550] leading-6 tracking-tight">{full(tile.amount)}</span>
