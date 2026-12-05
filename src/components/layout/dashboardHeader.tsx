@@ -6,7 +6,7 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link DashboardHeader}: draws the top bar and the page title / breadcrumbs
- *   2. {@link KycReviewAlert}: pinned bell alert while applicants wait for a KYC decision
+ *   2. {@link financeAlerts}: pinned bell alerts (overdue invoices, bills to approve, unposted journals)
  *   3. {@link CompanyName}: the signed-in user's company and its plan, just before the bell;
  *      click for the details card (real data)
  *   4. the account menu (name, role, Profile, Logout) is at the bottom of the sidebar (sidebar.tsx)
@@ -30,8 +30,11 @@ import { NavSearch } from './navSearch'
 import { useAppTheme } from '../../theme/themeContext'
 import { EVENT, SAMPLE_NOTIFICATIONS } from '../../pages/company/administration/notifications/notificationsData'
 import { useRoles } from '../../pages/company/administration/roles/rolesContext'
-import { useApplicants, usePendingKycSince } from '../../api/applicants'
-import { useAwaitingApprovals } from '../../api/loanApplications'
+import {
+  SAMPLE_BILLS_TO_APPROVE,
+  SAMPLE_DRAFT_JOURNALS,
+  SAMPLE_OVERDUE_INVOICES,
+} from '../../pages/company/financeSample'
 
 /** One label + value row in the company card. */
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
@@ -45,6 +48,13 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
       </Text>
     </div>
   )
+}
+
+/** The plan pill's colours for each status colour (full class names, so Tailwind can find them). */
+const PLAN_PILL: Record<'green' | 'yellow' | 'red', string> = {
+  green: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  yellow: 'bg-amber-50 text-amber-700 ring-amber-200',
+  red: 'bg-red-50 text-red-700 ring-red-200',
 }
 
 /**
@@ -68,23 +78,27 @@ function CompanyName() {
     <>
     <Menu position="bottom-end" shadow="lg" width={290} offset={8} withinPortal>
       <Menu.Target>
-        {/* two lines, no box: the name, the plan below it, then a thin divider before the bell */}
+        {/* one line, no box: the name, the plan pill beside it, then a thin divider before the bell; being one line
+            it sits in the middle of the bar, level with the search box */}
         <UnstyledButton
           type="button"
           aria-label={`Company: ${company.companyBusinessName}`}
           title={company.companyBusinessName}
-          className="mr-3 hidden max-w-64 items-center gap-2 rounded-[var(--mantine-radius-md)] px-2 py-1 text-right transition-colors hover:bg-slate-900/[0.04] md:flex"
+          className="mr-3 hidden max-w-[22rem] items-center gap-2 rounded-[var(--mantine-radius-md)] px-2 py-1 transition-colors hover:bg-slate-900/[0.04] md:flex"
         >
-          <span className="min-w-0">
-            <span className="block truncate text-[13px] font-semibold leading-4 text-slate-800">
-              {company.companyBusinessName}
-            </span>
-            {planName && (
-              <span className="block truncate text-[11px] leading-4 text-slate-500">
-                {planName} plan{status && status.label !== 'Active' ? ` · ${status.label}` : ''}
-              </span>
-            )}
+          <span className="min-w-0 truncate text-[13px] font-semibold leading-5 text-slate-800">
+            {company.companyBusinessName}
           </span>
+          {/* the plan as a small pill, tinted by its status (green active, amber pending / unpaid, red rejected) */}
+          {planName && (
+            <span
+              className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 text-[10px] font-semibold leading-4 ring-1 ring-inset ${
+                PLAN_PILL[status?.color ?? 'green']
+              }`}
+            >
+              {planName} plan{status && status.label !== 'Active' ? ` · ${status.label}` : ''}
+            </span>
+          )}
           <AppIcon name="chevron-down" size={13} className="shrink-0 text-slate-400" />
         </UnstyledButton>
       </Menu.Target>
@@ -140,65 +154,36 @@ function CompanyName() {
   )
 }
 
-// a pinned alert at the top of the bell list while applicants wait for a KYC decision, from GET /api/applicants.
-// Its own component so the request only runs for roles that can open the KYC Review page.
-function KycReviewAlert({ onOpen }: { onOpen: () => void }) {
-  const { data = [] } = useApplicants()
-  const pending = data.filter((a) => a.status === 'PENDING_KYC')
-  // when each one joined the queue (code verified), the registration day until the history has loaded
-  const since = usePendingKycSince(pending.map((a) => a.id))
-  const count = pending.length
-  if (count === 0) return null
+/** One pinned finance alert at the top of the bell list (sample data until the finance APIs exist). */
+type FinanceAlert = { key: string; icon: string; title: string; count: number; text: string; latest?: string; to: string }
 
-  // the latest arrival, shown at the top right like the other items' dates
-  const latest = pending.map((a) => since[a.id] ?? a.registered).filter(Boolean).sort().pop()
-
-  return (
-    <div className="border-b border-slate-100 p-1.5">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex w-full gap-3 rounded-lg px-3 py-3 text-left transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
-      >
-        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand">
-          <AppIcon name="contact-round" size={15} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Text size="xs" fw={600} className="text-slate-800">
-                KYC review
-              </Text>
-              <Badge size="xs" variant="filled" color="red" radius="xl">
-                {count > 99 ? '99+' : count}
-              </Badge>
-            </div>
-            {latest && (
-              <Text size="xs" className="shrink-0 text-slate-400">
-                {dayjs(latest).format('MMM D')}
-              </Text>
-            )}
-          </div>
-          <Text size="xs" className="mt-1 leading-relaxed text-slate-600">
-            {count === 1 ? '1 applicant is' : `${count} applicants are`} waiting for a KYC decision.
-          </Text>
-        </div>
-      </button>
-    </div>
-  )
+/** The finance alerts a role may see; an alert with nothing waiting is left out. */
+function financeAlerts(can: (area?: string | null, action?: string, page?: string) => boolean): FinanceAlert[] {
+  const inv = SAMPLE_OVERDUE_INVOICES
+  const bills = SAMPLE_BILLS_TO_APPROVE
+  const journals = SAMPLE_DRAFT_JOURNALS
+  const list: (FinanceAlert | false)[] = [
+    can('receivables', 'view', 'invoices') && {
+      key: 'invoices', icon: 'triangle-alert', title: 'Overdue invoices', count: inv.length, to: '/invoices',
+      text: `${inv.length === 1 ? '1 customer invoice is' : `${inv.length} customer invoices are`} past the due date.`,
+      latest: inv.map((i) => i.dueDate).sort().pop(),
+    },
+    can('payables', 'approve', 'bills') && {
+      key: 'bills', icon: 'file-check', title: 'Bills to approve', count: bills.length, to: '/bills',
+      text: `${bills.length === 1 ? '1 supplier bill is' : `${bills.length} supplier bills are`} waiting for your approval.`,
+      latest: bills.map((b) => b.since).sort().pop(),
+    },
+    can('accounting', 'approve', 'journal-entries') && {
+      key: 'journals', icon: 'notebook-pen', title: 'Unposted journals', count: journals.length, to: '/journal-entries',
+      text: `${journals.length === 1 ? '1 journal entry is' : `${journals.length} journal entries are`} saved as a draft and not posted.`,
+      latest: journals.map((j) => j.created).sort().pop(),
+    },
+  ]
+  return list.filter((x): x is FinanceAlert => !!x && x.count > 0)
 }
 
-// a pinned alert at the top of the bell list while applications wait at a level the signed-in user's role decides
-// (the Approvals page's "Needs my decision"). Its own component so the requests only run for roles that can open Approvals.
-function ApprovalsAlert({ role, onOpen }: { role: string; onOpen: () => void }) {
-  const { rows } = useAwaitingApprovals()
-  const mine = rows.filter((r) => r.requiredRole.trim() === role.trim())
-  const count = mine.length
-  if (count === 0) return null
-
-  // the latest arrival, shown at the top right like the other items' dates
-  const latest = mine.map((r) => r.since).filter(Boolean).sort().pop()
-
+/** A pinned alert row: icon, title with a red count, the latest date and one line of text. */
+function FinanceAlertRow({ alert, onOpen }: { alert: FinanceAlert; onOpen: () => void }) {
   return (
     <div className="border-b border-slate-100 p-1.5">
       <button
@@ -207,26 +192,26 @@ function ApprovalsAlert({ role, onOpen }: { role: string; onOpen: () => void }) 
         className="flex w-full gap-3 rounded-lg px-3 py-3 text-left transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
       >
         <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand">
-          <AppIcon name="square-check" size={15} />
+          <AppIcon name={alert.icon} size={15} />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Text size="xs" fw={600} className="text-slate-800">
-                Approvals
+                {alert.title}
               </Text>
               <Badge size="xs" variant="filled" color="red" radius="xl">
-                {count > 99 ? '99+' : count}
+                {alert.count > 99 ? '99+' : alert.count}
               </Badge>
             </div>
-            {latest && (
+            {alert.latest && (
               <Text size="xs" className="shrink-0 text-slate-400">
-                {dayjs(latest).format('MMM D')}
+                {dayjs(alert.latest).format('MMM D')}
               </Text>
             )}
           </div>
           <Text size="xs" className="mt-1 leading-relaxed text-slate-600">
-            {count === 1 ? '1 loan application is' : `${count} loan applications are`} waiting for your decision.
+            {alert.text}
           </Text>
         </div>
       </button>
@@ -246,7 +231,7 @@ export type DashboardHeaderProps = {
   onNavigate: (key: string) => void
   sidebar: ReactNode
   overlap?: boolean
-  /** the signed-in user (its role picks the approvals alert; the account menu is in the sidebar) */
+  /** the signed-in user (kept for the layout; the account menu is in the sidebar) */
   user: { name: string; role: string }
   children: ReactNode
 }
@@ -263,7 +248,6 @@ export function DashboardHeader({
   onNavigate,
   sidebar,
   overlap = true,
-  user,
   children,
 }: DashboardHeaderProps) {
   const parts = Array.isArray(title) ? title : [title]
@@ -272,8 +256,7 @@ export function DashboardHeader({
   // key is 'default' when this page is the first one opened in the tab, so there is nothing to go back to
   const location = useLocation()
   const { can } = useRoles()
-  const canReviewKyc = can('applicants', 'view', 'kyc-review')
-  const canOpenApprovals = can('loans', 'view', 'approvals')
+  const alerts = financeAlerts(can)
 
   // the same sample data as the Notifications page, newest first
   const unread = SAMPLE_NOTIFICATIONS.filter((n) => n.status === 'SENT').sort((a, b) =>
@@ -459,17 +442,16 @@ export function DashboardHeader({
                 </Badge>
               </div>
 
-              {canReviewKyc && <KycReviewAlert onOpen={() => navigate('/kyc-review')} />}
-              {canOpenApprovals && user.role && (
-                <ApprovalsAlert role={user.role} onOpen={() => navigate('/loan-approvals')} />
-              )}
+              {alerts.map((a) => (
+                <FinanceAlertRow key={a.key} alert={a} onOpen={() => navigate(a.to)} />
+              ))}
 
               {latest.length === 0 ? (
                 <div className="px-4 py-10 text-center">
                   <span className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
                     <AppIcon name="bell" size={18} />
                   </span>
-                  <Text size="sm" fw={500} className="text-slate-700">Youâ€™re all caught up</Text>
+                  <Text size="sm" fw={500} className="text-slate-700">You're all caught up</Text>
                   <Text size="xs" className="mt-1 text-slate-500">New notifications will appear here.</Text>
                 </div>
               ) : (

@@ -1,301 +1,205 @@
 /**
  * ==========================================================================================
- *  COMPANY DASHBOARD: the company's home page, with the numbers and lists each role may see
+ *  COMPANY DASHBOARD: the company's finance home page, with the figures and lists each role may see
  * ==========================================================================================
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link Dashboard}: greets the user (the company name is in the top bar, dashboardHeader.tsx)
- *   2. each widget checks its own permission (can('dashboard', 'view', widget))
- *   3. the numbers and charts still come from sample data until their APIs exist
+ *   2. "Financial overview" card, three columns: {@link ProfitPanel} (net profit, margin, cash) |
+ *      Cash in (revenue, receivables) | Cash out (expenses, payables), as {@link FinanceSnapshot} tiles;
+ *      balances as of today ({@link snapshotFor})
+ *   3. Working row: {@link QuickActions} | {@link NoticeboardCard} (two-thirds: TRA deadlines, due dates;
+ *      "View all" opens the Noticeboard & Events page)
+ *   4. Bottom row: income vs expenses, full width (alerts such as overdue invoices and bills to approve live in the
+ *      bell and on the quick-action tiles, so they are not repeated here)
+ *   5. each widget checks its own permission (can('dashboard', 'view', widget));
+ *      every number is sample data ({@link SAMPLE_TOTALS}) until the finance APIs exist
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
+import type { ReactNode } from 'react'
 import dayjs from 'dayjs'
-import { Text } from '@mantine/core'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
-import { LoansByStatus } from '../../components/dashboard/loansByStatus'
-import { TrendChart, type TrendPoint } from '../../components/dashboard/trendChart'
-import { QueueCard, type QueueRow, type QueueTab } from '../../components/dashboard/queueCard'
-import { BucketChart, type Bucket } from '../../components/dashboard/bucketChart'
-import { StatWidget } from '../../components/statsWidgets'
-import { formatTzs } from '../../utils/format'
-import { useAppTheme } from '../../theme/themeContext'
+import { TrendChart } from '../../components/dashboard/trendChart'
+import { NoticeboardCard } from '../../components/dashboard/financeCalendar'
+import { FinanceSnapshot, type SnapshotTile } from '../../components/dashboard/financeSnapshot'
+import { ProfitPanel } from '../../components/dashboard/financePanels'
+import { HomeFallback } from '../../components/dashboard/homeFallback'
+import { QuickActions } from '../../components/dashboard/quickActions'
+import { AppIcon } from '../../components/appIcon'
 import { useAuth } from '../../auth/authContext'
 import { useRoles } from './administration/roles/rolesContext'
 import {
-  LOANS,
-  SAMPLE_PAYMENTS,
-  SAMPLE_PENALTIES,
-  viewOf,
-} from './loans/loanApplicationsData'
-import { useApplicants, usePendingKycSince } from '../../api/applicants'
-import { useAwaitingApprovals } from '../../api/loanApplications'
-import { SAMPLE_ACCOUNTS } from './accounting/accountingData'
-import { SAMPLE_CASES } from './collections/collectionsData'
-import { HomeFallback } from '../../components/dashboard/homeFallback'
-import { QuickActions } from '../../components/dashboard/quickActions'
+  SAMPLE_TOTALS,
+  SAMPLE_TREND,
+  snapshotFor,
+} from './financeSample'
 
-// the grid classes for however many stat cards a role can see, so the row always fills the width
-// (full class names, so Tailwind can find them)
-const STAT_COLS: Record<number, string> = {
-  1: '',
-  2: 'sm:grid-cols-2',
-  3: 'sm:grid-cols-2 lg:grid-cols-3',
-  4: 'sm:grid-cols-2 xl:grid-cols-4',
-  5: 'sm:grid-cols-2 xl:grid-cols-5',
-}
+// #region Helpers
 
-// the same for the right-hand cards when there is no left column
-const SIDE_COLS: Record<number, string> = {
-  1: '',
-  2: 'lg:grid-cols-2',
-  3: 'lg:grid-cols-3',
-}
+/** Financial overview sides: the profit column takes a third, the cash in / cash out rows the rest. */
+const PROFILE_COLS: Record<number, string> = { 2: 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' }
 
-// 8000000 -> "TZS 8M", 1200000 -> "TZS 1.2M"
-const shortTzs = (n: number) =>
-  `TZS ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)}`
+// #endregion
 
-/* ---------- key numbers, built from the same sample data as their pages ---------- */
-
-const views = LOANS.map((l) => viewOf(l, SAMPLE_PAYMENTS, SAMPLE_PENALTIES))
-const openLoans = views.filter((v) => v.state !== 'CLOSED')
-
-const totalOutstanding = openLoans.reduce((s, v) => s + v.outstanding, 0)
-const atRisk = openLoans.filter((v) => v.overdueDays > 0).reduce((s, v) => s + v.outstanding, 0)
-const parPercent = totalOutstanding > 0 ? (atRisk / totalOutstanding) * 100 : 0
-
-// installments that fall due in the next 7 days
-const dueThisWeek = openLoans
-  .flatMap((v) => v.installments)
-  .filter((s) => {
-    const days = dayjs(s.dueDate).startOf('day').diff(dayjs().startOf('day'), 'day')
-    return s.outstanding > 0 && days >= 0 && days <= 7
-  })
-  .reduce((s, i) => s + i.outstanding, 0)
-
-const todayDate = dayjs().format('YYYY-MM-DD')
-const collectedToday = SAMPLE_PAYMENTS.filter((p) => p.date === todayDate).reduce((s, p) => s + p.amount, 0)
-
-// cash on hand plus the bank and mobile money accounts
-const cashAvailable = SAMPLE_ACCOUNTS.filter((a) =>
-  ['CASH', 'BANK_CRDB', 'BANK_NMB', 'MPESA'].includes(a.accountCode),
-).reduce((s, a) => s + a.currentBalance, 0)
-
-// each number belongs to a dashboard widget, the Roles page decides who sees which widget
-type DashStat = {
-  widget: string
-  label: string
-  value: string | number
-  icon: string
-  color: string
-  miniLabel?: string
-  change?: number
-  changeLabel?: string
-}
-
-// SAMPLE ONLY: replaced by GET /api/dashboard in a later step
-// here `color` is the icon color
-const stats: DashStat[] = [
-  { widget: 'loan-book', label: 'Total Outstanding', value: formatTzs(totalOutstanding), miniLabel: 'TZS', icon: 'scale', color: '#8e44ad', change: 3.75, changeLabel: 'vs Sep 1 - Sep 30' },
-  { widget: 'cash', label: 'Cash Available', value: formatTzs(cashAvailable), miniLabel: 'TZS', icon: 'landmark', color: '#45bdfc', change: 0.77, changeLabel: 'vs Sep 1 - Sep 30' },
-  { widget: 'collections', label: 'Due This Week', value: formatTzs(dueThisWeek), miniLabel: 'TZS', icon: 'calendar-days', color: '#e08a1e', change: -0.89, changeLabel: 'vs Sep 1 - Sep 30' },
-  { widget: 'collections', label: 'Collected Today', value: formatTzs(collectedToday), miniLabel: 'TZS', icon: 'banknote', color: 'var(--app-brand)', change: 3.22, changeLabel: 'vs Sep 1 - Sep 30' },
-  { widget: 'loan-book', label: 'Portfolio At Risk', value: `${parPercent.toFixed(1)}%`, icon: 'triangle-alert', color: '#ef4444', change: 0.35, changeLabel: 'vs Sep 1 - Sep 30' },
-]
-
-// SAMPLE ONLY: no endpoint in the API doc returns this yet
-const trend: TrendPoint[] = [
-  { month: 'May', disbursed: 800000, collected: 120000 },
-  { month: 'Jun', disbursed: 1200000, collected: 260000 },
-  { month: 'Jul', disbursed: 900000, collected: 340000 },
-  { month: 'Aug', disbursed: 1500000, collected: 410000 },
-  { month: 'Sep', disbursed: 1100000, collected: 520000 },
-  { month: 'Oct', disbursed: 1400000, collected: 178525 },
-]
-
-// sample data from /api/reports/collections-aging
-const agingBuckets: Bucket[] = [
-  { label: '1-30 days', count: 1, amount: 120000, color: '#eab308' },
-  { label: '31-60 days', count: 0, amount: 0, color: '#f97316' },
-  { label: '61-90 days', count: 0, amount: 0, color: '#ef4444' },
-  { label: '90+ days', count: 1, amount: 250000, color: '#991b1b' },
-]
-
-/* ---------- the work queues, built from the same sample data as their pages ---------- */
-
-// our own rule, the same limits as the pages: highlight anything waiting longer than this
-const LATE_APPROVAL_DAYS = 7
-const LATE_KYC_DAYS = 7
-
-const waiting = (n: number) => (n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} days`)
-
-// oldest first, so the longest wait is at the top
-type Queue = { row: QueueRow; days: number }
-const oldestFirst = (list: Queue[]) => [...list].sort((a, b) => b.days - a.days).map((q) => q.row)
-
-const overdueCollectionsQueue: Queue[] = views
-  .filter((loan) => loan.state === 'OVERDUE' && loan.overdueAmount > 0)
-  .map((loan) => {
-    const openCase = SAMPLE_CASES.find((collectionCase) => collectionCase.loanId === loan.id && collectionCase.status === 'OPEN')
-    return {
-      days: loan.overdueDays,
-      row: {
-        id: loan.id,
-        title: loan.applicantName,
-        sub: loan.loanNo,
-        value: formatTzs(loan.overdueAmount),
-        valueSub: `${loan.overdueDays} days overdue`,
-        late: true,
-        to: openCase ? `/collection-cases?case=${openCase.id}` : `/loans/${loan.id}`,
-      },
-    }
-  })
+// #region Page
 
 /** The company dashboard. */
 export function Dashboard() {
-  const { surfaceColors } = useAppTheme()
   const { user } = useAuth()
   const { can } = useRoles()
 
   // the dashboard is open to everyone, each widget needs its own permission (set on the Roles page)
   const show = (widget: string) => can('dashboard', 'view', widget)
-
-  // GET /api/applicants: the applicants waiting for a KYC decision, the same list as the KYC Review page.
-  // Waiting counts from the day the code was verified (status history), the registration day until it loads.
-  const { data: allApplicants = [] } = useApplicants()
-
-  // waiting for an approval decision: the same list as the Approvals page's "Awaiting" tab (real data, was sample)
-  const { rows: awaitingApproval } = useAwaitingApprovals()
-  const approvalRows = oldestFirst(
-    awaitingApproval.map((a) => {
-      const days = dayjs().startOf('day').diff(dayjs(a.since), 'day')
-      return {
-        days,
-        row: {
-          id: a.id,
-          title: allApplicants.find((p) => p.id === a.applicantId)?.name ?? `Applicant #${a.applicantId}`,
-          sub: `${a.applicationNo} · ${a.levelName}`,
-          value: shortTzs(a.requestedAmount),
-          valueSub: `Waiting ${waiting(days)}`,
-          late: days > LATE_APPROVAL_DAYS,
-          to: `/loan-approvals?review=${a.id}`,
-        },
-      }
-    }),
-  )
-  const pendingKyc = allApplicants.filter((a) => a.status === 'PENDING_KYC')
-  const pendingSince = usePendingKycSince(pendingKyc.map((a) => a.id))
-  const kycRows = oldestFirst(
-    pendingKyc.map((a) => {
-      const days = dayjs().startOf('day').diff(dayjs(pendingSince[a.id] ?? a.registered), 'day')
-      return {
-        days,
-        row: {
-          id: a.id,
-          title: a.name,
-          sub: a.applicantNo,
-          value: a.isReturning ? 'Returning' : 'New',
-          valueSub: `Waiting ${waiting(days)}`,
-          late: days > LATE_KYC_DAYS,
-          to: `/applicants/${a.id}`,
-        },
-      }
-    }),
-  )
-
-  // sample data from /api/reports/npl
-  const nplBuckets: Bucket[] = [
-    { label: 'Current', count: 2, amount: 1000000, color: surfaceColors.primary },
-    { label: 'Watch', count: 0, amount: 0, color: '#eab308' },
-    { label: 'Substandard', count: 0, amount: 0, color: '#f97316' },
-    { label: 'Doubtful', count: 1, amount: 250000, color: '#ef4444' },
-    { label: 'Loss', count: 0, amount: 0, color: '#991b1b' },
-  ]
-
-  const visibleStats = stats.filter((s) => show(s.widget))
-
+  const showCash = show('cash')
+  const showReceivables = show('receivables')
+  const showPayables = show('payables')
+  const showProfit = show('profit')
   const showTrend = show('trend')
-  const showStatus = show('status')
-  const showNpl = show('npl')
-  const showApprovals = show('approvals')
-  const showKyc = show('kyc')
-  const showAging = show('aging')
-  const showOverdueCollections = show('overdue-collections') && can('collections', 'view', 'collection-cases')
-  const queueTabs: QueueTab[] = [
-    ...(showApprovals
-      ? [{
-          value: 'approvals',
-          label: 'Approvals', // short so the three tabs fit the card without scrolling
-          rows: approvalRows,
-          viewAllTo: '/loan-approvals',
-          emptyText: 'Nothing is waiting for approval',
-        }]
-      : []),
-    ...(showKyc
-      ? [{
-          value: 'kyc',
-          label: 'KYC',
-          rows: kycRows,
-          viewAllTo: '/kyc-review',
-          emptyText: 'No applicants are waiting for KYC review',
-        }]
-      : []),
-    ...(showOverdueCollections
-      ? [{
-          value: 'overdue-collections',
-          label: 'Overdue',
-          rows: oldestFirst(overdueCollectionsQueue),
-          viewAllTo: '/collection-cases',
-          emptyText: 'No overdue loans need follow-up',
-        }]
-      : []),
-  ]
 
-  const leftVisible = showTrend || showStatus || showNpl
-  const rightVisible = showApprovals || showKyc || showOverdueCollections || showAging
-  const sideCount = [showApprovals || showKyc || showOverdueCollections, showAging].filter(Boolean).length
-  const nothing = visibleStats.length === 0 && !leftVisible && !rightVisible
+  const t = SAMPLE_TOTALS
 
-  /*
-  Temporarily disabled date filter. To restore it, re-add the DatePickerInput, useState,
-  and AppIcon imports, this state, and the DashboardLayout `actions` prop:
+  // 1. the snapshot strip: this month so far (balances as of today), compared with the same days last month
+  const today = dayjs()
+  const lastMonth = today.subtract(1, 'month')
+  const ymd = (d: dayjs.Dayjs) => d.format('YYYY-MM-DD')
+  const snap = snapshotFor(ymd(today.startOf('month')), ymd(today), {
+    from: ymd(lastMonth.startOf('month')),
+    to: ymd(lastMonth),
+  })
 
-  const [dateRange, setDateRange] = useState<[string | null, string | null]>([
-    dayjs().subtract(6, 'month').startOf('month').format('YYYY-MM-DD'),
-    dayjs().subtract(1, 'month').endOf('month').format('YYYY-MM-DD'),
+  // each figure only when the role may see it
+  /** keeps the figures the role may see */
+  const visible = (list: (SnapshotTile | false)[]) => list.filter((x): x is SnapshotTile => !!x)
+  // cash in: what we earned this month, what customers still owe us, and what they actually paid
+  const inTiles = visible([
+    showProfit && {
+      key: 'revenue',
+      label: 'Revenue',
+      icon: 'trending-up',
+      color: '#3f6ad8',
+      amount: t.revenue,
+      change: { value: t.revenueChange, label: 'vs last month' },
+    },
+    showReceivables && {
+      key: 'receivables',
+      label: 'Receivables',
+      icon: 'banknote-arrow-down',
+      color: '#3ac47d',
+      amount: snap.receivables,
+      detail: { amount: snap.receivablesOverdue, label: 'overdue', tone: 'risk' as const },
+    },
+    // the cash that actually arrived from customers (revenue is what was billed, paid or not)
+    showReceivables && {
+      key: 'collected',
+      label: 'Collected this month',
+      icon: 'hand-coins',
+      color: '#30b1a8',
+      amount: t.collectedThisMonth,
+      detail: { amount: t.receivedToday, label: 'received today', tone: 'good' as const },
+    },
   ])
-  actions={
-    <DatePickerInput
-      type="range"
-      value={dateRange}
-      onChange={setDateRange}
-      valueFormat="D MMM, YYYY"
-      valueFormatter={({ date }) => {
-        if (!Array.isArray(date)) return ''
-        const [start, end] = date
-        if (!start) return ''
-        const startDate = dayjs(start)
-        if (!end) return startDate.format('D MMM, YYYY')
-        const endDate = dayjs(end)
-        return startDate.year() === endDate.year()
-          ? `${startDate.format('D MMM')} – ${endDate.format('D MMM, YYYY')}`
-          : `${startDate.format('D MMM, YYYY')} – ${endDate.format('D MMM, YYYY')}`
-      }}
-      size="xs"
-      w={205}
-      leftSection={<AppIcon name="calendar-days" size={14} />}
-      leftSectionPointerEvents="none"
-      rightSection={<AppIcon name="chevron-down" size={13} />}
-      rightSectionPointerEvents="none"
-      aria-label="Dashboard date range"
-    />
-  }
-  */
+  // cash out: what we spent this month, what we still owe suppliers, and taxes / contributions owed
+  const outTiles = visible([
+    showProfit && {
+      key: 'expenses',
+      label: 'Expenses',
+      icon: 'credit-card',
+      color: '#d92550',
+      amount: t.expenses,
+      change: { value: t.expensesChange, label: 'vs last month', upIs: 'bad' as const },
+    },
+    showPayables && {
+      key: 'payables',
+      label: 'Payables',
+      icon: 'banknote-arrow-up',
+      color: '#f7b924',
+      amount: snap.payables,
+      detail: {
+        amount: snap.billsDue,
+        label: snap.endsToday ? 'due this week' : 'unpaid at period end',
+        tone: 'attention' as const,
+      },
+    },
+    // money held but legally not ours to spend: taxes and contributions owed, and the part due at the next deadline
+    showPayables && {
+      key: 'statutory',
+      label: 'Tax & statutory due',
+      icon: 'scale',
+      color: '#794c8a',
+      amount: t.statutoryOwed,
+      detail: {
+        amount: t.statutoryNextDue,
+        label: `due by ${(dayjs().date() <= 20 ? dayjs().date(20) : dayjs().add(1, 'month').date(20)).format('D MMM')}`,
+        tone: 'attention' as const,
+      },
+    },
+  ])
+
+
+  // the profit panel shows when the role may see profit or cash (it hides itself otherwise)
+  const hasProfitPanel = showProfit || showCash
+  // both rows use the same number of slots, so Revenue sits over Expenses and Receivables over Payables
+  const rowSlots = Math.max(inTiles.length, outTiles.length)
+  const nothing = inTiles.length === 0 && outTiles.length === 0 && !hasProfitPanel && !showTrend
+
+  /** A "Cash in" / "Cash out" row: a small coloured label (green in, red out), then its figures side by side. */
+  const flowRow = (label: string, direction: 'in' | 'out', list: SnapshotTile[]) => (
+    <>
+      {/* the same 24px side margin and 12px top margin as the profit column, so both sides' labels line up */}
+      <span
+        className={`block px-6 pt-3 text-[11px] font-semibold uppercase tracking-[0.06em] ${
+          direction === 'in' ? 'text-emerald-600' : 'text-red-500'
+        }`}
+      >
+        {label}
+      </span>
+      <FinanceSnapshot tiles={list} slots={rowSlots} className="flex-1" />
+    </>
+  )
+  // the right side of the card: a Cash in row and a Cash out row, only the ones the role may see
+  const flowRows = (
+    [
+      inTiles.length > 0 && { key: 'in', node: flowRow('Cash in', 'in', inTiles) },
+      outTiles.length > 0 && { key: 'out', node: flowRow('Cash out', 'out', outTiles) },
+    ] as ({ key: string; node: ReactNode } | false)[]
+  ).filter((c): c is { key: string; node: ReactNode } => !!c)
+
+  // the Financial overview card's two sides: how we are doing (left) | the cash in / cash out rows (right)
+  const profileCols = (
+    [
+      hasProfitPanel && {
+        key: 'profit',
+        node: (
+          <ProfitPanel
+            bare
+            className="h-full"
+            profit={showProfit ? t : undefined}
+            cash={showCash ? { balance: t.cash, change: t.cashChange } : undefined}
+          />
+        ),
+      },
+      flowRows.length > 0 && {
+        key: 'flows',
+        node: (
+          <div className="flex flex-1 flex-col">
+            {flowRows.map((row, i) => (
+              <div key={row.key} className="relative flex flex-1 flex-col">
+                {/* a floating line between the Cash in and Cash out rows (it stops short of the sides) */}
+                {i > 0 && <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px bg-slate-200/70" />}
+                {row.node}
+              </div>
+            ))}
+          </div>
+        ),
+      },
+    ] as ({ key: string; node: ReactNode } | false)[]
+  ).filter((c): c is { key: string; node: ReactNode } => !!c)
+
   return (
     <DashboardLayout
       title="Dashboard"
@@ -303,95 +207,70 @@ export function Dashboard() {
       subtitle={
         <>
           Welcome Back{'  '}
-          <span className="text-sm font-medium text-[color-mix(in_srgb,var(--app-brand)_78%,black)]">{user?.name}</span>!
+          <span className="text-sm font-medium text-[color-mix(in_srgb,var(--app-brand)_78%,black)]">{user?.name}</span>
+          !
         </>
       }
     >
       {/* a role with no dashboard widgets */}
       {nothing && <HomeFallback />}
 
-      {/* row 1: key numbers */}
-      {visibleStats.length > 0 && (
-      <div className={`grid grid-cols-1 gap-4 ${STAT_COLS[visibleStats.length]}`}>
-        {visibleStats.map((s) => (
-            <StatWidget
-              key={s.label}
-              label={s.label}
-              value={s.value}
-              icon={s.icon}
-              color={s.color}
-              miniLabel={s.miniLabel}
-              change={s.change}
-              changeLabel={s.changeLabel}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* quick actions: one-click starts for the jobs this role can do (hidden when there are none) */}
-      <div className={visibleStats.length > 0 ? 'mt-4' : ''}>
-        <QuickActions />
-      </div>
-
-      {/* row 2: charts on the left (2/3), queues and aging stacked on the right (1/3) */}
-      {(leftVisible || rightVisible) && (
-        <div
-          className={`grid items-start gap-4 ${visibleStats.length > 0 ? 'mt-4' : ''} ${
-            leftVisible && rightVisible ? 'lg:grid-cols-3' : ''
-          }`}
-        >
-          {leftVisible && (
-            <div className={`space-y-4 ${rightVisible ? 'lg:col-span-2' : ''}`}>
-              {showTrend && <TrendChart data={trend} />}
-
-              {(showStatus || showNpl) && (
-                <div className={`grid gap-4 ${showStatus && showNpl ? 'md:grid-cols-2' : ''}`}>
-                  {showStatus && <LoansByStatus data={{ ACTIVE: 3, CLOSED: 1, WRITTEN_OFF: 1 }} />}
-                  {showNpl && (
-                    <BucketChart
-                      title="NPL Classification"
-                      subtitle="Overdue loans by risk classification"
-                      buckets={nplBuckets}
-                      footer={
-                        <>
-                          <Text size="sm" c="dimmed">NPL ratio</Text>
-                          <Text size="sm" fw={600}>20.0%</Text>
-                        </>
-                      }
+      <div className="space-y-4">
+        {/* 1. the Financial overview card: how we are doing, cash in, cash out */}
+        {profileCols.length > 0 && (
+          // one card for the whole row: header on top, the profit figures on the left, what is owed on the right
+          <section
+            aria-labelledby="financial-overview"
+            className="overflow-hidden rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]"
+          >
+            {/* the header strip is filled with a lighter shade of the theme colour (80% theme colour, 20% white,
+                so it follows Theme Settings), still dark enough for the white text */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-[color-mix(in_srgb,var(--app-brand)_80%,white)] px-6 py-1 text-white">
+              <div className="min-w-0">
+                <h2 id="financial-overview" className="text-[15px] font-medium text-white">
+                  Financial overview
+                </h2>
+              </div>
+              <span className="flex shrink-0 items-center gap-1.5 text-xs text-white/80">
+                <AppIcon name="calendar" size={14} />
+                Balance as of
+                <span className="font-semibold text-white">{dayjs().format('D MMM YYYY')}</span>
+              </span>
+            </div>
+            {/* how we are doing | a Cash in row over a Cash out row (stacked on small screens) */}
+            <div className={`grid ${PROFILE_COLS[profileCols.length] ?? ''}`}>
+              {profileCols.map((col, i) => (
+                <div key={col.key} className="relative flex min-w-0 flex-col">
+                  {/* a floating divider between the profit column and the rows: it stops short of the card's top
+                      and bottom edges (a short horizontal line between the stacked blocks on small screens) */}
+                  {i > 0 && (
+                    <span
+                      aria-hidden="true"
+                      // z-10: drawn above the white tiles next to it, which would otherwise cover most of it
+                      className="pointer-events-none absolute z-10 bg-slate-200 max-lg:inset-x-5 max-lg:top-0 max-lg:h-px lg:inset-y-3 lg:left-0 lg:w-px"
                     />
                   )}
+                  {col.node}
                 </div>
-              )}
+              ))}
             </div>
-          )}
+          </section>
+        )}
 
-          {rightVisible && (
-            <div className={leftVisible ? 'space-y-4' : `grid items-start gap-4 ${SIDE_COLS[sideCount]}`}>
-              {queueTabs.length > 0 && (
-                <QueueCard
-                  title="Needs your attention"
-                  subtitle="Items that may need a follow-up"
-                  notificationCount={queueTabs.reduce((total, tab) => total + tab.rows.length, 0)}
-                  tabs={queueTabs}
-                />
-              )}
-              {showAging && (
-                <BucketChart
-                  title="Collections Aging"
-                  subtitle="Past-due balances grouped by age"
-                  buckets={agingBuckets}
-                  footer={
-                    <>
-                      <Text size="sm" c="dimmed">Total overdue</Text>
-                      <Text size="sm" fw={600}>{formatTzs(370000)}</Text>
-                    </>
-                  }
-                />
-              )}
-            </div>
-          )}
+        {/* 2. the working row: shortcuts (one-third) | upcoming deadlines such as TRA filings and due dates (two-thirds);
+            on smaller screens each card takes the full width */}
+        <div className="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <QuickActions className="md:col-span-2 xl:col-span-1" />
+          <div className="md:col-span-2">
+            <NoticeboardCard />
+          </div>
         </div>
-      )}
+
+        {/* 3. background: the six-month trend, full width so its lines are easy to read */}
+        {showTrend && <TrendChart data={SAMPLE_TREND} />}
+      </div>
     </DashboardLayout>
   )
 }
+
+// #endregion

@@ -1,9 +1,27 @@
+/**
+ * ==========================================================================================
+ *  BUCKET CHART: a bar chart of amounts grouped into buckets (e.g. aging: 1-30, 31-60 days)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link Bucket}: one bar (its label, how many items, the amount and its colour)
+ *   2. {@link BucketChart}: draws the bars inside a card, with a tooltip and an optional footer
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import type { ReactNode } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import { ChartCard } from '../chartCard'
 import { formatTzs } from '../../utils/format'
 
+// #region Chart
+
+/** One bar of the chart. */
 export type Bucket = { label: string; count: number; amount: number; color: string }
 
 const compact = (n: number) =>
@@ -27,9 +45,12 @@ type BucketChartProps = {
   buckets: Bucket[]
   /** line shown under the chart, e.g. a total */
   footer?: ReactNode
+  /** what one counted thing is called in the tooltip, singular and plural (default loan / loans) */
+  unit?: [string, string]
 }
 
-export function BucketChart({ title, subtitle, buckets, footer }: BucketChartProps) {
+/** The bucket bar chart card. */
+export function BucketChart({ title, subtitle, buckets, footer, unit = ['loan', 'loans'] }: BucketChartProps) {
   const option: EChartsOption = {
     animationDuration: 350,
     grid: { top: 12, right: 12, bottom: 36, left: 48 },
@@ -41,7 +62,7 @@ export function BucketChart({ title, subtitle, buckets, footer }: BucketChartPro
         const bucket = buckets[point.dataIndex]
         if (!bucket) return ''
         const label = escapeHtml(bucket.label)
-        const loanLabel = bucket.count === 1 ? 'loan' : 'loans'
+        const loanLabel = escapeHtml(bucket.count === 1 ? unit[0] : unit[1])
         return `<div style="font-weight:600;color:#495057">${label}</div><div style="color:#868e96">${bucket.count} ${loanLabel}</div><div style="color:#343a40">${formatTzs(bucket.amount)}</div>`
       },
       backgroundColor: '#fff',
@@ -94,3 +115,5 @@ export function BucketChart({ title, subtitle, buckets, footer }: BucketChartPro
     </ChartCard>
   )
 }
+
+// #endregion

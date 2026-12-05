@@ -1,4 +1,23 @@
+/**
+ * ==========================================================================================
+ *  ROLES DATA: the list of areas, pages and dashboard widgets a role can be given, and the rules to check them
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link MODULES}: every area of the finance ERP (and its pages / dashboard widgets)
+ *   2. {@link toPermissions}: turns the server's grant rows into an easy lookup
+ *   3. {@link permits}: answers "may this role do this action on this page?"
+ *   4. {@link toggleArea} / {@link togglePage}: tick or untick boxes in the role dialog
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import type { Permission } from '../../../../api/schemas'
+
+// #region Areas
 
 // a page inside an area, with the actions that make sense for it
 export type PageKind = 'stat' | 'chart' | 'list'
@@ -38,26 +57,52 @@ function areaWithPages(key: string, label: string, pages: PageDef[], unit?: Modu
 }
 
 // the areas of the system a role can touch, they follow the sidebar
-// (Notifications is left out on purpose, it is open to every role)
- export const MODULES: Module[] = [
+// (Notifications is left out on purpose, it is open to every role; so is reading the Noticeboard)
+export const MODULES: Module[] = [
   // the dashboard is open to everyone, this decides which widgets each role sees on it
     areaWithPages(
     'dashboard',
     'Dashboard',
     [
-      { key: 'cash', label: 'Cash available', actions: ['view'], kind: 'stat' },
-      { key: 'loan-book', label: 'Loan book figures (outstanding, portfolio at risk)', actions: ['view'], kind: 'stat' },
-      { key: 'collections', label: 'Collection figures (due this week, collected today)', actions: ['view'], kind: 'stat' },
-      { key: 'trend', label: 'Disbursed vs collected', actions: ['view'], kind: 'chart' },
-      { key: 'status', label: 'Loans by status', actions: ['view'], kind: 'chart' },
-      { key: 'npl', label: 'NPL classification', actions: ['view'], kind: 'chart' },
-      { key: 'aging', label: 'Collections aging', actions: ['view'], kind: 'chart' },
-      { key: 'approvals', label: 'Pending approvals', actions: ['view'], kind: 'list' },
-      { key: 'kyc', label: 'KYC to review', actions: ['view'], kind: 'list' },
-      { key: 'overdue-collections', label: 'Overdue collections', actions: ['view'], kind: 'list' },
+      { key: 'cash', label: 'Cash & bank balance', actions: ['view'], kind: 'stat' },
+      { key: 'receivables', label: 'Receivables (owed to us, overdue)', actions: ['view'], kind: 'stat' },
+      { key: 'payables', label: 'Payables (we owe, bills due)', actions: ['view'], kind: 'stat' },
+      { key: 'profit', label: 'Revenue, expenses and net profit', actions: ['view'], kind: 'stat' },
+      { key: 'trend', label: 'Income vs expenses', actions: ['view'], kind: 'chart' },
+      { key: 'ar-aging', label: 'Receivables aging', actions: ['view'], kind: 'chart' },
+      { key: 'ap-aging', label: 'Payables aging', actions: ['view'], kind: 'chart' },
+      { key: 'expenses', label: 'Expenses by category', actions: ['view'], kind: 'chart' },
+      { key: 'overdue-invoices', label: 'Overdue invoices', actions: ['view'], kind: 'list' },
+      { key: 'bills-to-approve', label: 'Bills to approve', actions: ['view'], kind: 'list' },
+      { key: 'draft-journals', label: 'Unposted journals', actions: ['view'], kind: 'list' },
     ],
     'widgets',
   ),
+  areaWithPages('accounting', 'General Ledger', [
+    { key: 'chart-of-accounts', label: 'Chart of Accounts', actions: ['view', 'create', 'edit', 'delete'] },
+    { key: 'gl-transactions', label: 'Ledger Transactions', actions: ['view', 'create'] },
+    { key: 'journal-entries', label: 'Journal Entries', actions: ['view', 'create', 'edit', 'approve'] },
+    { key: 'trial-balance', label: 'Trial Balance', actions: ['view'] },
+  ]),
+  areaWithPages('receivables', 'Receivables', [
+    { key: 'customers', label: 'Customers', actions: ['view', 'create', 'edit', 'delete'] },
+    { key: 'invoices', label: 'Invoices', actions: ['view', 'create', 'edit', 'approve', 'delete'] },
+    { key: 'receipts', label: 'Receipts', actions: ['view', 'create'] },
+  ]),
+  areaWithPages('payables', 'Payables', [
+    { key: 'suppliers', label: 'Suppliers', actions: ['view', 'create', 'edit', 'delete'] },
+    { key: 'bills', label: 'Bills', actions: ['view', 'create', 'edit', 'approve', 'delete'] },
+    { key: 'supplier-payments', label: 'Supplier Payments', actions: ['view', 'create', 'approve'] },
+  ]),
+  areaWithPages('cash-bank', 'Cash & Bank', [
+    { key: 'bank-accounts', label: 'Bank Accounts', actions: ['view', 'create', 'edit'] },
+    { key: 'reconciliation', label: 'Reconciliation', actions: ['view', 'create'] },
+  ]),
+  // one page only, so there is nothing to split
+  { key: 'reports', label: 'Reports', actions: ['view'] },
+  // everyone can read the Noticeboard & Events page; this decides who may post, change or remove items on it
+  { key: 'events', label: 'Noticeboard & Events', actions: ['create', 'edit', 'delete'] },
+  // lending areas: hidden from the menu, kept because the sample roles in seed.ts still use them
   areaWithPages('applicants', 'Applicants', [
     { key: 'applicants', label: 'Applicants', actions: ['view', 'create', 'edit', 'delete'] },
     { key: 'kyc-review', label: 'KYC Review', actions: ['view', 'approve'] },
@@ -79,17 +124,12 @@ function areaWithPages(key: string, label: string, pages: PageDef[], unit?: Modu
     { key: 'recovery-cases', label: 'Recovery Cases', actions: ['view', 'create', 'edit'] },
     { key: 'npl', label: 'NPL & Write-offs', actions: ['view', 'edit', 'delete'] },
   ]),
-  areaWithPages('accounting', 'Accounting', [
-    { key: 'chart-of-accounts', label: 'Chart of Accounts', actions: ['view', 'create', 'edit', 'delete'] },
-    { key: 'gl-transactions', label: 'GL Transactions', actions: ['view', 'create'] },
-  ]),
-  // one page only, so there is nothing to split
-  { key: 'reports', label: 'Reports', actions: ['view'] },
   areaWithPages('administration', 'Administration', [
     { key: 'users', label: 'Users', actions: ['view', 'create', 'edit', 'delete'] },
     { key: 'roles', label: 'Roles', actions: ['view', 'create', 'edit', 'delete'] },
     { key: 'approval-hierarchy', label: 'Approval Hierarchy', actions: ['view', 'create', 'edit', 'delete'] },
     { key: 'company-profile', label: 'Company Profile', actions: ['view', 'edit'] },
+    { key: 'subscription', label: 'Subscription', actions: ['view', 'edit'] },
     { key: 'security', label: 'Security Settings', actions: ['view', 'edit'] },
     { key: 'theme-settings', label: 'Theme Settings', actions: ['view', 'edit'] },
     { key: 'audit', label: 'Audit Log', actions: ['view'] },
@@ -123,7 +163,9 @@ export type Role = {
   created: string // ISO date
 }
 
-/* ---------- reading permissions ---------- */
+// #endregion
+
+// #region Reading permissions
 
 const pageKey = (area: string, page: string) => `${area}.${page}`
 
@@ -173,7 +215,9 @@ export function permits(p: Permissions, area: string, action: string, page?: str
   return (mod?.pages ?? []).some((x) => (p[pageKey(area, x.key)] ?? []).includes(action))
 }
 
-/* ---------- editing permissions (used by the role dialog) ---------- */
+// #endregion
+
+// #region Editing permissions (used by the role dialog)
 
 // a box in the matrix: all pages have it, some do, none do, or it does not apply
 export type Tri = 'all' | 'some' | 'none' | 'na'
@@ -269,3 +313,4 @@ export function togglePage(p: Permissions, m: Module, pageKeyName: string, actio
   return store(p, m, sets)
 }
 
+// #endregion

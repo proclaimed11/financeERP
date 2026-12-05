@@ -59,6 +59,8 @@ import { NplPage } from './pages/company/collections/npl'
 import { ChartOfAccountsPage } from './pages/company/accounting/chartOfAccounts'
 import { GlTransactionsPage } from './pages/company/accounting/glTransactions'
 import { ReportsPage } from './pages/company/reports/reports'
+import { ComingSoonPage } from './pages/company/comingSoon'
+import { EventsPage } from './pages/company/events'
 import { UsersPage } from './pages/company/administration/users/users'
 import { RolesPage } from './pages/company/administration/roles/roles'
 import { ApprovalHierarchyPage } from './pages/company/administration/approvalHierarchy/approvalHierarchy'
@@ -157,6 +159,8 @@ function App() {
           <Route path="/account" element={<MyAccountPage />} />
           <Route path="/no-access" element={<NoAccess />} />
           <Route path="/notifications" element={<NotificationsPage />} />
+          {/* events: open to every role for now, like notifications */}
+          <Route path="/events" element={<EventsPage />} />
 
           {/* applicants */}
           <Route element={<RequirePermission area="applicants" page="applicants" />}>
@@ -220,6 +224,41 @@ function App() {
           </Route>
           <Route element={<RequirePermission area="accounting" page="gl-transactions" />}>
             <Route path="/gl-transactions" element={<GlTransactionsPage />} />
+          </Route>
+
+          {/* finance modules still being built: each shows the shared "coming soon" page */}
+          <Route element={<RequirePermission area="accounting" page="journal-entries" />}>
+            <Route path="/journal-entries" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="accounting" page="trial-balance" />}>
+            <Route path="/trial-balance" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="receivables" page="customers" />}>
+            <Route path="/customers" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="receivables" page="invoices" />}>
+            <Route path="/invoices" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="receivables" page="receipts" />}>
+            <Route path="/receipts" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="payables" page="suppliers" />}>
+            <Route path="/suppliers" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="payables" page="bills" />}>
+            <Route path="/bills" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="payables" page="supplier-payments" />}>
+            <Route path="/supplier-payments" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="cash-bank" page="bank-accounts" />}>
+            <Route path="/bank-accounts" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="cash-bank" page="reconciliation" />}>
+            <Route path="/reconciliation" element={<ComingSoonPage />} />
+          </Route>
+          <Route element={<RequirePermission area="administration" page="subscription" />}>
+            <Route path="/subscription" element={<ComingSoonPage />} />
           </Route>
 
           {/* reports: one page, so the guard asks about the area */}

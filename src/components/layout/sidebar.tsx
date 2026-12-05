@@ -359,7 +359,7 @@ export function Sidebar({
               return (
               // groups are set apart by space and their label (no lines in the full sidebar)
               // a tiny 3px gap between main navs, so a hovered row never looks joined to the highlighted block above it
-              <div key={section.label} className={startsGroup ? 'mt-5 first:mt-2' : 'mt-[3px]'}>
+              <div key={section.label} className={startsGroup ? 'mt-4 first:mt-2' : 'mt-[3px]'}>
                 {startsGroup && (
                   <>
                     {/* small uppercase label in the full sidebar, a thin divider on the icon rail */}
@@ -386,7 +386,7 @@ export function Sidebar({
                     aria-expanded={isOpen}
                     // the section holding the current page shows the same active state as a single nav (Dashboard):
                     // the highlighted pill and the filled theme-coloured icon chip
-                    className={`group flex ml-3.5 mr-2 w-[calc(100%-22px)] rounded-md items-center gap-3 pl-1.5 pr-3 py-[5px] text-left transition-colors hover:bg-sidebar-highlight hover:text-sidebar-highlight-text ${
+                    className={`group flex ml-3.5 mr-2 w-[calc(100%-22px)] rounded-md items-center gap-3 pl-1.5 pr-3 py-[3px] text-left transition-colors hover:bg-sidebar-highlight hover:text-sidebar-highlight-text ${
                       keys.includes(active) ? 'bg-sidebar-highlight text-sidebar-highlight-text' : 'text-sidebar-text'
                     } ${grouped ? 'rounded-b-none' : ''} ${expandedOnly}`}
                   >
@@ -459,7 +459,8 @@ export function Sidebar({
                       className={`group relative ${
                         grouped ? 'w-full' : 'ml-3.5 mr-2 w-[calc(100%-22px)]'
                       } rounded-md flex items-center text-left transition-colors ${
-                        foldable ? 'gap-2 py-[7px] pl-[50px] pr-3' : 'gap-3 pl-1.5 pr-3 py-[5px]'
+                        // rows trimmed for a tighter menu (was 7px / 5px above and below)
+                        foldable ? 'gap-2 py-[5px] pl-[50px] pr-3' : 'gap-3 pl-1.5 pr-3 py-[3px]'
                       } ${collapsed ? 'lg:mx-2 lg:w-[calc(100%-1rem)]' : ''} ${
                         !open ? 'max-lg:mx-2 max-lg:w-[calc(100%-1rem)]' : ''
                       } ${

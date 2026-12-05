@@ -1,3 +1,18 @@
+/**
+ * ==========================================================================================
+ *  QUEUE CARD: a dashboard card with tabs of work items, e.g. the Action centre
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link QueueTab}: each tab brings its rows ({@link QueueRow}) and a "View all" page
+ *   2. {@link QueueCard}: opens on the chosen tab, shows its first rows; clicking a row opens its page
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ActionIcon, Button, Menu, Text } from '@mantine/core'
@@ -5,11 +20,14 @@ import { ContentCard } from '../contentCard'
 import { AppIcon } from '../appIcon'
 import { CustomTabs } from '../customTabs'
 
+// #region Types
+
+/** One work item in a tab. */
 export type QueueRow = {
   id: number | string
-  /** main line, usually the borrower */
+  /** main line, e.g. the customer or supplier */
   title: string
-  /** small line under it, e.g. the application number */
+  /** small line under it, e.g. the invoice number */
   sub: string
   /** value on the right, e.g. an amount */
   value: string
@@ -21,6 +39,7 @@ export type QueueRow = {
   to: string
 }
 
+/** One tab of the card. */
 export type QueueTab = {
   value: string
   label: string
@@ -31,21 +50,30 @@ export type QueueTab = {
   emptyText: string
 }
 
+// #endregion
+
+// #region Card
+
 type QueueCardProps = {
   title: string
   subtitle?: string
   notificationCount?: number
   tabs: QueueTab[]
+  /** the tab to open first (default: the first tab) */
+  defaultTab?: string
+  /** how many rows a tab shows before "+ N more not shown" (default 3) */
+  maxRows?: number
 }
 
-export function QueueCard({ title, subtitle, notificationCount, tabs }: QueueCardProps) {
+/** A card with tabs of work items (rows), a count badge, and "View all" for the open tab. */
+export function QueueCard({ title, subtitle, notificationCount, tabs, defaultTab, maxRows = 3 }: QueueCardProps) {
   const navigate = useNavigate()
-  const [selectedValue, setSelectedValue] = useState(tabs[0]?.value ?? '')
+  const [selectedValue, setSelectedValue] = useState(defaultTab ?? tabs[0]?.value ?? '')
   const selectedTab = tabs.find((tab) => tab.value === selectedValue) ?? tabs[0]
 
   if (!selectedTab) return null
 
-  const shown = selectedTab.rows.slice(0, 3)
+  const shown = selectedTab.rows.slice(0, maxRows)
   const hidden = selectedTab.rows.length - shown.length
 
   return (
@@ -157,3 +185,5 @@ export function QueueCard({ title, subtitle, notificationCount, tabs }: QueueCar
     </ContentCard>
   )
 }
+
+// #endregion
