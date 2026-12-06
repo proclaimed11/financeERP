@@ -38,7 +38,7 @@ import {
 // our own rule, the API has no deadline: highlight applications waiting longer than this
 const LATE_AFTER_DAYS = 7
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 /* ---------- one application, seen from the approval stage ---------- */
 

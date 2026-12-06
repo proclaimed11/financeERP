@@ -35,7 +35,7 @@ import {
 } from './loanApplicationsData'
 import { usePageAccess } from '../../auth/usePageAccess'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 // our own rule, the API sets no limit on a grace period
 const MAX_GRACE_DAYS = 60

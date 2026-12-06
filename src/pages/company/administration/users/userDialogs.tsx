@@ -1,32 +1,84 @@
+/**
+ * ==========================================================================================
+ *  USER DIALOGS: the New user (invite) and Edit user form on the Users page
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link UserDialog} / {@link UserForm}: opens empty (New user) or filled in from the chosen user (Edit)
+ *   2. {@link findErrors}: checks the names, email, phone and role before anything is sent
+ *   3. {@link UserInput}: what the form hands back to the Users page, which calls the API
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
+import { useState } from 'react'
+import { Alert, Button, Modal, Select, SimpleGrid, Text, TextInput } from '@mantine/core'
 import { AppIcon } from '../../../../components/appIcon'
-import { useEffect, useState } from 'react'
-import { Alert, Button, Modal, PasswordInput, Select, SimpleGrid, Text, TextInput } from '@mantine/core'
-import { roleStyle, type User } from './usersData'
-import { useMinPasswordLength } from '../../../../api/security'
+import { roleStyle, type CompanyUser } from './usersData'
 
+// #region Shapes and checks
+
+/** A simple email check. */
 const EMAIL = /^\S+@\S+\.\S+$/
-const PHONE = /^0\d{9}$/
+/** A phone number: optional +, then 9 to 15 digits (e.g. +255700000001 or 0700000001). */
+const PHONE = /^\+?\d{9,15}$/
 
-/* ---------- new / edit user ---------- */
-
+/** What the form hands back to the page. */
 export type UserInput = {
   firstName: string
   middleName: string
   lastName: string
-  username: string
   email: string
   phone: string
-  role: string
-  password: string
+  position: string
+  country: string
+  region: string
+  district: string
+  roleId: string
 }
 
+/** The fields that can show an error. */
+type Errors = Partial<Record<'firstName' | 'lastName' | 'email' | 'phone' | 'roleId', string>>
+
+/** Checks the form; an empty result means it can be sent. */
+function findErrors(v: Omit<UserInput, 'roleId'> & { roleId: string | null }): Errors {
+  const found: Errors = {}
+  if (!v.firstName) found.firstName = 'Enter a first name'
+  if (!v.lastName) found.lastName = 'Enter a last name'
+  if (!v.email) found.email = 'Enter an email address'
+  else if (!EMAIL.test(v.email)) found.email = 'Enter a valid email address'
+  if (v.phone && !PHONE.test(v.phone)) found.phone = 'Enter digits only, e.g. +255700000001'
+  if (!v.roleId) found.roleId = 'Select a role'
+  return found
+}
+
+/** An empty form. */
+const EMPTY = {
+  firstName: '',
+  middleName: '',
+  lastName: '',
+  email: '',
+  phone: '',
+  position: '',
+  country: '',
+  region: '',
+  district: '',
+}
+
+// #endregion
+
+// #region New / edit user
+
+/** The props of the user form. */
 type UserDialogProps = {
   opened: boolean
-  /** null means a new user is being created */
-  user: User | null
-  existingUsernames: string[]
-  /** role names loaded from GET /api/roles */
-  roleNames: string[]
+  /** null means a new user is being invited */
+  user: CompanyUser | null
+  /** the roles from GET /api/v1/roles */
+  roles: { id: string; name: string }[]
   saving?: boolean
   /** a message from the API, shown inside the dialog */
   serverError?: string | null
@@ -34,197 +86,115 @@ type UserDialogProps = {
   onSubmit: (input: UserInput) => void
 }
 
-type Errors = Partial<Record<'firstName' | 'lastName' | 'username' | 'email' | 'phone' | 'role' | 'password', string>>
+/** The New user / Edit user form (the fields are rebuilt each time it opens). */
+export function UserDialog(props: UserDialogProps) {
+  return (
+    <Modal
+      opened={props.opened}
+      onClose={props.onClose}
+      title={props.user ? 'Edit user' : 'New user'}
+      centered
+      size="lg"
+    >
+      {props.opened && <UserForm key={props.user?.id ?? 'new'} {...props} />}
+    </Modal>
+  )
+}
 
-export function UserDialog({
-  opened,
-  user,
-  existingUsernames,
-  roleNames,
-  saving = false,
-  serverError,
-  onClose,
-  onSubmit,
-}: UserDialogProps) {
-  const minLength = useMinPasswordLength()
+/** The form fields, filled in from the user (Edit) or empty (New user). */
+function UserForm({ user, roles, saving = false, serverError, onClose, onSubmit }: UserDialogProps) {
   const editing = user !== null
-  const [firstName, setFirstName] = useState('')
-  const [middleName, setMiddleName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [username, setUsername] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
-  const [role, setRole] = useState<string | null>(null)
-  const [password, setPassword] = useState('')
+  const [form, setForm] = useState(() =>
+    user
+      ? {
+          firstName: user.firstName,
+          middleName: user.middleName,
+          lastName: user.lastName,
+          email: user.email,
+          phone: user.phone,
+          position: user.position,
+          country: user.country,
+          region: user.region,
+          district: user.district,
+        }
+      : EMPTY,
+  )
+  const [roleId, setRoleId] = useState<string | null>(user?.roleId ?? null)
   const [errors, setErrors] = useState<Errors>({})
 
-  useEffect(() => {
-    if (!opened) return
-    setFirstName(user?.firstName ?? '')
-    setMiddleName(user?.middleName ?? '')
-    setLastName(user?.lastName ?? '')
-    setUsername(user?.username ?? '')
-    setEmail(user?.email ?? '')
-    setPhone(user?.phone ?? '')
-    setRole(user?.role ?? null)
-    setPassword('')
-    setErrors({})
-  }, [opened, user])
-
-  const clear = (key: keyof Errors) => setErrors((e) => ({ ...e, [key]: undefined }))
+  /** One text field bound to the form. */
+  const field = (key: keyof typeof EMPTY) => ({
+    size: 'sm' as const,
+    value: form[key],
+    error: errors[key as keyof Errors],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      const value = e.currentTarget.value
+      setForm((f) => ({ ...f, [key]: value }))
+      setErrors((x) => ({ ...x, [key]: undefined }))
+    },
+  })
 
   const submit = () => {
-    const found: Errors = {}
-    if (!firstName.trim()) found.firstName = 'Enter a first name'
-    if (!lastName.trim()) found.lastName = 'Enter a last name'
-    const u = username.trim().toLowerCase()
-
-    if (!u) found.username = 'Enter a username'
-    else if (existingUsernames.some((x) => x !== user?.username && x === u)) found.username = 'This username is already used'
-    if (!email.trim()) found.email = 'Enter an email address'
-    else if (!EMAIL.test(email.trim())) found.email = 'Enter a valid email address'
-    if (!phone.trim()) found.phone = 'Enter a phone number'
-    else if (!PHONE.test(phone.trim())) found.phone = 'Enter 10 digits starting with 0'
-    if (!role) found.role = 'Select a role'
-    if (!editing && password.length < minLength) found.password = `Use at least ${minLength} characters`
-
+    const trimmed = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()])) as typeof EMPTY
+    const found = findErrors({ ...trimmed, roleId })
     setErrors(found)
-    if (Object.keys(found).length > 0 || !role) return
-
-    onSubmit({
-      firstName: firstName.trim(),
-      middleName: middleName.trim(),
-      lastName: lastName.trim(),
-      username: u,
-      email: email.trim(),
-      phone: phone.trim(),
-      role,
-      password,
-    })
+    if (Object.keys(found).length > 0 || !roleId) return
+    onSubmit({ ...trimmed, roleId })
   }
 
-  return (
-    <Modal opened={opened} onClose={onClose} title={editing ? 'Edit user' : 'New user'} centered>
-      <div className="space-y-4">
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-          <TextInput label="First name" placeholder="Asha" size="sm" value={firstName}
-            onChange={(e) => { setFirstName(e.currentTarget.value); clear('firstName') }} error={errors.firstName} />
-          <TextInput label="Middle name (optional)" placeholder="Neema" size="sm" value={middleName}
-            onChange={(e) => setMiddleName(e.currentTarget.value)} />
-          <TextInput label="Last name" placeholder="Mrema" size="sm" value={lastName}
-            onChange={(e) => { setLastName(e.currentTarget.value); clear('lastName') }} error={errors.lastName} />
-          <TextInput label="Username" placeholder="asha" size="sm" value={username}
-            onChange={(e) => { setUsername(e.currentTarget.value); clear('username') }} error={errors.username} />
-          <TextInput label="Email" placeholder="asha@demofinance.co.tz" size="sm" value={email}
-            onChange={(e) => { setEmail(e.currentTarget.value); clear('email') }} error={errors.email} />
-          <TextInput label="Phone" placeholder="0713222111" size="sm" maxLength={10} inputMode="tel" value={phone}
-            onChange={(e) => { setPhone(e.currentTarget.value); clear('phone') }} error={errors.phone} />
-        </SimpleGrid>
+  const roleName = roles.find((r) => r.id === roleId)?.name ?? null
 
+  return (
+    <div className="space-y-4">
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+        <TextInput label="First name" withAsterisk placeholder="Asha" {...field('firstName')} />
+        <TextInput label="Middle name" placeholder="Neema" {...field('middleName')} />
+        <TextInput label="Last name" withAsterisk placeholder="Mrema" {...field('lastName')} />
+        <TextInput label="Email" withAsterisk type="email" placeholder="asha@company.co.tz" {...field('email')} />
+        <TextInput label="Phone" placeholder="+255700000001" inputMode="tel" maxLength={20} {...field('phone')} />
+        <TextInput label="Position" placeholder="Accountant" {...field('position')} />
+        <TextInput label="Country" placeholder="Tanzania" {...field('country')} />
+        <TextInput label="Region" placeholder="Dar es Salaam" {...field('region')} />
+        <TextInput label="District" placeholder="Kinondoni" {...field('district')} />
         <Select
           label="Role"
-          description={role ? roleStyle(role).level : 'The role decides what this user can do'}
+          withAsterisk
+          description={roleName ? roleStyle(roleName).level : 'The role decides what this user can do'}
           placeholder="Select role"
           size="sm"
-          data={roleNames}
+          data={roles.map((r) => ({ value: r.id, label: r.name }))}
           allowDeselect={false}
-          value={role}
-          onChange={(v) => { setRole(v); clear('role') }}
-          error={errors.role}
+          value={roleId}
+          onChange={(v) => {
+            setRoleId(v)
+            setErrors((x) => ({ ...x, roleId: undefined }))
+          }}
+          error={errors.roleId}
         />
+      </SimpleGrid>
 
-        {!editing && (
-          <PasswordInput
-            label="Temporary password"
-            description={`At least ${minLength} characters. The user should change it after the first sign-in.`}
-            size="sm"
-            value={password}
-            onChange={(e) => { setPassword(e.currentTarget.value); clear('password') }}
-            error={errors.password}
-          />
-        )}
-
-        {serverError && (
-          <Alert color="red" variant="light" icon={<AppIcon name="circle-x" />}>
-            <Text size="sm">{serverError}</Text>
-          </Alert>
-        )}
-
-        <div className="flex justify-end gap-2">
-          <Button size="xs" variant="default" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button size="xs" loading={saving} leftSection={<AppIcon name="check" />} onClick={submit}>
-            {editing ? 'Save changes' : 'Create user'}
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  )
-}
-
-/* ---------- reset password ---------- */
-
-type ResetProps = {
-  opened: boolean
-  userName: string
-  saving?: boolean
-  serverError?: string | null
-  onClose: () => void
-  /** gets the new plain password */
-  onSubmit: (password: string) => void
-}
-
-export function ResetPasswordDialog({ opened, userName, saving = false, serverError, onClose, onSubmit }: ResetProps) {
-  const minLength = useMinPasswordLength()
-  const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [error, setError] = useState<string>()
-
-  const close = () => {
-    setPassword('')
-    setConfirm('')
-    setError(undefined)
-    onClose()
-  }
-
-  const submit = () => {
-    if (password.length < minLength) return setError(`Use at least ${minLength} characters`)
-    if (password !== confirm) return setError('The two passwords do not match')
-    setError(undefined)
-    onSubmit(password)
-  }
-
-  // the fields are emptied once the dialog is closed from outside after a success
-  useEffect(() => {
-    if (!opened) {
-      setPassword('')
-      setConfirm('')
-      setError(undefined)
-    }
-  }, [opened])
-
-  return (
-    <Modal opened={opened} onClose={close} title="Reset password" centered>
-      <div className="space-y-4">
-        <Text size="sm">
-          Set a new password for <span className="font-medium">{userName}</span>.
-        </Text>
-        <PasswordInput label="New password" size="sm" value={password}
-          onChange={(e) => { setPassword(e.currentTarget.value); setError(undefined) }} />
-        <PasswordInput label="Confirm password" size="sm" value={confirm}
-          onChange={(e) => { setConfirm(e.currentTarget.value); setError(undefined) }} error={error} />
-        {serverError && (
-          <Alert color="red" variant="light" icon={<AppIcon name="circle-x" />}>
-            <Text size="sm">{serverError}</Text>
-          </Alert>
-        )}
-        <Alert color="yellow" variant="light" icon={<AppIcon name="triangle-alert" />}>
-          <Text size="xs">The user must sign in with the new password.</Text>
+      {!editing && (
+        <Alert color="blue" variant="light" icon={<AppIcon name="mail" />}>
+          <Text size="sm">An invitation email is sent to this address so the user can set their own password.</Text>
         </Alert>
-        <div className="flex justify-end gap-2">
-          <Button size="xs" variant="default" onClick={close} disabled={saving}>Cancel</Button>
-          <Button size="xs" loading={saving} leftSection={<AppIcon name="key-round" />} onClick={submit}>Reset password</Button>
-        </div>
+      )}
+
+      {serverError && (
+        <Alert color="red" variant="light" icon={<AppIcon name="circle-x" />}>
+          <Text size="sm">{serverError}</Text>
+        </Alert>
+      )}
+
+      <div className="flex justify-end gap-2">
+        <Button size="xs" variant="default" onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <Button size="xs" loading={saving} leftSection={<AppIcon name={editing ? 'check' : 'send'} />} onClick={submit}>
+          {editing ? 'Save changes' : 'Send invitation'}
+        </Button>
       </div>
-    </Modal>
+    </div>
   )
 }
+
+// #endregion

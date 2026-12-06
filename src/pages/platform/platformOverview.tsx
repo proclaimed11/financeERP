@@ -27,7 +27,7 @@ import { APPROVAL_COLOR, APPROVAL_LABEL, BUSINESS_TYPE_LABEL, formatDate, labelO
 
 // #region Page
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 /** The overview. */
 export function PlatformOverviewPage() {

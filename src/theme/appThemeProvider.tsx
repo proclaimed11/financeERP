@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  APP THEME PROVIDER: the app's colours, fonts and sidebar look, chosen in Theme Settings
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link getInitialPaletteId} / {@link getInitialOverrides}: read the saved theme from this browser
+ *   2. {@link createCustomBrandShades}: turns the chosen colour into a full set of shades
+ *   3. {@link AppThemeProvider}: sets the CSS colour variables (--app-brand, --app-sidebar-text...) for every page
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import {
   useLayoutEffect,
   useMemo,
@@ -26,8 +42,9 @@ const PALETTE_STORAGE_KEY = 'project-tracker-theme'
 const COLORS_STORAGE_KEY = 'project-tracker-theme-colors'
 const SIDEBAR_APPEARANCE_STORAGE_KEY = 'project-tracker-sidebar-appearance'
 // the same font as src/main.tsx loads and src/index.css names (was 'Geist Variable')
-const BODY_FONT = "'Source Sans 3 Variable', sans-serif"
-const HEADING_FONT = "'Source Sans 3 Variable', sans-serif"
+// the app font: Inter (see main.tsx, which loads it)
+const BODY_FONT = "'Inter Variable', sans-serif"
+const HEADING_FONT = "'Inter Variable', sans-serif"
 const HEADER_STYLE_STORAGE_KEY = 'project-tracker-header-style'
 
 type ThemeVariables = CSSProperties & {
@@ -42,6 +59,7 @@ type ThemeVariables = CSSProperties & {
   '--app-loader': string
   '--app-sidebar-background': string
   '--app-sidebar-text': string
+  '--app-sidebar-text-weight': string
   '--app-sidebar-muted': string
   '--app-sidebar-border': string
   '--app-sidebar-highlight-text': string
@@ -60,7 +78,8 @@ function getInitialSidebarAppearance(): SidebarAppearance {
 
 function getInitialHeaderStyle(): HeaderStyle {
   const saved = window.localStorage.getItem(HEADER_STYLE_STORAGE_KEY)
-  return saved === 'texture' || saved === 'dots' ? saved : 'botanical'
+  // "dots", or the default Botanical (also for an old saved "texture", a style that was removed)
+  return saved === 'dots' ? saved : 'botanical'
 }
 
 function isHexColor(value: unknown): value is string {
@@ -227,8 +246,11 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       '--app-sidebar-indicator': surfaceColors.sidebarIndicator,
       '--app-sidebar-highlight': surfaceColors.sidebarHighlight,
       '--app-sidebar-background': sidebarAppearance === 'dark' ? '#2c374a' : '#ffffff',
-      // light sidebar: one step darker than before (was #4b5563 / #9ca3af) so the text reads sharper
-      '--app-sidebar-text': sidebarAppearance === 'dark' ? '#e5e7eb' : '#374151',
+      // light sidebar: near-black text (was #374151) so it reads sharp on white; the dark sidebar is unchanged
+      '--app-sidebar-text': sidebarAppearance === 'dark' ? '#e5e7eb' : '#1f2937',
+      // nav label weight: thin (300) on the dark sidebar as before, normal (400) on the light one, where thin
+      // text looks faint
+      '--app-sidebar-text-weight': sidebarAppearance === 'dark' ? '300' : '400',
       '--app-sidebar-muted': sidebarAppearance === 'dark' ? '#9ca3af' : '#6b7280',
       '--app-sidebar-border': sidebarAppearance === 'dark' ? '#404c60' : '#d1d5db',
       '--app-sidebar-highlight-text': getContrastingTextColor(surfaceColors.sidebarHighlight),

@@ -9,8 +9,9 @@
  *   2. {@link verifyTwoFactorRequest}: sends email + the emailed code; the reply has the tokens
  *   3. {@link companyUsersRequest}: reads the company's users, to find the signed-in user's name and role
  *   4. {@link logoutRequest}: ends the session on the server
+ *   4b. {@link activateAccountRequest}: an invited user sets their password with the emailed code
  *   5. Demo backend (until their steps): {@link forgotPasswordRequest}, {@link resetPasswordRequest},
- *      {@link toggleTwoFactorRequest}, {@link rolePermissionsRequest}
+ *      {@link toggleTwoFactorRequest}
  */
 
 // ==========================================================================================
@@ -22,11 +23,9 @@ import { z } from 'zod'
 import {
   loginResponseSchema,
   messageResponseSchema,
-  permissionSchema,
   userResponseSchema,
   type LoginResponse,
   type MessageResponse,
-  type Permission,
   type UserResponse,
 } from './schemas'
 
@@ -57,13 +56,18 @@ export const logoutRequest = () => api('/api/v1/auth/logout', { method: 'POST' }
 export const companyUsersRequest = () =>
   api<UserResponse[]>('/api/v1/users', { schema: z.array(userResponseSchema) })
 
+/** An invited user activates their account: the invitation code is a password-reset code. */
+export const activateAccountRequest = (email: string, otp: string, newPassword: string) =>
+  api('/api/v1/auth/reset-password', {
+    method: 'POST',
+    body: { email, otp, newPassword },
+    schema: messageResponseSchema.partial(),
+    public: true,
+  })
+
 // #endregion
 
 // #region Demo backend (replaced in later steps)
-
-/** What a demo role may do (Roles page sample data). */
-export const rolePermissionsRequest = (roleId: number) =>
-  api<Permission[]>(`/api/roles/${roleId}/permissions`, { schema: z.array(permissionSchema) })
 
 /** Forgot password: sends a reset code (demo). */
 export const forgotPasswordRequest = (email: string) =>

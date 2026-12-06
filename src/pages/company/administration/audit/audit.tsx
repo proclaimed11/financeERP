@@ -12,7 +12,7 @@ import { useAuditLogs, useAuditSummary } from '../../../../api/audit'
 import { toUser, useApiUsers } from '../../../../api/users'
 import { ENTITY, actionInfo, entityLabel, type AuditLog } from './auditData'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 const WHEN = 'MMM D, YYYY h:mm A'
 
 type TabKey = 'all' | 'today' | 'week'

@@ -1,7 +1,53 @@
+/**
+ * ==========================================================================================
+ *  USERS DATA: the shape of a user, role colours, and the demo users other sample pages still use
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link CompanyUser}: a real user from the backend, as the Users page shows it
+ *   2. {@link roleStyle}: the badge colour and approval level of a role
+ *   3. {@link User} / {@link SAMPLE_USERS}: the demo user shape and list, still used by the approval hierarchy,
+ *      security and other sample pages until they move to the real API
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
+// #region Real users
+
+/** A real user (GET /api/v1/users), as the Users page shows it. */
+export type CompanyUser = {
+  id: string
+  name: string
+  firstName: string
+  middleName: string
+  lastName: string
+  email: string
+  phone: string
+  position: string
+  country: string
+  region: string
+  district: string
+  roleId: string | null
+  role: string | null
+  active: boolean
+  /** false = invited, but has not set a password yet */
+  verified: boolean
+  created: string
+}
+
+// #endregion
+
+// #region Role colours
+
+/** The known role names. */
 export const ROLES = ['Admin', 'Loan Officer', 'Approver', 'Collector'] as const
+/** One known role name. */
 export type RoleName = (typeof ROLES)[number]
 
-// the approval level each role covers (see the approval hierarchy)
+/** The badge colour and approval level of each known role (see the approval hierarchy). */
 export const ROLE_STYLE: Record<RoleName, { color: string; level: string }> = {
   Admin: { color: 'red', level: 'Approval level 1 · Admin' },
   'Loan Officer': { color: 'blue', level: 'Approval level 2 · Manager' },
@@ -9,12 +55,18 @@ export const ROLE_STYLE: Record<RoleName, { color: string; level: string }> = {
   Collector: { color: 'teal', level: 'No approval level' },
 }
 
+/** The plain style for any other role. */
 const DEFAULT_STYLE = { color: 'gray', level: 'No approval level' }
 
-// a role that is not one of the known system roles gets the plain style
+/** The style of a role; unknown roles get the plain style. */
 export const roleStyle = (role: string | null) =>
   role && role in ROLE_STYLE ? ROLE_STYLE[role as RoleName] : DEFAULT_STYLE
 
+// #endregion
+
+// #region Demo users (sample pages only)
+
+/** A demo user (number id), used by the sample pages. */
 export type User = {
   id: number
   name: string
@@ -25,14 +77,14 @@ export type User = {
   email: string
   phone: string
   role: string | null
-  roleId?: number | null // the id the API uses, the sample users have none
+  roleId?: number | null
   active: boolean
   twoFactor: boolean
-  lastLogin: string | null // ISO date
-  created: string // ISO date
+  lastLogin: string | null
+  created: string
 }
 
-// SAMPLE ONLY: replaced by GET /api/users later
+/** SAMPLE ONLY: the demo users for the approval hierarchy and security pages. */
 export const SAMPLE_USERS: User[] = [
   { id: 1, name: 'Admin User', username: 'admin', email: 'admin@demofinance.co.tz', phone: '0700000001', role: 'Admin', active: true, twoFactor: true, lastLogin: '2026-10-27', created: '2026-01-05' },
   { id: 2, name: 'Asha Mrema', username: 'asha', email: 'asha@demofinance.co.tz', phone: '0713222111', role: 'Loan Officer', active: true, twoFactor: false, lastLogin: '2026-10-26', created: '2026-01-12' },
@@ -43,15 +95,4 @@ export const SAMPLE_USERS: User[] = [
   { id: 7, name: 'Neema Kileo', username: 'neema', email: 'neema@demofinance.co.tz', phone: '0712345678', role: null, active: true, twoFactor: false, lastLogin: null, created: '2026-10-25' },
 ]
 
-export type UserEvent = { title: string; detail: string; date: string; icon: string }
-
-// SAMPLE ONLY: the audit log feeds this later
-export function activityFor(u: User): UserEvent[] {
-  const events: UserEvent[] = [
-    { title: 'Account created', detail: `Username ${u.username}`, date: u.created, icon: 'user-round-plus' },
-  ]
-  if (u.twoFactor) events.push({ title: 'Two-factor enabled', detail: 'Sign-in needs an emailed code', date: u.created, icon: 'shield' })
-  if (u.lastLogin) events.push({ title: 'Signed in', detail: 'Last successful sign-in', date: u.lastLogin, icon: 'circle-check' })
-  if (!u.active) events.push({ title: 'Account deactivated', detail: 'Can no longer sign in', date: u.lastLogin ?? u.created, icon: 'circle-x' })
-  return events.reverse()
-}
+// #endregion

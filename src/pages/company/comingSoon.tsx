@@ -55,7 +55,7 @@ export function ComingSoonPage() {
       subtitle={section ? section.label : undefined}
       breadcrumbs={[{ label: 'Home', to: '/' }, ...(section ? [{ label: section.label }] : []), { label: title }]}
     >
-      <section className="flex flex-col items-center rounded-md bg-white px-6 py-14 text-center shadow-[0_10px_30px_rgba(76,87,125,0.12)]">
+      <section className="flex flex-col items-center rounded-md bg-white px-6 py-14 text-center shadow-card">
         <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-brand-subtle text-brand-dark">
           <AppIcon name={item?.icon ?? 'hourglass'} size={26} strokeWidth={1.6} />
         </span>

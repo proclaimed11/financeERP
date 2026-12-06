@@ -28,7 +28,7 @@ import {
 } from './approvalHierarchyData'
 import { usePageAccess } from '../../../auth/usePageAccess'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 type Notice = { text: string; color: 'green' | 'blue' | 'red' } | null
 

@@ -337,7 +337,7 @@ function RegistrationSummary({
   const done = [0, 1, 2].filter((i) => savedSteps > i).length + (verified ? 1 : 0)
 
   return (
-    <div className="rounded-md bg-white p-4 shadow-[0_10px_30px_rgba(76,87,125,0.12)]">
+    <div className="rounded-md bg-white p-4 shadow-card">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <Text size="sm" fw={600}>
@@ -750,7 +750,7 @@ export function NewApplicantPage() {
         </Collapse>
       </div>
 
-    <div className="min-w-0 rounded-md bg-white p-6 shadow-[0_10px_30px_rgba(76,87,125,0.12)]">
+    <div className="min-w-0 rounded-md bg-white p-6 shadow-card">
       <Stepper
           active={verified ? 4 : active}
           size="xs"

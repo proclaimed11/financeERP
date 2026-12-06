@@ -38,7 +38,7 @@ import { Can } from '../../auth/requirePermission'
 import { DocumentViewer, type ViewableDocument } from '../../../components/documentViewer'
 import { usePageAccess } from '../../auth/usePageAccess'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 type Row = LoanPayment & {
   loanNo: string

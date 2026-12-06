@@ -9,7 +9,7 @@ import { LIMITS, SAMPLE_SETTINGS, type SecuritySettings } from './securityData'
 import { usePageAccess } from '../../../auth/usePageAccess'
 import { useSecuritySettings } from '../../../../api/security'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 type Values = { [K in keyof SecuritySettings]: number | '' }
 type Errors = Partial<Record<keyof SecuritySettings, string>>

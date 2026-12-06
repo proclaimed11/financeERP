@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  THEME CONTEXT: the shared theme choices (colours, sidebar look, header style) any page can read
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link themeSurfaces}: the parts of the app whose colour can be changed
+ *   2. {@link HeaderStyle}: the header styles on offer (Botanical, Dots)
+ *   3. {@link ThemeContext} / {@link useAppTheme}: pages read and change the theme through these
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { createContext, useContext } from 'react'
 import type { PaletteId, ThemePalette } from './themePalettes'
 
@@ -13,7 +29,7 @@ export type ThemeSurface = (typeof themeSurfaces)[number]['id']
 export type ThemeSurfaceColors = Record<ThemeSurface, string>
 export type ThemeSurfaceOverrides = Partial<ThemeSurfaceColors>
 export type SidebarAppearance = 'light' | 'dark'
-export type HeaderStyle = 'botanical' | 'texture' | 'dots'
+export type HeaderStyle = 'botanical' | 'dots'
 
 export type ThemeContextValue = {
   palette: ThemePalette

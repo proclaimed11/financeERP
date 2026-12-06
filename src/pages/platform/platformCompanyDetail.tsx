@@ -39,7 +39,7 @@ import {
 
 // #region Pieces
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 const CRUMBS = [{ label: 'Home', to: '/' }, { label: 'Platform' }, { label: 'Companies', to: '/platform/companies' }]
 
 /** What the confirm dialog is about to do. */

@@ -59,7 +59,7 @@ export const useCurrentSubscription = (enabled = true) =>
 // #region Words
 
 /** Plan names as shown to people. */
-export const PLAN_LABEL: Record<string, string> = { DEFAULT: 'Free', BASIC: 'Basic', PRO: 'Pro' }
+export const PLAN_LABEL: Record<string, string> = { DEFAULT: 'Default', BASIC: 'Basic', PRO: 'Pro' }
 
 /** The plan's state in one word with a colour: waiting for approval, unpaid, rejected, or active. */
 export function planStatusOf(s: Subscription): { label: string; color: 'green' | 'yellow' | 'red' } {

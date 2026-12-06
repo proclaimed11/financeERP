@@ -7,9 +7,9 @@
  * ------------------------------------------------------------------------
  *   1. {@link loginSchema}: checks the sign-in form before it is sent
  *   2. {@link loginResponseSchema}: checks the real login reply (tokens + permissions)
- *   3. {@link userResponseSchema}: checks a real user record (name, role...)
+ *   3. {@link userResponseSchema} / {@link roleResponseSchema}: check a real user record and a real role
  *   4. {@link messageResponseSchema}: checks simple { message } replies
- *   5. {@link permissionSchema} / {@link userSchema}: demo-backend shapes, still used by sample pages
+ *   5. {@link permissionSchema}: demo-backend shape, still used by sample pages
  */
 
 // ==========================================================================================
@@ -85,6 +85,9 @@ export const userResponseSchema = z.object({
   lastName: z.string().nullish(),
   email: z.string(),
   phoneNumber: z.string().nullish(),
+  country: z.string().nullish(),
+  region: z.string().nullish(),
+  district: z.string().nullish(),
   companyPosition: z.string().nullish(),
   roleId: z.string().nullish(),
   roleName: z.string().nullish(),
@@ -94,30 +97,19 @@ export const userResponseSchema = z.object({
 })
 export type UserResponse = z.infer<typeof userResponseSchema>
 
+/** One role from the real backend (RoleResponse). systemRole = built in (e.g. Admin), cannot be deleted. */
+export const roleResponseSchema = z.object({
+  id: z.string(),
+  roleName: z.string(),
+  description: z.string().nullish(),
+  systemRole: z.boolean().nullish(),
+  createdAt: z.string().nullish(),
+})
+export type RoleResponse = z.infer<typeof roleResponseSchema>
+
 // forgot password, reset password, logout and 2fa toggle all answer with { success, message }
 export const messageResponseSchema = z.object({
   success: z.boolean().optional(),
   message: z.string(),
 })
 export type MessageResponse = z.infer<typeof messageResponseSchema>
-
-// GET /api/users/{id}. zod drops fields it doesn't list, so passwordHash never reaches the UI state.
-export const userSchema = z.object({
-  id: z.number(),
-  username: z.string(),
-  firstName: z.string().nullable().optional(),
-  middleName: z.string().nullable().optional(),
-  lastName: z.string().nullable().optional(),
-  first_name: z.string().nullable().optional(),
-  middle_name: z.string().nullable().optional(),
-  last_name: z.string().nullable().optional(),
-  email: z.string().nullable().optional(),
-  phone: z.string().nullable().optional(),
-  roleId: z.number().nullable().optional(),
-  // the Spring model may send the role as an object, so it is read by hand
-  role: z.unknown().optional(),
-  isTwoFactorEnabled: z.boolean().optional(),
-  twoFactorEnabled: z.boolean().optional(),
-})
-
-export type UserRecord = z.infer<typeof userSchema>

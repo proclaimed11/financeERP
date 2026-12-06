@@ -20,7 +20,7 @@ import {
   type ReportKey,
 } from './reportsData'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 const FMT = 'YYYY-MM-DD'
 
 // the filters a report was generated with

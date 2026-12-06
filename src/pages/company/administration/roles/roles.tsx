@@ -1,48 +1,92 @@
-import { AppIcon } from '../../../../components/appIcon'
+/**
+ * ==========================================================================================
+ *  ROLES PAGE: the company's roles and what each may do, read from and saved to the real backend
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link RolesPage}: loads the roles with their permissions ({@link useRoleList}) and the users
+ *      ({@link useCompanyUsers}) to count who has each role
+ *   2. Stat widgets and a table; clicking a row opens {@link RoleDrawerBody} (permissions and members)
+ *   3. New / Edit: {@link RoleDialog} saves the name, description and permissions ({@link useRoleMutations})
+ *   4. Safety: Admin cannot be renamed or deleted; a role with users, or used by an approval level, cannot be
+ *      deleted ({@link deleteBlockReason})
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
+import { AppIcon } from '../../../../components/appIcon'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
 import { StatWidget } from '../../../../components/statsWidgets'
 import { CustomTable, type CustomTableColumn } from '../../../../components/customTable/customTable'
-import { ContractConfirmDialog } from '../../loans/contractDialogs'
-import { RoleDialog, type RoleInput } from './roleDialogs'
-import { KIND, MODULES, actionLabel, areaCount, hasPages, isSplit, pageActions, permissionCount, type Role } from './rolesData'
-import { usePageAccess } from '../../../auth/usePageAccess'
 import { PageState } from '../../../../components/pageState'
+import { ContractConfirmDialog } from '../../loans/contractDialogs'
 import { useRoleList, useRoleMutations } from '../../../../api/roles'
 import { useRoleUsage } from '../../../../api/approvalHierarchy'
-import { useApiUsers, toUser } from '../../../../api/users'
-import type { User } from '../users/usersData'
+import { toCompanyUser, useCompanyUsers } from '../../../../api/users'
+import { usePageAccess } from '../../../auth/usePageAccess'
+import type { CompanyUser } from '../users/usersData'
+import { RoleDialog, type RoleInput } from './roleDialogs'
+import { PERMISSION_GROUPS, REAL_ACTIONS, groupLabel, realActionLabel, type Role } from './rolesData'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+// #region Page settings and rules
 
+/** The white card around the table. */
+const CARD = 'rounded-md bg-white shadow-card'
+
+/** A banner above the table after an action. */
 type Notice = { text: string; color: 'green' | 'blue' | 'red' } | null
-type DialogState = { kind: 'create' } | { kind: 'edit' | 'delete'; id: number } | null
+/** Which dialog is open, and for which role. */
+type DialogState = { kind: 'create' } | { kind: 'edit' | 'delete'; id: string } | null
 
-/** usedBy: the approval levels that ask for this role (required_role stores the role's name) */
-type Row = Role & { userCount: number; permissionCount: number; usedBy: string[] }
+/** A role with its counts. usedBy: the approval levels that ask for this role by name. */
+type Row = Role & { userCount: number; permissionCount: number; areaCount: number; usedBy: string[] }
 
-// the approval levels keep the role's name, so a renamed or deleted role would leave them without approvers
+/** The permission groups a role touches, each with its actions in column order. */
+function grouped(permissions: string[]): { page: string; actions: string[] }[] {
+  const byPage = new Map<string, string[]>()
+  for (const p of permissions) {
+    const [page, action] = p.split(':')
+    if (!page || !action) continue
+    byPage.set(page, [...(byPage.get(page) ?? []), action])
+  }
+  const order = [...PERMISSION_GROUPS.map((g) => g.page), ...[...byPage.keys()].filter((k) => !PERMISSION_GROUPS.some((g) => g.page === k))]
+  return order
+    .filter((page) => byPage.has(page))
+    .map((page) => ({
+      page,
+      actions: REAL_ACTIONS.map((a) => a.key).filter((a) => byPage.get(page)!.includes(a)),
+    }))
+}
+
+/** Why the name cannot change: the built-in role, or an approval level keeps the role's name. */
 function nameLockReason(r: Row): string | null {
-  if (r.system) return 'Admin is the system role, so its name stays fixed.'
+  if (r.system) return `${r.name} is a built-in role, so its name stays fixed.`
   if (r.usedBy.length > 0) {
     return `Used by ${r.usedBy.join(', ')}. Change ${r.usedBy.length === 1 ? 'that level' : 'those levels'} on the Approval Hierarchy page first.`
   }
   return null
 }
 
-// our own rule, the API does not say when a role can be deleted
+/** Why the role cannot be deleted, or null. */
 function deleteBlockReason(r: Row): string | null {
-  if (r.system) return 'Admin is the system role and cannot be deleted.'
+  if (r.system) return `${r.name} is a built-in role and cannot be deleted.`
   if (r.usedBy.length > 0) return nameLockReason(r)
   if (r.userCount > 0) return `${r.userCount} ${r.userCount === 1 ? 'user has' : 'users have'} this role. Move them to another role first.`
   return null
 }
 
-/* ---------- small pieces ---------- */
+// #endregion
 
+// #region Small pieces
+
+/** One label / value line in the drawer. */
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4 border-b border-gray-100 py-2.5 text-sm">
@@ -52,6 +96,7 @@ function Field({ label, value }: { label: string; value: string }) {
   )
 }
 
+/** A small section heading in the drawer. */
 function SectionTitle({ children }: { children: string }) {
   return (
     <Text size="sm" fw={600} mb={4}>
@@ -60,18 +105,25 @@ function SectionTitle({ children }: { children: string }) {
   )
 }
 
-/* ---------- role drawer ---------- */
+// #endregion
 
+// #region Role drawer
+
+/** The props of the drawer. */
 type DrawerProps = {
   row: Row
-  members: User[]
+  members: CompanyUser[]
+  canEdit: boolean
+  canDelete: boolean
   onEdit: (r: Row) => void
   onDelete: (r: Row) => void
 }
 
-function RoleDrawerBody({ row: r, members, onEdit, onDelete }: DrawerProps) {
+/** The details of one role: what it may do and who has it. */
+function RoleDrawerBody({ row: r, members, canEdit, canDelete, onEdit, onDelete }: DrawerProps) {
   const navigate = useNavigate()
   const blocked = deleteBlockReason(r)
+  const groups = grouped(r.permissions)
 
   const tiles = [
     { label: 'Users', value: String(r.userCount) },
@@ -84,12 +136,15 @@ function RoleDrawerBody({ row: r, members, onEdit, onDelete }: DrawerProps) {
       {r.created && (
         <Text size="xs" c="dimmed">
           Created {dayjs(r.created).format('MMM D, YYYY')}
+          {r.system ? ' · Built-in role' : ''}
         </Text>
       )}
 
-      <Text size="sm" c="dimmed">
-        {r.description}
-      </Text>
+      {r.description && (
+        <Text size="sm" c="dimmed">
+          {r.description}
+        </Text>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {tiles.map((t) => (
@@ -102,68 +157,26 @@ function RoleDrawerBody({ row: r, members, onEdit, onDelete }: DrawerProps) {
 
       <div>
         <SectionTitle>What this role can do</SectionTitle>
-        <ul className="mt-2 space-y-2">
-          {MODULES.map((m) => {
-            // an area given out page by page lists each page, otherwise one line covers the whole area
-            const split = hasPages(m) && isSplit(r.permissions, m)
-            const granted = r.permissions[m.key] ?? []
-            return (
-              <li key={m.key} className="rounded-md border border-gray-200 px-3 py-2.5">
-                <div className="flex items-start justify-between gap-3">
-                  <span className="text-sm font-medium text-gray-800">{m.label}</span>
-                  {split ? (
-                    <Badge variant="light" color="yellow" radius="sm" size="sm" tt="none">
-                      Chosen pages
+        {groups.length === 0 ? (
+          <div className="mt-2 rounded-md border border-dashed border-gray-200 px-4 py-5 text-center text-xs text-gray-500">
+            No permissions yet.
+          </div>
+        ) : (
+          <ul className="mt-2 space-y-2">
+            {groups.map((g) => (
+              <li key={g.page} className="flex items-start justify-between gap-3 rounded-md border border-gray-200 px-3 py-2.5">
+                <span className="text-sm font-medium text-gray-800">{groupLabel(g.page)}</span>
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  {g.actions.map((a) => (
+                    <Badge key={a} variant="light" color="brand" radius="sm" size="sm">
+                      {realActionLabel(a)}
                     </Badge>
-                  ) : (
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      {granted.length === 0 ? (
-                        <span className="text-xs text-gray-400">No access</span>
-                      ) : (
-                        granted.map((a) => (
-                          <Badge key={a} variant="light" color="brand" radius="sm" size="sm">
-                            {actionLabel(a)}
-                          </Badge>
-                        ))
-                      )}
-                    </div>
-                  )}
+                  ))}
                 </div>
-
-                {split && (
-                  <ul className="mt-2 space-y-1.5 border-t border-gray-100 pt-2">
-                    {m.pages!.map((p) => {
-                      const acts = pageActions(r.permissions, m, p)
-                      return (
-                        <li key={p.key} className="flex items-start justify-between gap-3">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="text-xs text-gray-600">{p.label}</span>
-                            {p.kind && (
-                              <Badge variant="light" color={KIND[p.kind].color} radius="sm" size="xs" tt="none">
-                                {KIND[p.kind].label}
-                              </Badge>
-                            )}
-                          </span>
-                          <div className="flex flex-wrap justify-end gap-1.5">
-                            {acts.length === 0 ? (
-                              <span className="text-xs text-gray-400">No access</span>
-                            ) : (
-                              acts.map((a) => (
-                                <Badge key={a} variant="light" color="brand" radius="sm" size="sm">
-                                  {actionLabel(a)}
-                                </Badge>
-                              ))
-                            )}
-                          </div>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
               </li>
-            )
-          })}
-        </ul>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div>
@@ -205,37 +218,35 @@ function RoleDrawerBody({ row: r, members, onEdit, onDelete }: DrawerProps) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button size="xs" leftSection={<AppIcon name="pencil" />} onClick={() => onEdit(r)}>
-          Edit
-        </Button>
-        <Button
-          size="xs"
-          color="red"
-          variant="light"
-          disabled={!!blocked}
-          leftSection={<AppIcon name="trash" />}
-          onClick={() => onDelete(r)}
-        >
-          Delete
-        </Button>
+        {canEdit && (
+          <Button size="xs" leftSection={<AppIcon name="pencil" />} onClick={() => onEdit(r)}>
+            Edit
+          </Button>
+        )}
+        {canDelete && (
+          <Button size="xs" color="red" variant="light" disabled={!!blocked} leftSection={<AppIcon name="trash" />} onClick={() => onDelete(r)}>
+            Delete
+          </Button>
+        )}
       </div>
     </div>
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
 
+// #region Page
+
+/** The Roles page. */
 export function RolesPage() {
   const [params, setParams] = useSearchParams()
 
-  const { roles, apiRoles, loading, error, refetch } = useRoleList()
-  const usersQuery = useApiUsers()
-  const { create, update, remove: removeRole } = useRoleMutations()
-
-  const users = useMemo(() => (usersQuery.data ?? []).map((u) => toUser(u, apiRoles)), [usersQuery.data, apiRoles])
-  const usersWith = (role: string) => users.filter((u) => u.role === role)
-  // which approval levels ask for each role (GET /api/approval-hierarchys + /api/approval-levels)
+  const { roles, loading, error, refetch } = useRoleList()
+  const usersQuery = useCompanyUsers()
+  const { create, update, remove: removeRole, catalogue, catalogueReady } = useRoleMutations()
+  // which approval levels ask for each role (sample data until the approval hierarchy has its API)
   const { usage } = useRoleUsage()
+
   const [dialog, setDialog] = useState<DialogState>(null)
   const [notice, setNotice] = useState<Notice>(null)
   const { canCreate, canEdit, canDelete } = usePageAccess('administration', 'roles')
@@ -247,48 +258,54 @@ export function RolesPage() {
     return () => clearTimeout(t)
   }, [notice])
 
+  const users = useMemo(() => (usersQuery.data ?? []).map(toCompanyUser), [usersQuery.data])
+  /** The users who have this role. */
+  const usersWith = (roleId: string) => users.filter((u) => u.roleId === roleId)
+
   const rows: Row[] = roles.map((r) => ({
     ...r,
-    userCount: usersWith(r.name).length,
-    permissionCount: permissionCount(r.permissions),
+    userCount: usersWith(r.id).length,
+    permissionCount: r.permissions.length,
+    areaCount: grouped(r.permissions).length,
     usedBy: usage[r.name.trim()] ?? [],
   }))
 
-  const withoutRole = users.filter((u) => !u.role).length
-  const inApproval = rows.filter((r) => r.usedBy.length > 0).length
+  const withoutRole = users.filter((u) => !u.roleId).length
+  const custom = rows.filter((r) => !r.system).length
 
-  // here `color` is the icon color
+  // `color` is the icon colour
   const stats = [
     { label: 'Total Roles', value: rows.length, icon: 'key-round', color: '#45bdfc' },
-    { label: 'Roles In Approval Levels', value: inApproval, icon: 'network', color: '#8e44ad' },
+    { label: 'Custom Roles', value: custom, icon: 'pencil', color: '#8e44ad' },
     { label: 'Users Without A Role', value: withoutRole, icon: 'users', color: '#e08a1e' },
   ]
 
-  // /roles?role=2 opens the drawer for role 2
+  // /roles?role=<id> opens the drawer for that role
   const roleParam = params.get('role')
-  const selected = roleParam ? (rows.find((r) => String(r.id) === roleParam) ?? null) : null
-  const openView = (id: number) => setParams({ role: String(id) }, { replace: true })
+  const selected = roleParam ? (rows.find((r) => r.id === roleParam) ?? null) : null
+  const openView = (id: string) => setParams({ role: id }, { replace: true })
   const closeView = () => setParams({}, { replace: true })
 
-  const dialogRow =
-    dialog && (dialog.kind === 'edit' || dialog.kind === 'delete') ? rows.find((r) => r.id === dialog.id) : undefined
+  const dialogRow = dialog && dialog.kind !== 'create' ? rows.find((r) => r.id === dialog.id) : undefined
 
-  /* ---------- actions ---------- */
-
+  /** New role: create it with its permissions; Edit: save the name, description and permissions. */
   const save = async (input: RoleInput) => {
     try {
       if (dialog?.kind === 'create') {
-        await create.mutateAsync({ name: input.name, description: input.description, permissions: input.permissions })
+        await create.mutateAsync(input)
         setNotice({ color: 'green', text: `Role ${input.name} was created.` })
       } else if (dialogRow) {
         await update.mutateAsync({
+          ...input,
           id: dialogRow.id,
-          // a locked name (Admin, or a role used by an approval level) is never changed
+          system: dialogRow.system,
+          // a locked name (built-in, or used by an approval level) is never changed
           name: nameLockReason(dialogRow) ? dialogRow.name : input.name,
-          description: input.description,
-          permissions: input.permissions,
         })
-        setNotice({ color: 'green', text: `Role ${dialogRow.name} was updated. People with this role see the change after they refresh.` })
+        setNotice({
+          color: 'green',
+          text: `Role ${dialogRow.name} was updated. People with this role see the change after they refresh the page.`,
+        })
       }
       setDialog(null)
     } catch (err) {
@@ -296,6 +313,7 @@ export function RolesPage() {
     }
   }
 
+  /** Deletes the role in the open dialog. */
   const remove = async () => {
     if (!dialogRow || deleteBlockReason(dialogRow)) return
     try {
@@ -308,43 +326,31 @@ export function RolesPage() {
     setDialog(null)
   }
 
-  // the drawer buttons close the drawer first, then open the dialog
+  /** The drawer buttons close the drawer first, then open the dialog. */
   const fromDrawer = (kind: 'edit' | 'delete', r: Row) => {
     closeView()
     setDialog({ kind, id: r.id })
   }
 
-  /* ---------- columns ---------- */
-
+  /** The table columns. */
   const columns: CustomTableColumn<Row>[] = [
     {
       accessor: 'name',
       header: 'Role',
       render: (r) => (
         <div className="min-w-0">
-          <div className="truncate text-sm font-medium text-gray-800">{r.name}</div>
-          <div className="max-w-[320px] truncate text-xs text-gray-500">{r.description}</div>
+          <div className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium text-gray-800">{r.name}</span>
+            {r.system && (
+              <Badge variant="light" color="gray" radius="sm" size="xs" tt="none">
+                Built-in
+              </Badge>
+            )}
+          </div>
+          {r.description && <div className="max-w-[320px] truncate text-xs text-gray-500">{r.description}</div>}
         </div>
       ),
-      exportValue: (r) => `${r.name} (${r.description})`,
-    },
-    {
-      accessor: 'usedBy',
-      header: 'Approval levels',
-      sortable: false,
-      render: (r) =>
-        r.usedBy.length > 0 ? (
-          <div className="max-w-[260px] space-y-0.5">
-            {r.usedBy.map((u) => (
-              <div key={u} className="truncate text-xs text-gray-700" title={u}>
-                {u}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <span className="text-xs text-gray-400">None</span>
-        ),
-      exportValue: (r) => (r.usedBy.length > 0 ? r.usedBy.join('; ') : 'None'),
+      exportValue: (r) => (r.description ? `${r.name} (${r.description})` : r.name),
     },
     {
       accessor: 'permissionCount',
@@ -355,7 +361,7 @@ export function RolesPage() {
             {r.permissionCount} {r.permissionCount === 1 ? 'permission' : 'permissions'}
           </div>
           <div className="whitespace-nowrap text-xs text-gray-500">
-            {areaCount(r.permissions)} of {MODULES.length} areas
+            {r.areaCount} of {PERMISSION_GROUPS.length} areas
           </div>
         </div>
       ),
@@ -387,29 +393,26 @@ export function RolesPage() {
                 </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
-              {canEdit && (
-                <>
-                <Menu.Item fw={500} leftSection={<AppIcon name="pencil" />} onClick={() => setDialog({ kind: 'edit', id: r.id })}>
-                  Edit role
-                </Menu.Item>
-                <Menu.Divider />
-                </>
+                {canEdit && (
+                  <Menu.Item fw={500} leftSection={<AppIcon name="pencil" />} onClick={() => setDialog({ kind: 'edit', id: r.id })}>
+                    Edit role
+                  </Menu.Item>
                 )}
                 <Menu.Item leftSection={<AppIcon name="eye" />} onClick={() => openView(r.id)}>
                   View details
                 </Menu.Item>
-                <Menu.Divider />
                 {canDelete && (
-                <>
-                <Menu.Item
-                  color="red"
-                  disabled={!!blocked}
-                  leftSection={<AppIcon name="trash" />}
-                  onClick={() => setDialog({ kind: 'delete', id: r.id })}
-                >
-                  {blocked ? 'Cannot delete' : 'Delete role'}
-                </Menu.Item>
-                 </>
+                  <>
+                    <Menu.Divider />
+                    <Menu.Item
+                      color="red"
+                      disabled={!!blocked}
+                      leftSection={<AppIcon name="trash" />}
+                      onClick={() => setDialog({ kind: 'delete', id: r.id })}
+                    >
+                      {blocked ? 'Cannot delete' : 'Delete role'}
+                    </Menu.Item>
+                  </>
                 )}
               </Menu.Dropdown>
             </Menu>
@@ -425,13 +428,11 @@ export function RolesPage() {
       subtitle="What each kind of user is allowed to do"
       breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Administration' }, { label: 'Roles' }]}
       actions={
-        <>
-          {canCreate && (
-            <Button size="xs" leftSection={<AppIcon name="plus" />} onClick={() => setDialog({ kind: 'create' })}>
-              New role
-            </Button>
-          )}
-        </>
+        canCreate ? (
+          <Button size="xs" disabled={!catalogueReady} leftSection={<AppIcon name="plus" />} onClick={() => setDialog({ kind: 'create' })}>
+            New role
+          </Button>
+        ) : undefined
       }
     >
       <PageState loading={loading} error={error} onRetry={refetch}>
@@ -442,11 +443,7 @@ export function RolesPage() {
               variant="light"
               withCloseButton
               onClose={() => setNotice(null)}
-              icon={
-                <AppIcon
-                  name={notice.color === 'green' ? 'circle-check' : notice.color === 'red' ? 'circle-x' : 'info'}
-                />
-              }
+              icon={<AppIcon name={notice.color === 'green' ? 'circle-check' : notice.color === 'red' ? 'circle-x' : 'info'} />}
             >
               <Text size="sm">{notice.text}</Text>
             </Alert>
@@ -462,8 +459,7 @@ export function RolesPage() {
           {/* row 2: table in a plain card */}
           <div className={`${CARD} p-4`}>
             <Text size="xs" c="dimmed" mb="sm">
-              A role used by an approval level cannot be renamed or deleted. Admin is the system role and always has
-              every permission.
+              Admin is the built-in role and can always open everything. A role that users still have cannot be deleted.
             </Text>
 
             <CustomTable<Row>
@@ -491,7 +487,9 @@ export function RolesPage() {
         {selected && (
           <RoleDrawerBody
             row={selected}
-            members={usersWith(selected.name)}
+            members={usersWith(selected.id)}
+            canEdit={canEdit}
+            canDelete={canDelete}
             onEdit={(r) => fromDrawer('edit', r)}
             onDelete={(r) => fromDrawer('delete', r)}
           />
@@ -502,6 +500,7 @@ export function RolesPage() {
         opened={dialog?.kind === 'create' || dialog?.kind === 'edit'}
         role={dialog?.kind === 'edit' ? (dialogRow ?? null) : null}
         existingNames={roles.map((r) => r.name)}
+        catalogue={catalogue}
         nameLockedReason={dialog?.kind === 'edit' && dialogRow ? nameLockReason(dialogRow) : null}
         onClose={() => setDialog(null)}
         onSubmit={save}
@@ -518,3 +517,5 @@ export function RolesPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

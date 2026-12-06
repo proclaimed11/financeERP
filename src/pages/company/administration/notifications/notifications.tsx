@@ -20,7 +20,7 @@ import {
 } from './notificationsData'
 import { SendNotificationDialog, type SendNotificationInput } from './sendNotificationDialog'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 const WHEN = 'MMM D, YYYY h:mm A'
 
 type TabKey = 'all' | 'unread' | 'read'

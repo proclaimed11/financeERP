@@ -410,13 +410,14 @@ const SORT_ICONS = { sorted: <SortTriangles active />, unsorted: <SortTriangles 
 // every size-dependent value lives here, and is used in the DataTable below
 // text: the cell text, one notch larger than the size's base (was xs 12 / xs 12 / sm 14 / sm 14 / md 16);
 // head: the header text, also a little larger. py: the space above and below each row's content, trimmed
-// about 30% for tighter rows (was 6 / 10 / 14 / 18 / 22); px (side padding) is unchanged
+// again for compact rows (first 6 / 10 / 14 / 18 / 22, then 4 / 7 / 10 / 13 / 16); px: the side padding,
+// one step smaller than before (was sm / md / md / lg / xl)
 const SIZES = {
-  xs: { fz: 'xs', text: '12.5px', py: 4,  px: 'sm', head: 12.5, pagination: 'xs' },
-  sm: { fz: 'sm', text: '13px',   py: 7,  px: 'md', head: 13.5, pagination: 'sm' },
-  md: { fz: 'md', text: '15px',   py: 10, px: 'md', head: 14.5, pagination: 'md' },
-  lg: { fz: 'lg', text: '15px',   py: 13, px: 'lg', head: 15.5, pagination: 'md' },
-  xl: { fz: 'xl', text: '16.5px', py: 16, px: 'xl', head: 16.5, pagination: 'md' },
+  xs: { fz: 'xs', text: '12.5px', py: 3,  px: 'xs', head: 12.5, pagination: 'xs' },
+  sm: { fz: 'sm', text: '13px',   py: 5,  px: 'sm', head: 13.5, pagination: 'sm' },
+  md: { fz: 'md', text: '15px',   py: 7,  px: 'sm', head: 14.5, pagination: 'md' },
+  lg: { fz: 'lg', text: '15px',   py: 9,  px: 'md', head: 15.5, pagination: 'md' },
+  xl: { fz: 'xl', text: '16.5px', py: 11, px: 'lg', head: 16.5, pagination: 'md' },
 } as const
 
 /* ====================== the table ====================== */

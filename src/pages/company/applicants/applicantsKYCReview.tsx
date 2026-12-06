@@ -170,7 +170,7 @@ export function KycReview() {
         ))}
       </div>
 
-      <div className="mt-4 rounded-md bg-white p-4 shadow-[0_10px_30px_rgba(76,87,125,0.12)]">
+      <div className="mt-4 rounded-md bg-white p-4 shadow-card">
         <CustomTable<Row>
           size="md"
           data={rows}

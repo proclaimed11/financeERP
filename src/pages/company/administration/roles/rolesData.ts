@@ -1,33 +1,128 @@
 /**
  * ==========================================================================================
- *  ROLES DATA: the list of areas, pages and dashboard widgets a role can be given, and the rules to check them
+ *  ROLES DATA: the real permission groups, and the rule that maps them onto the app's areas and pages
  * ==========================================================================================
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link MODULES}: every area of the finance ERP (and its pages / dashboard widgets)
- *   2. {@link toPermissions}: turns the server's grant rows into an easy lookup
- *   3. {@link permits}: answers "may this role do this action on this page?"
- *   4. {@link toggleArea} / {@link togglePage}: tick or untick boxes in the role dialog
+ *   1. {@link PERMISSION_GROUPS} / {@link REAL_ACTIONS}: the backend's permissions (e.g. USER_MANAGEMENT:READ),
+ *      as rows and columns on the Roles page
+ *   2. {@link Role}: one real role with the permissions it holds ("PAGE:ACTION" strings)
+ *   3. {@link permitsReal}: answers "may these permissions do this action here?" for can() (rolesProvider.tsx);
+ *      areas the backend has no permission for (loans, cash & bank, audit...) answer no, so only Admin sees them
+ *   4. {@link MODULES}: the app's areas and pages; today only the demo seed (src/mock/seed.ts) still reads them
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import type { Permission } from '../../../../api/schemas'
+// #region Real permissions
 
-// #region Areas
+/** The backend's actions, in column order, with the word shown on screen. */
+export const REAL_ACTIONS = [
+  { key: 'READ', label: 'View' },
+  { key: 'CREATE', label: 'Create' },
+  { key: 'UPDATE', label: 'Edit' },
+  { key: 'APPROVE', label: 'Approve' },
+  { key: 'DELETE', label: 'Delete' },
+] as const
 
-// a page inside an area, with the actions that make sense for it
-export type PageKind = 'stat' | 'chart' | 'list'
+/** The backend's permission groups (the "page" column of the permissions table), in the order they are listed. */
+export const PERMISSION_GROUPS = [
+  { page: 'DASHBOARD', label: 'Dashboard', hint: 'Open the dashboard; each widget also needs its own area' },
+  { page: 'GENERAL_LEDGER', label: 'General Ledger', hint: 'Chart of accounts, journals, ledger, trial balance' },
+  { page: 'ACCOUNTS_RECEIVABLE', label: 'Receivables', hint: 'Customers, invoices, receipts' },
+  { page: 'ACCOUNTS_PAYABLE', label: 'Payables', hint: 'Suppliers, bills, supplier payments' },
+  { page: 'REPORTS', label: 'Reports', hint: 'Financial reports' },
+  { page: 'USER_MANAGEMENT', label: 'Users', hint: 'Invite and manage staff accounts' },
+  { page: 'ROLE_MANAGEMENT', label: 'Roles', hint: 'Create roles and choose their permissions' },
+  { page: 'COMPANY_PROFILE', label: 'Company Profile', hint: 'The company details' },
+  { page: 'SUBSCRIPTION', label: 'Subscription', hint: 'The plan and its payment' },
+]
 
-// the tag shown next to a dashboard item in the role forms
-export const KIND: Record<PageKind, { label: string; color: string }> = {
-  stat: { label: 'Stat card', color: 'blue' },
-  chart: { label: 'Chart', color: 'grape' },
-  list: { label: 'List', color: 'orange' },
+/** A group's name on screen; an unknown one is tidied up (NEW_THING -> New Thing). */
+export const groupLabel = (page: string) =>
+  PERMISSION_GROUPS.find((g) => g.page === page)?.label ??
+  page.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+
+/** An action's word on screen (READ -> View). */
+export const realActionLabel = (key: string) => REAL_ACTIONS.find((a) => a.key === key)?.label ?? key
+
+/** One real role (GET /api/v1/roles) with its permissions as "PAGE:ACTION" strings. */
+export type Role = {
+  id: string
+  name: string
+  description: string
+  /** a built-in role (Admin): it cannot be renamed or deleted, and its permissions stay as they are */
+  system: boolean
+  permissions: string[]
+  created: string
 }
+
+/** The app's action words, mapped to the backend's. */
+const VERB: Record<string, string> = { view: 'READ', create: 'CREATE', edit: 'UPDATE', approve: 'APPROVE', delete: 'DELETE' }
+
+/** App areas that match one backend group. */
+const AREA_GROUP: Record<string, string> = {
+  accounting: 'GENERAL_LEDGER',
+  receivables: 'ACCOUNTS_RECEIVABLE',
+  payables: 'ACCOUNTS_PAYABLE',
+  reports: 'REPORTS',
+}
+
+/** Administration pages that match one backend group (the others are Admin only). */
+const ADMIN_GROUP: Record<string, string> = {
+  users: 'USER_MANAGEMENT',
+  roles: 'ROLE_MANAGEMENT',
+  'company-profile': 'COMPANY_PROFILE',
+  subscription: 'SUBSCRIPTION',
+}
+
+/** Dashboard widgets: each one follows the area its figures come from. */
+const WIDGET_GROUP: Record<string, string> = {
+  cash: 'GENERAL_LEDGER',
+  profit: 'GENERAL_LEDGER',
+  trend: 'GENERAL_LEDGER',
+  expenses: 'GENERAL_LEDGER',
+  'draft-journals': 'GENERAL_LEDGER',
+  receivables: 'ACCOUNTS_RECEIVABLE',
+  'ar-aging': 'ACCOUNTS_RECEIVABLE',
+  'overdue-invoices': 'ACCOUNTS_RECEIVABLE',
+  payables: 'ACCOUNTS_PAYABLE',
+  'ap-aging': 'ACCOUNTS_PAYABLE',
+  'bills-to-approve': 'ACCOUNTS_PAYABLE',
+}
+
+/**
+ * The one rule behind can() for every role except Admin. Without a page it asks "anywhere in the area".
+ * Anything with no backend permission (loans, cash & bank, noticeboard posts, audit...) answers false.
+ */
+export function permitsReal(granted: Set<string>, area: string, action: string, page?: string): boolean {
+  const verb = VERB[action]
+  if (!verb) return false
+  const has = (group: string, v = verb) => granted.has(`${group}:${v}`)
+
+  if (area === 'dashboard') {
+    if (!has('DASHBOARD', 'READ')) return false
+    if (!page) return true
+    const group = WIDGET_GROUP[page]
+    return !!group && has(group, 'READ')
+  }
+  if (area === 'administration') {
+    if (page) return !!ADMIN_GROUP[page] && has(ADMIN_GROUP[page])
+    return Object.values(ADMIN_GROUP).some((g) => has(g))
+  }
+  const group = AREA_GROUP[area]
+  return !!group && has(group)
+}
+
+// #endregion
+
+// #region App areas (read by the demo seed)
+
+/** What a dashboard item is (a stat card, a chart or a list). */
+export type PageKind = 'stat' | 'chart' | 'list'
 
 // a page inside an area, with the actions that make sense for it
 export type PageDef = { key: string; label: string; actions: string[]; kind?: PageKind }
@@ -36,20 +131,11 @@ export type PageDef = { key: string; label: string; actions: string[]; kind?: Pa
 export type Module = { key: string; label: string; actions: string[]; pages?: PageDef[]; unit?: 'pages' | 'widgets' }
 
 
-export const ACTIONS = [
-  { key: 'view', label: 'View' },
-  { key: 'create', label: 'Create' },
-  { key: 'edit', label: 'Edit' },
-  { key: 'approve', label: 'Approve' },
-  { key: 'delete', label: 'Delete' },
-  // permissions row: area loans, page applications, action change-hierarchy (picking a loan's approval hierarchy)
-  { key: 'change-hierarchy', label: 'Change hierarchy', short: 'Hierarchy' },
-]
-
-export const actionLabel = (key: string) => ACTIONS.find((a) => a.key === key)?.label ?? key
+/** The demo actions, in order. */
+const ACTIONS = ['view', 'create', 'edit', 'approve', 'delete', 'change-hierarchy']
 
 // keeps actions in the order of ACTIONS, so saved data is always tidy
-const order = (list: string[]) => ACTIONS.map((a) => a.key).filter((k) => list.includes(k))
+const order = (list: string[]) => ACTIONS.filter((k) => list.includes(k))
 
 // the area's own actions are the actions of its pages put together
 function areaWithPages(key: string, label: string, pages: PageDef[], unit?: Module['unit']): Module {
@@ -135,182 +221,5 @@ export const MODULES: Module[] = [
     { key: 'audit', label: 'Audit Log', actions: ['view'] },
   ]),
 ]
-
-// the approval chain: each level needs a user whose role covers it
-export const LEVELS = ['Level 1 · Admin', 'Level 2 · Manager', 'Level 3 · Committee']
-
-// 'loans' -> the actions on the whole area, 'loans.approvals' -> the actions on one page
-export type Permissions = Record<string, string[]>
-
-// the API sends one row per grant { area, page, action }, the UI checks the 'area' and 'area.page' keys
-export function toPermissions(grants: Permission[]): Permissions {
-  const out: Permissions = {}
-  grants.forEach((g) => {
-    const key = g.page ? `${g.area}.${g.page}` : g.area
-    const list = out[key] ?? (out[key] = [])
-    if (!list.includes(g.action)) list.push(g.action)
-  })
-  return out
-}
-
-export type Role = {
-  id: number
-  name: string
-  description: string
-  level: string | null // approval level this role covers
-  system: boolean // system roles are needed by the approval chain and cannot be deleted
-  permissions: Permissions
-  created: string // ISO date
-}
-
-// #endregion
-
-// #region Reading permissions
-
-const pageKey = (area: string, page: string) => `${area}.${page}`
-
-export const areaOfKey = (key: string) => key.split('.')[0]
-
-export const hasPages = (m: Module) => !!m.pages && m.pages.length > 0
-
-// how many grants are saved (the count shown on the Roles page)
-export const permissionCount = (p: Permissions) => Object.values(p).reduce((s, list) => s + list.length, 0)
-
-// how many areas the role touches, a page-level key counts for its area
-export const areaCount = (p: Permissions) =>
-  new Set(
-    Object.entries(p)
-      .filter(([, list]) => list.length > 0)
-      .map(([key]) => areaOfKey(key)),
-  ).size
-
-// true when the area was given out page by page instead of as a whole
-export const isSplit = (p: Permissions, m: Module) => Object.keys(p).some((k) => k.startsWith(`${m.key}.`))
-
-// what a role may do on one page: the page's own grant wins, otherwise the area grant applies
-export function pageActions(p: Permissions, m: Module, page: PageDef): string[] {
-  const own = p[pageKey(m.key, page.key)]
-  return (own ?? p[m.key] ?? []).filter((a) => page.actions.includes(a))
-}
-
-// how many pages of the area the role can open
-export const pagesWithAccess = (p: Permissions, m: Module) =>
-  (m.pages ?? []).filter((page) => pageActions(p, m, page).includes('view')).length
-
-/**
- * The one rule behind can(): may these permissions do `action` on `area` (and on `page`, if given)?
- * Without a page it asks "anywhere in the area".
- */
-export function permits(p: Permissions, area: string, action: string, page?: string): boolean {
-  const mod = MODULES.find((m) => m.key === area)
-
-  if (page) {
-    const def = mod?.pages?.find((x) => x.key === page)
-    // a page only accepts the actions it defines, even when the area grant is wider
-    if (def && !def.actions.includes(action)) return false
-    return (p[pageKey(area, page)] ?? p[area] ?? []).includes(action)
-  }
-
-  if ((p[area] ?? []).includes(action)) return true
-  return (mod?.pages ?? []).some((x) => (p[pageKey(area, x.key)] ?? []).includes(action))
-}
-
-// #endregion
-
-// #region Editing permissions (used by the role dialog)
-
-// a box in the matrix: all pages have it, some do, none do, or it does not apply
-export type Tri = 'all' | 'some' | 'none' | 'na'
-
-export function areaCell(p: Permissions, m: Module, action: string): Tri {
-  if (!hasPages(m)) {
-    if (!m.actions.includes(action)) return 'na'
-    return (p[m.key] ?? []).includes(action) ? 'all' : 'none'
-  }
-  const pages = m.pages!.filter((x) => x.actions.includes(action))
-  if (pages.length === 0) return 'na'
-  const granted = pages.filter((x) => pageActions(p, m, x).includes(action)).length
-  return granted === 0 ? 'none' : granted === pages.length ? 'all' : 'some'
-}
-
-export function pageCell(p: Permissions, m: Module, page: PageDef, action: string): Tri {
-  if (!page.actions.includes(action)) return 'na'
-  return pageActions(p, m, page).includes(action) ? 'all' : 'none'
-}
-
-const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
-
-// ticking an action also ticks View (nothing works without it), unticking View clears everything
-function change(current: string[], allowed: string[], action: string, on: boolean): string[] {
-  const next = new Set(current)
-  if (on) {
-    next.add(action)
-    if (allowed.includes('view')) next.add('view')
-  } else if (action === 'view') {
-    next.clear()
-  } else {
-    next.delete(action)
-  }
-  return order([...next])
-}
-
-// what every page of the area allows right now
-function pageSets(p: Permissions, m: Module): Record<string, string[]> {
-  return Object.fromEntries((m.pages ?? []).map((x) => [x.key, pageActions(p, m, x)]))
-}
-
-/**
- * Saves the pages of one area. If every page matches one area-wide grant it is stored as that single
- * grant (the simple form), otherwise it is stored page by page.
- */
-function store(p: Permissions, m: Module, sets: Record<string, string[]>): Permissions {
-  const next: Permissions = {}
-  for (const [key, list] of Object.entries(p)) {
-    if (key !== m.key && !key.startsWith(`${m.key}.`)) next[key] = list
-  }
-
-  const pages = m.pages ?? []
-  const union = order([...new Set(Object.values(sets).flat())])
-  const simple = pages.every((x) =>
-    same(
-      sets[x.key],
-      union.filter((a) => x.actions.includes(a)),
-    ),
-  )
-
-  if (simple) {
-    if (union.length > 0) next[m.key] = union
-  } else {
-    pages.forEach((x) => {
-      if (sets[x.key].length > 0) next[pageKey(m.key, x.key)] = sets[x.key]
-    })
-  }
-  return next
-}
-
-export function toggleArea(p: Permissions, m: Module, action: string, on: boolean): Permissions {
-  if (!hasPages(m)) {
-    const next = change(p[m.key] ?? [], m.actions, action, on)
-    const out = { ...p }
-    if (next.length > 0) out[m.key] = next
-    else delete out[m.key]
-    return out
-  }
-
-  const sets = pageSets(p, m)
-  m.pages!.forEach((x) => {
-    if (x.actions.includes(action)) sets[x.key] = change(sets[x.key], x.actions, action, on)
-  })
-  return store(p, m, sets)
-}
-
-export function togglePage(p: Permissions, m: Module, pageKeyName: string, action: string, on: boolean): Permissions {
-  const page = m.pages?.find((x) => x.key === pageKeyName)
-  if (!page || !page.actions.includes(action)) return p
-
-  const sets = pageSets(p, m)
-  sets[page.key] = change(sets[page.key], page.actions, action, on)
-  return store(p, m, sets)
-}
 
 // #endregion

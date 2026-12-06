@@ -51,8 +51,6 @@ export const SAMPLE_TOTALS = {
   lastMonthRevenue: 35_600_000,
   invoicesDueThisWeek: 5_750_000,
   receivedToday: 1_850_000,
-  /** cash actually received from customers so far this month (revenue is what was billed) */
-  collectedThisMonth: 31_200_000,
   /** owed to TRA, NSSF, NHIF and WCF but not paid yet (PAYE, VAT, WHT, SDL, contributions) */
   statutoryOwed: 9_850_000,
   /** the part of it due at the next deadline (the VAT return on the 20th) */

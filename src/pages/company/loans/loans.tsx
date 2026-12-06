@@ -25,7 +25,7 @@ import {
   type LoanView,
 } from './loanApplicationsData'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 type TabKey = 'active' | 'overdue' | 'npl' | 'closed' | 'written' | 'all'
 type LoanStatus = LoanState | 'WRITTEN_OFF'

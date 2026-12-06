@@ -7,7 +7,7 @@ import { useAuth } from '../../auth/authContext'
 import { initials } from '../company/applicants/applicantsData'
 import { useSecuritySettings } from '../../api/security'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 type Notice = { text: string; color: 'green' | 'blue' | 'red' } | null
 

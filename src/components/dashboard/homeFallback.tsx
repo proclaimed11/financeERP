@@ -7,7 +7,7 @@ import { useAuth } from '../../auth/authContext'
 import { SAMPLE_NOTIFICATIONS } from '../../pages/company/administration/notifications/notificationsData'
 import { initials } from '../../pages/company/applicants/applicantsData'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 // Dashboard is where the user already is, and Notifications is shown on its own button
 const HIDDEN = ['dashboard', 'notifications']

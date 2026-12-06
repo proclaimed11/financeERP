@@ -8,7 +8,7 @@ import { ME_USER_ID, formatDate, fullName, usePlatformData, type PlatformUser } 
 // who holds platform (super-admin) rights. New admins are granted from a company's user list.
 // UI only, sample data from platformData.ts
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 type Row = PlatformUser & { companyName: string }
 

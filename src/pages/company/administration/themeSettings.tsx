@@ -1,3 +1,20 @@
+/**
+ * ==========================================================================================
+ *  THEME SETTINGS: the page where the company picks its colours, sidebar look and header style
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link ThemeSettingsPage}: the colour theme, custom colours, light / dark sidebar and header style
+ *   2. {@link HEADER_OPTIONS}: the header styles on offer (Botanical, Dotted grid), each with a small preview
+ *   3. {@link ColorField}: one colour box that can be typed in
+ *   4. {@link LivePreview}: a small copy of the app showing the choices before they are saved
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useEffect, useState } from 'react'
 import { Alert, Button, ColorInput, SegmentedControl, Text } from '@mantine/core'
 import { AppIcon } from '../../../components/appIcon'
@@ -11,14 +28,13 @@ import {
 } from '../../../theme/themeContext'
 import { themePalettes } from '../../../theme/themePalettes'
 
-const CARD = 'rounded-md bg-white p-4 shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white p-4 shadow-card'
 
 const isHexColor = (value: string) => /^#[\da-f]{6}$/i.test(value)
 
 // the header looks the user can switch between
 const HEADER_OPTIONS: { id: HeaderStyle; name: string; description: string }[] = [
   { id: 'botanical', name: 'Botanical', description: 'The current header with the leaf pattern in your brand color.' },
-  { id: 'texture', name: 'Soft texture', description: 'A calm, light texture with flowing lines in your brand color.' },
   { id: 'dots', name: 'Dotted grid', description: 'Fine dots in your brand color, fading towards the middle.' },
 ]
 
@@ -274,16 +290,13 @@ export function ThemeSettingsPage() {
                     {/* small preview of the header band */}
                     <span
                       className={`mt-3 block h-14 rounded border border-gray-200 ${
-                        option.id === 'texture' ? 'texture-pattern' : option.id === 'dots' ? 'dots-pattern' : ''
+                        option.id === 'dots' ? 'dots-pattern' : ''
                       }`}
                       style={
-                        option.id === 'texture'
+                        option.id === 'dots'
                           ? // the preview follows the palette being chosen, before it is applied
-                            ({ '--texture-preview-brand': surfaceColors.primary } as React.CSSProperties)
-                          : option.id === 'dots'
-                            ? // the preview follows the palette being chosen, before it is applied
-                              ({ '--dots-preview-brand': surfaceColors.primary } as React.CSSProperties)
-                            : {
+                            ({ '--dots-preview-brand': surfaceColors.primary } as React.CSSProperties)
+                          : {
                               backgroundColor: '#ffffff',
                               backgroundImage: `radial-gradient(ellipse 90px 24px at 15% 100%, color-mix(in srgb, ${surfaceColors.primary} 18%, white) 0 60%, transparent 64%), radial-gradient(ellipse 90px 24px at 85% 100%, color-mix(in srgb, ${surfaceColors.primary} 18%, white) 0 60%, transparent 64%)`,
                             }

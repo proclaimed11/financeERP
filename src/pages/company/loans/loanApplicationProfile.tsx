@@ -36,7 +36,7 @@ import { useApprovalChains } from '../../../api/approvalHierarchy'
 import { notifications } from '@mantine/notifications'
 import { ContractConfirmDialog } from './contractDialogs'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 const TABS = [
   { value: 'overview', label: 'Overview' },

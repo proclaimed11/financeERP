@@ -252,7 +252,10 @@ function MonthGrid({
 
 // #region Event list
 
-/** A short list of events: coloured dot, name, what it is, date and amount; clicking opens its page. */
+/**
+ * A short list of events: a white tag badge (with the event's coloured dot on its corner), name,
+ * what it is, date and amount; clicking opens its page.
+ */
 function EventList({ events, showDate }: { events: CalendarEvent[]; showDate: boolean }) {
   const navigate = useNavigate()
   if (events.length === 0) {
@@ -271,7 +274,18 @@ function EventList({ events, showDate }: { events: CalendarEvent[]; showDate: bo
           disabled={!e.to}
           className="flex w-full items-center gap-3 rounded-md px-1.5 py-2.5 text-left transition-colors enabled:hover:bg-slate-50"
         >
-          <span className={`h-2 w-2 shrink-0 rounded-full ${KIND[e.kind].dot}`} aria-label={KIND[e.kind].label} />
+          {/* the tag icon in a plain white badge; the coloured dot (the same as the calendar's) sits on its
+              top-right corner and carries the event's colour */}
+          <span
+            aria-label={KIND[e.kind].label}
+            className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500"
+          >
+            <AppIcon name="tag" size={14} strokeWidth={1.75} />
+            <span
+              aria-hidden="true"
+              className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-white ${KIND[e.kind].dot}`}
+            />
+          </span>
           <span className="min-w-0 flex-1">
             <Text size="xs" fw={600} className="truncate text-slate-800">
               {e.title}
@@ -313,7 +327,7 @@ export function FinanceCalendar() {
   const isThisMonth = month.isSame(dayjs(), 'month')
 
   return (
-    <section className="flex h-full flex-col rounded-md bg-white p-4 shadow-[0_10px_30px_rgba(76,87,125,0.12)]">
+    <section className="flex h-full flex-col rounded-md bg-white p-4 shadow-card">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <Text fw={600} size="sm" className="text-slate-800">
@@ -479,7 +493,7 @@ function MiniMonth() {
 export function NoticeboardCard() {
   const events = nextEvents(DASHBOARD_UPCOMING)
   return (
-    <section className="flex h-full flex-col rounded-md bg-white p-4 shadow-[0_10px_30px_rgba(76,87,125,0.12)]">
+    <section className="flex h-full flex-col rounded-md bg-white p-4 shadow-card">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <Text fw={600} size="sm" className="text-slate-800">

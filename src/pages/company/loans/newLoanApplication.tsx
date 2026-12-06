@@ -405,7 +405,7 @@ const progressBody = (v: FormValues, stage: StepId): ProgressBody => {
   return body
 }
 
-const CARD = 'rounded-md bg-white p-6 shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white p-6 shadow-card'
 
 /* ---------- a dropdown that loads its options from the API ---------- */
 
@@ -601,7 +601,7 @@ function ApplicationSummary({
   const done = submitted ? total : Math.min(active, total)
 
   return (
-    <div className="rounded-md bg-white p-4 shadow-[0_10px_30px_rgba(76,87,125,0.12)]">
+    <div className="rounded-md bg-white p-4 shadow-card">
       <div className="min-w-0">
         <Text size="sm" fw={600}>
           Application summary

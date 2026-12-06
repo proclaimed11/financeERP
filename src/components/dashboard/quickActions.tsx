@@ -6,18 +6,20 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link ACTIONS}: every shortcut, each with the permission it needs
- *   2. {@link QuickActions}: keeps the ones the role may use and shows the pinned ones as tiles (up to 12)
+ *   2. {@link QuickActions}: keeps the ones the role may use and shows the pinned ones as tiles (up to 8); beside
+ *      the calendar, or on its own ("standalone", full width) when the role may not view the dashboard
  *   3. {@link countFor}: a red count on "To do" shortcuts when something is waiting
  *   4. "More actions" opens all of them; "Customize" reorders the pins (remembered in this browser)
+ *   5. {@link NewMenu}: the dashboard's "+ New" button (beside the page title), the "Create" actions in a menu
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Button, Modal, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Menu, Modal, Text, TextInput, Tooltip } from '@mantine/core'
 import { AppIcon } from '../appIcon'
 import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 import { useAuth } from '../../auth/authContext'
@@ -26,7 +28,8 @@ import { SAMPLE_BILLS_TO_APPROVE, SAMPLE_DRAFT_JOURNALS, SAMPLE_OVERDUE_INVOICES
 // #region Actions
 
 // The dashboard's "Quick actions", built to scale to many actions:
-// - the card always shows at most MAX_PINNED tiles (six lines of two), so it never grows taller on its own
+// - the card always shows at most MAX_PINNED tiles (four lines of two), so it never grows taller on its own
+// - the "Create" actions are also in the dashboard's "+ New" menu (NewMenu), beside the page title
 // - "More actions" opens a panel below the tiles (pushing the page down) with every action the role may
 //   do: searchable, grouped in columns, ★ to pin one to the tiles. It always starts closed and closes on a click.
 // - "Customize" reorders or removes the pinned ones; pins are remembered per user in this browser
@@ -59,7 +62,7 @@ const ACTIONS: Action[] = [
   { key: 'new-invoice', group: 'Create', color: 'navy', label: 'New invoice', hint: 'Bill a customer', icon: 'file-text', to: '/invoices', area: 'receivables', action: 'create', page: 'invoices', pinByDefault: true },
   { key: 'record-receipt', group: 'Create', color: 'green', label: 'Record receipt', hint: 'Money received from a customer', icon: 'banknote', to: '/receipts', area: 'receivables', action: 'create', page: 'receipts', pinByDefault: true },
   { key: 'new-bill', group: 'Create', color: 'amber', label: 'New bill', hint: 'Capture a supplier bill', icon: 'file-check', to: '/bills', area: 'payables', action: 'create', page: 'bills', pinByDefault: true },
-  { key: 'pay-supplier', group: 'Create', color: 'teal', label: 'Pay supplier', hint: 'Pay approved bills', icon: 'send', to: '/supplier-payments', area: 'payables', action: 'create', page: 'supplier-payments', pinByDefault: true },
+  { key: 'pay-supplier', group: 'Create', color: 'teal', label: 'Pay supplier', hint: 'Pay approved bills', icon: 'send', to: '/supplier-payments', area: 'payables', action: 'create', page: 'supplier-payments' },
   { key: 'journal-entry', group: 'Create', color: 'purple', label: 'Journal entry', hint: 'Record a manual journal', icon: 'notebook-pen', to: '/journal-entries', area: 'accounting', action: 'create', page: 'journal-entries', pinByDefault: true },
   // To do (a red count shows when something is waiting)
   { key: 'overdue-invoices', group: 'To do', color: 'coral', label: 'Overdue invoices', hint: 'Customers past their due date', icon: 'triangle-alert', to: '/invoices', area: 'receivables', action: 'view', page: 'invoices', pinByDefault: true },
@@ -67,9 +70,9 @@ const ACTIONS: Action[] = [
   { key: 'post-journals', group: 'To do', color: 'ink', label: 'Post journals', hint: 'Draft journals not yet posted', icon: 'pen-line', to: '/journal-entries', area: 'accounting', action: 'approve', page: 'journal-entries', pinByDefault: true },
   { key: 'reconcile', group: 'To do', color: 'blue', label: 'Reconcile bank', hint: 'Match statement lines to the books', icon: 'arrow-left-right', to: '/reconciliation', area: 'cash-bank', action: 'view', page: 'reconciliation', pinByDefault: true },
   // Go to
-  { key: 'reports', group: 'Go to', color: 'amber', label: 'Reports', hint: 'Profit & loss, balance sheet and more', icon: 'file-chart-column', to: '/reports', area: 'reports', action: 'view', pinByDefault: true },
-  { key: 'customers', group: 'Go to', color: 'navy', label: 'Customers', hint: 'Who buys from you and what they owe', icon: 'users', to: '/customers', area: 'receivables', action: 'view', page: 'customers', pinByDefault: true },
-  { key: 'suppliers', group: 'Go to', color: 'teal', label: 'Suppliers', hint: 'Who you buy from and what you owe', icon: 'building-2', to: '/suppliers', area: 'payables', action: 'view', page: 'suppliers', pinByDefault: true },
+  { key: 'reports', group: 'Go to', color: 'amber', label: 'Reports', hint: 'Profit & loss, balance sheet and more', icon: 'file-chart-column', to: '/reports', area: 'reports', action: 'view' },
+  { key: 'customers', group: 'Go to', color: 'navy', label: 'Customers', hint: 'Who buys from you and what they owe', icon: 'users', to: '/customers', area: 'receivables', action: 'view', page: 'customers' },
+  { key: 'suppliers', group: 'Go to', color: 'teal', label: 'Suppliers', hint: 'Who you buy from and what you owe', icon: 'building-2', to: '/suppliers', area: 'payables', action: 'view', page: 'suppliers' },
   { key: 'bank-accounts', group: 'Go to', color: 'green', label: 'Bank accounts', hint: 'Bank and mobile money balances', icon: 'landmark', to: '/bank-accounts', area: 'cash-bank', action: 'view', page: 'bank-accounts' },
   { key: 'accounts', group: 'Go to', color: 'mist', label: 'Chart of accounts', hint: 'The general ledger accounts', icon: 'list-ordered', to: '/chart-of-accounts', area: 'accounting', action: 'view', page: 'chart-of-accounts' },
   { key: 'gl', group: 'Go to', color: 'blue', label: 'Ledger transactions', hint: 'Every posted entry in the ledger', icon: 'book', to: '/gl-transactions', area: 'accounting', action: 'view', page: 'gl-transactions' },
@@ -84,26 +87,27 @@ const ACTIONS: Action[] = [
   { key: 'audit', group: 'Go to', color: 'mist', label: 'Audit log', hint: 'Who did what, and when', icon: 'history', to: '/audit', area: 'administration', action: 'view', page: 'audit' },
 ]
 
-/** The pinned area holds this many tiles (six lines of two next to the calendar). */
-const MAX_PINNED = 12
+/** The pinned area holds this many tiles (four lines of two), so the whole card fits on a laptop screen. */
+const MAX_PINNED = 8
 
-// Each action has its own colour, kept soft: a pale tinted square with a muted icon in that colour
-// (bg = the tint, ink = the icon), so a card full of actions stays calm.
-type Swatch = { bg: string; ink: string }
-const SWATCH: Record<SwatchName, Swatch> = {
-  navy: { bg: '#eef1f8', ink: '#3b4f86' },
-  teal: { bg: '#ecf5f5', ink: '#3d7a7c' },
-  green: { bg: '#eef6ef', ink: '#4a8a4e' },
-  amber: { bg: '#fbf4e8', ink: '#a87525' },
-  berry: { bg: '#f8eef2', ink: '#9a4467' },
-  ink: { bg: '#f1f2f4', ink: '#454b55' },
-  blue: { bg: '#edf3fc', ink: '#3f6db8' },
-  purple: { bg: '#f2effa', ink: '#6a58a8' },
-  coral: { bg: '#fbf0ee', ink: '#b5594b' },
-  mist: { bg: '#f3f4f6', ink: '#5b6472' },
+/** Each action's bright colour: it fills the icon square and lightly tints the tile around it. */
+const SWATCH: Record<SwatchName, string> = {
+  navy: '#3f6ad8',
+  teal: '#30b1a8',
+  green: '#3ac47d',
+  amber: '#f7b924',
+  berry: '#d92550',
+  ink: '#444054',
+  blue: '#16aaff',
+  purple: '#794c8a',
+  coral: '#f65e3c',
+  mist: '#6c757d',
 }
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+/** A tint of a colour: the given share of the colour, the rest white (e.g. 8 = a very light wash). */
+const tint = (color: string, share: number) => `color-mix(in srgb, ${color} ${share}%, white)`
+
+const CARD = 'rounded-md bg-white shadow-card'
 
 // #endregion
 
@@ -171,33 +175,44 @@ const countFor = (key: string) => (TODO_COUNTS[key] ? <Count n={TODO_COUNTS[key]
 
 // #region Pieces
 
-/**
- * The rounded-square icon: a soft tint of the action's colour with a muted icon and a thin border in the
- * app's theme colour (it follows Theme Settings), lifting slightly on hover.
- */
-function IconSquare({ icon, color }: { icon: string; color: SwatchName }) {
-  const sw = SWATCH[color]
+/** The rounded-square icon: filled with the action's bright colour (lighter at the top left), white icon; larger on
+ * the full-width card. */
+function IconSquare({ icon, color, large = false }: { icon: string; color: SwatchName; large?: boolean }) {
+  const c = SWATCH[color]
   return (
     <span
       aria-hidden="true"
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[color-mix(in_srgb,var(--app-brand)_45%,white)] transition-transform group-hover:-translate-y-px"
-      style={{ backgroundColor: sw.bg, color: sw.ink }}
+      className={`flex shrink-0 items-center justify-center text-white shadow-[0_2px_6px_rgba(15,23,42,0.15)] transition-transform group-hover:-translate-y-px ${
+        large ? 'h-12 w-12 rounded-[10px]' : 'h-7 w-7 rounded-[7px]'
+      }`}
+      style={{ background: `linear-gradient(135deg, ${tint(c, 70)} 0%, ${c} 100%)` }}
     >
-      <AppIcon name={icon} size={15} strokeWidth={1.75} />
+      <AppIcon name={icon} size={large ? 22 : 15} strokeWidth={1.75} />
     </span>
   )
 }
 
+/** A pinned tile's shape (white with a grey border, see Tile). On hover it lifts with a soft shadow. */
 const TILE =
-  'group flex min-w-0 items-center gap-2 rounded-md border border-slate-100 bg-white px-2.5 py-2 no-underline transition-colors hover:border-[color-mix(in_srgb,var(--app-brand)_35%,#e5e7eb)] hover:bg-[color-mix(in_srgb,var(--app-brand)_4%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
+  'group relative flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-md border px-2 py-2.5 text-center no-underline transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[0_4px_12px_rgba(15,23,42,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
 
-/** One pinned tile: icon, name and red count on one line (the hint shows on hover). */
-function Tile({ a }: { a: Action }) {
+/**
+ * One pinned tile, plain white with a light grey border: the coloured icon on top, the name centred below it,
+ * and the red count in the top-right corner (the hint shows on hover).
+ */
+function Tile({ a, large = false }: { a: Action; large?: boolean }) {
+  const count = countFor(a.key)
   return (
-    <Link to={a.to} title={a.hint} className={TILE}>
-      <IconSquare icon={a.icon} color={a.color} />
-      <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-slate-800 group-hover:text-brand">{a.label}</span>
-      {countFor(a.key)}
+    <Link to={a.to} title={a.hint} className={`${TILE} border-slate-200 bg-white ${large ? '!gap-2.5 !px-4 !py-7' : ''}`}>
+      <IconSquare icon={a.icon} color={a.color} large={large} />
+      <span
+        className={`w-full truncate font-medium text-slate-800 group-hover:text-brand ${large ? 'text-[14px]' : 'text-[12.5px]'}`}
+      >
+        {a.label}
+      </span>
+      {/* the large tile has room for its short hint */}
+      {large && <span className="line-clamp-2 w-full text-xs text-slate-500">{a.hint}</span>}
+      {count && <span className="absolute right-1.5 top-1.5">{count}</span>}
     </Link>
   )
 }
@@ -206,8 +221,19 @@ function Tile({ a }: { a: Action }) {
 
 // #region Component
 
-/** The quick actions card (className lets the dashboard place it, e.g. one-third wide, next to the calendar). */
-export function QuickActions({ className = '' }: { className?: string }) {
+/**
+ * The quick actions card (className lets the dashboard place it, e.g. one-third wide, next to the calendar).
+ * standalone: full width on its own, sized by its tiles; fallback: shown instead when the role may use no action.
+ */
+export function QuickActions({
+  className = '',
+  standalone = false,
+  fallback = null,
+}: {
+  className?: string
+  standalone?: boolean
+  fallback?: ReactNode
+}) {
   const { can } = useRoles()
   const { user } = useAuth()
   const storeKey = pinsKey(user?.id)
@@ -221,7 +247,7 @@ export function QuickActions({ className = '' }: { className?: string }) {
 
   // only the actions this role may do
   const allowed = ACTIONS.filter((a) => can(a.area, a.action, a.page))
-  if (allowed.length === 0) return null
+  if (allowed.length === 0) return <>{fallback}</>
 
   const byKey = new Map(allowed.map((a) => [a.key, a]))
   // the user's pins (dropping any they can no longer see), or the defaults
@@ -266,13 +292,13 @@ export function QuickActions({ className = '' }: { className?: string }) {
     <section
       aria-label="Quick actions"
       className={`${CARD} flex flex-col px-3 py-2.5 ${
-        folded ? 'self-start' : expanded ? '' : 'xl:h-0 xl:min-h-full'
+        folded ? 'self-start' : expanded || standalone ? '' : 'xl:h-0 xl:min-h-full'
       } ${className}`}
     >
       {/* title bar: the label, then "More actions" (a link-style button, not a tile) and the fold button */}
       <div className={`flex items-center justify-between ${folded ? '' : 'mb-2'}`}>
         <Text size="xs" fw={600} className="uppercase tracking-[0.06em] text-slate-700">
-          Quick actions
+          Quick Actions
         </Text>
         <div className="flex items-center gap-1">
           {others > 0 && !folded && (
@@ -308,15 +334,16 @@ export function QuickActions({ className = '' }: { className?: string }) {
       </div>
 
       {!folded && (
-        // a grid that grows to fill the card: 2 per line on phones, 3 on tablets, 4 on small desktops (full width),
-        // 2 in the narrow card beside the calendar on wide screens
+        // the tiles grow taller to fill the whole card (auto-rows-fr: every line the same height), so there is no empty
+        // space at the bottom: 2 per line on phones, 3 on tablets, 4 on small desktops (full width), 2 in the narrow
+        // card beside the calendar on wide screens
         <div
-          className={`grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-2 ${
-            expanded ? '' : 'min-h-0 flex-1 auto-rows-fr overflow-y-auto'
-          }`}
+          className={`grid gap-2 ${
+            standalone ? '!gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-2'
+          } ${expanded || standalone ? '' : 'min-h-0 flex-1 auto-rows-fr overflow-y-auto'}`}
         >
           {pinned.map((a) => (
-            <Tile key={a.key} a={a} />
+            <Tile key={a.key} a={a} large={standalone} />
           ))}
         </div>
       )}
@@ -344,7 +371,7 @@ export function QuickActions({ className = '' }: { className?: string }) {
             </div>
           </div>
 
-          <div className="grid gap-x-6 gap-y-3 md:grid-cols-2 xl:grid-cols-1">
+          <div className={`grid gap-x-6 gap-y-3 md:grid-cols-2 ${standalone ? 'xl:grid-cols-3' : 'xl:grid-cols-1'}`}>
             {GROUPS.map((g) => {
               const list = allowed.filter((a) => a.group === g && matches(a))
               if (list.length === 0) return null
@@ -452,6 +479,39 @@ export function QuickActions({ className = '' }: { className?: string }) {
         </div>
       </Modal>
     </section>
+  )
+}
+
+// #endregion
+
+// #region "+ New" menu (dashboard title)
+
+/**
+ * The dashboard's "+ New" button: a short menu of the "Create" actions the role may do (New invoice, New bill...),
+ * beside the page title. Hidden when the role may create nothing.
+ */
+export function NewMenu() {
+  const { can } = useRoles()
+  const creates = ACTIONS.filter((a) => a.group === 'Create' && can(a.area, a.action, a.page))
+  if (creates.length === 0) return null
+  return (
+    <Menu position="bottom-end" shadow="lg" width={260} withArrow>
+      <Menu.Target>
+        {/* size xs with the default plus icon: the same as the pages' own buttons (e.g. "New role") */}
+        <Button size="xs" leftSection={<AppIcon name="plus" />}>
+          New
+        </Button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>Create</Menu.Label>
+        {creates.map((a) => (
+          <Menu.Item key={a.key} component={Link} to={a.to} leftSection={<IconSquare icon={a.icon} color={a.color} />}>
+            <span className="block text-[13px] font-medium text-slate-800">{a.label}</span>
+            <span className="block text-[11px] text-slate-500">{a.hint}</span>
+          </Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
   )
 }
 

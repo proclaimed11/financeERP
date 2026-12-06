@@ -125,7 +125,7 @@ export function Applicants() {
         </div>
 
         {/* row 2: table in a plain card, no heading */}
-        <div className="mt-4 rounded-md bg-white p-4 shadow-[0_10px_30px_rgba(76,87,125,0.12)]">
+        <div className="mt-4 rounded-md bg-white p-4 shadow-card">
           {deleteError && (
             <Alert color="red" variant="light" withCloseButton onClose={() => setDeleteError(null)} mb="sm">
               {deleteError}

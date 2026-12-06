@@ -25,7 +25,7 @@ import { usePageAccess } from '../../auth/usePageAccess'
 // our own rule, the API has no deadline: warn when a contract waits longer than this at one stage
 const LATE_AFTER_DAYS = 7
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 /* ---------- stages ---------- */
 

@@ -6,14 +6,15 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link Dashboard}: greets the user (the company name is in the top bar, dashboardHeader.tsx)
- *   2. "Financial overview" card, three columns: {@link ProfitPanel} (net profit, margin, cash) |
- *      Cash in (revenue, receivables) | Cash out (expenses, payables), as {@link FinanceSnapshot} tiles;
- *      balances as of today ({@link snapshotFor})
+ *   2. "Financial overview": a heading line, then three separate {@link SummaryCard} widgets: Business Health
+ *      (net profit, cash & bank) | Cash in (revenue, receivables) |
+ *      Cash out (expenses, payables, tax & statutory); balances as of today ({@link snapshotFor})
  *   3. Working row: {@link QuickActions} | {@link NoticeboardCard} (two-thirds: TRA deadlines, due dates;
  *      "View all" opens the Noticeboard & Events page)
  *   4. Bottom row: income vs expenses, full width (alerts such as overdue invoices and bills to approve live in the
  *      bell and on the quick-action tiles, so they are not repeated here)
- *   5. each widget checks its own permission (can('dashboard', 'view', widget));
+ *   5. without Dashboard -> View the page shows only the welcome line and {@link QuickActions} (full width);
+ *      with it, each widget also checks its own area (can('dashboard', 'view', widget));
  *      every number is sample data ({@link SAMPLE_TOTALS}) until the finance APIs exist
  */
 
@@ -21,16 +22,13 @@
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import type { ReactNode } from 'react'
 import dayjs from 'dayjs'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
 import { TrendChart } from '../../components/dashboard/trendChart'
 import { NoticeboardCard } from '../../components/dashboard/financeCalendar'
-import { FinanceSnapshot, type SnapshotTile } from '../../components/dashboard/financeSnapshot'
-import { ProfitPanel } from '../../components/dashboard/financePanels'
+import { SummaryCard, type SnapshotTile } from '../../components/dashboard/financeSnapshot'
 import { HomeFallback } from '../../components/dashboard/homeFallback'
-import { QuickActions } from '../../components/dashboard/quickActions'
-import { AppIcon } from '../../components/appIcon'
+import { NewMenu, QuickActions } from '../../components/dashboard/quickActions'
 import { useAuth } from '../../auth/authContext'
 import { useRoles } from './administration/roles/rolesContext'
 import {
@@ -38,13 +36,6 @@ import {
   SAMPLE_TREND,
   snapshotFor,
 } from './financeSample'
-
-// #region Helpers
-
-/** Financial overview sides: the profit column takes a third, the cash in / cash out rows the rest. */
-const PROFILE_COLS: Record<number, string> = { 2: 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' }
-
-// #endregion
 
 // #region Page
 
@@ -55,6 +46,8 @@ export function Dashboard() {
 
   // the dashboard is open to everyone, each widget needs its own permission (set on the Roles page)
   const show = (widget: string) => can('dashboard', 'view', widget)
+  // Dashboard -> View itself: without it the page shows only the welcome line and the quick actions
+  const canViewDashboard = can('dashboard', 'view')
   const showCash = show('cash')
   const showReceivables = show('receivables')
   const showPayables = show('payables')
@@ -75,32 +68,21 @@ export function Dashboard() {
   // each figure only when the role may see it
   /** keeps the figures the role may see */
   const visible = (list: (SnapshotTile | false)[]) => list.filter((x): x is SnapshotTile => !!x)
-  // cash in: what we earned this month, what customers still owe us, and what they actually paid
+  // cash in: what we earned this month, and what customers still owe us
   const inTiles = visible([
     showProfit && {
       key: 'revenue',
       label: 'Revenue',
-      icon: 'trending-up',
-      color: '#3f6ad8',
+      info: 'Everything billed to customers this month, whether they have paid yet or not.',
       amount: t.revenue,
       change: { value: t.revenueChange, label: 'vs last month' },
     },
     showReceivables && {
       key: 'receivables',
       label: 'Receivables',
-      icon: 'banknote-arrow-down',
-      color: '#3ac47d',
+      info: 'Invoices customers have not paid yet. "Overdue" is the part past its due date.',
       amount: snap.receivables,
       detail: { amount: snap.receivablesOverdue, label: 'overdue', tone: 'risk' as const },
-    },
-    // the cash that actually arrived from customers (revenue is what was billed, paid or not)
-    showReceivables && {
-      key: 'collected',
-      label: 'Collected this month',
-      icon: 'hand-coins',
-      color: '#30b1a8',
-      amount: t.collectedThisMonth,
-      detail: { amount: t.receivedToday, label: 'received today', tone: 'good' as const },
     },
   ])
   // cash out: what we spent this month, what we still owe suppliers, and taxes / contributions owed
@@ -108,16 +90,15 @@ export function Dashboard() {
     showProfit && {
       key: 'expenses',
       label: 'Expenses',
-      icon: 'credit-card',
-      color: '#d92550',
+      info: 'The costs of running the business this month, such as salaries, rent, stock and services.',
       amount: t.expenses,
-      change: { value: t.expensesChange, label: 'vs last month', upIs: 'bad' as const },
+      // neutral: spending more is not always bad (e.g. buying stock to sell), so the change stays grey
+      change: { value: t.expensesChange, label: 'vs last month', upIs: 'neutral' as const },
     },
     showPayables && {
       key: 'payables',
       label: 'Payables',
-      icon: 'banknote-arrow-up',
-      color: '#f7b924',
+      info: 'Supplier bills the business has not paid yet, and how much of them falls due soon.',
       amount: snap.payables,
       detail: {
         amount: snap.billsDue,
@@ -129,131 +110,117 @@ export function Dashboard() {
     showPayables && {
       key: 'statutory',
       label: 'Tax & statutory due',
-      icon: 'scale',
-      color: '#794c8a',
+      info: 'Taxes and contributions held for TRA and other bodies (e.g. VAT, PAYE, SDL, NSSF): money that is not yours to spend.',
       amount: t.statutoryOwed,
       detail: {
         amount: t.statutoryNextDue,
-        label: `due by ${(dayjs().date() <= 20 ? dayjs().date(20) : dayjs().add(1, 'month').date(20)).format('D MMM')}`,
+        label: `due ${(dayjs().date() <= 20 ? dayjs().date(20) : dayjs().add(1, 'month').date(20)).format('D MMM')}`,
         tone: 'attention' as const,
       },
     },
   ])
 
 
-  // the profit panel shows when the role may see profit or cash (it hides itself otherwise)
-  const hasProfitPanel = showProfit || showCash
-  // both rows use the same number of slots, so Revenue sits over Expenses and Receivables over Payables
-  const rowSlots = Math.max(inTiles.length, outTiles.length)
-  const nothing = inTiles.length === 0 && outTiles.length === 0 && !hasProfitPanel && !showTrend
+  // business health: this month's net profit and the cash held right now
+  const net = t.revenue - t.expenses
+  const loss = net < 0
+  const keyTiles = visible([
+    showProfit && {
+      key: 'profit',
+      // a loss reads "Net loss: TZS 3,000,000" in red (the word says it is a loss, so no minus sign)
+      label: loss ? 'Net loss' : 'Net profit',
+      info: loss
+        ? 'Expenses were higher than revenue this month: the business spent more than it earned.'
+        : 'Revenue minus expenses this month: what the business earned after paying its costs.',
+      amount: Math.abs(net),
+      valueTone: loss ? ('bad' as const) : ('good' as const),
+      // the headline number of the whole dashboard: the largest amount
+      size: 'hero' as const,
+      // no percentage against a zero last month (it would be meaningless)
+      ...(t.lastMonthProfit !== 0
+        ? {
+            change: {
+              value: ((net - t.lastMonthProfit) / Math.abs(t.lastMonthProfit)) * 100,
+              label: 'vs last month',
+            },
+          }
+        : { hint: 'No comparison with last month' }),
+    },
+    showCash && {
+      key: 'cash',
+      label: 'Cash & bank',
+      info: 'Money available right now in your bank and mobile-money accounts and in cash on hand. "Months of cover" is how long it would pay this month\'s expenses.',
+      // the second key figure: one step smaller than Net profit, one step larger than the rest
+      size: 'large' as const,
+      amount: t.cash,
+      // how long the cash would last at this month's spending (cash ÷ monthly expenses), e.g. "2.0 months"
+      stat:
+        t.expenses > 0
+          ? { value: `${(t.cash / t.expenses).toFixed(1)} months`, label: 'of cover' }
+          : undefined,
+      // shown only when there are no expenses to measure against
+      change: t.expenses > 0 ? undefined : { value: t.cashChange, label: 'this month' },
+    },
+  ])
 
-  /** A "Cash in" / "Cash out" row: a small coloured label (green in, red out), then its figures side by side. */
-  const flowRow = (label: string, direction: 'in' | 'out', list: SnapshotTile[]) => (
-    <>
-      {/* the same 24px side margin and 12px top margin as the profit column, so both sides' labels line up */}
-      <span
-        className={`block px-6 pt-3 text-[11px] font-semibold uppercase tracking-[0.06em] ${
-          direction === 'in' ? 'text-emerald-600' : 'text-red-500'
-        }`}
-      >
-        {label}
-      </span>
-      <FinanceSnapshot tiles={list} slots={rowSlots} className="flex-1" />
-    </>
-  )
-  // the right side of the card: a Cash in row and a Cash out row, only the ones the role may see
-  const flowRows = (
-    [
-      inTiles.length > 0 && { key: 'in', node: flowRow('Cash in', 'in', inTiles) },
-      outTiles.length > 0 && { key: 'out', node: flowRow('Cash out', 'out', outTiles) },
-    ] as ({ key: string; node: ReactNode } | false)[]
-  ).filter((c): c is { key: string; node: ReactNode } => !!c)
+  const nothing = keyTiles.length === 0 && inTiles.length === 0 && outTiles.length === 0 && !showTrend
+  const anyFigures = keyTiles.length + inTiles.length + outTiles.length > 0
 
-  // the Financial overview card's two sides: how we are doing (left) | the cash in / cash out rows (right)
-  const profileCols = (
-    [
-      hasProfitPanel && {
-        key: 'profit',
-        node: (
-          <ProfitPanel
-            bare
-            className="h-full"
-            profit={showProfit ? t : undefined}
-            cash={showCash ? { balance: t.cash, change: t.cashChange } : undefined}
-          />
-        ),
-      },
-      flowRows.length > 0 && {
-        key: 'flows',
-        node: (
-          <div className="flex flex-1 flex-col">
-            {flowRows.map((row, i) => (
-              <div key={row.key} className="relative flex flex-1 flex-col">
-                {/* a floating line between the Cash in and Cash out rows (it stops short of the sides) */}
-                {i > 0 && <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px bg-slate-200/70" />}
-                {row.node}
-              </div>
-            ))}
-          </div>
-        ),
-      },
-    ] as ({ key: string; node: ReactNode } | false)[]
-  ).filter((c): c is { key: string; node: ReactNode } => !!c)
-
-  return (
+  /** The page frame: the title, the welcome line, and "+ New" (it hides itself when the role may create nothing). */
+  const frame = (children: React.ReactNode) => (
     <DashboardLayout
       title="Dashboard"
       breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Dashboard' }]}
       subtitle={
+        // "Welcome Back", the user's full name, and what the page shows
         <>
-          Welcome Back{'  '}
-          <span className="text-sm font-medium text-[color-mix(in_srgb,var(--app-brand)_78%,black)]">{user?.name}</span>
-          !
+          Welcome Back,{' '}
+          <span className="text-[15px] font-medium text-[color-mix(in_srgb,var(--app-brand)_78%,black)]">{user?.name}</span>!
+          {canViewDashboard ? " Here's how your business is doing today." : ' Here are the things you can do.'}
         </>
       }
+      actions={<NewMenu />}
     >
+      {children}
+    </DashboardLayout>
+  )
+
+  // without Dashboard -> View: only the welcome line and the quick actions the role may use (or the page list when
+  // there are none)
+  if (!canViewDashboard) return frame(<QuickActions standalone fallback={<HomeFallback />} />)
+
+  return frame(
+    <>
       {/* a role with no dashboard widgets */}
       {nothing && <HomeFallback />}
 
       <div className="space-y-4">
-        {/* 1. the Financial overview card: how we are doing, cash in, cash out */}
-        {profileCols.length > 0 && (
-          // one card for the whole row: header on top, the profit figures on the left, what is owed on the right
-          <section
-            aria-labelledby="financial-overview"
-            className="overflow-hidden rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]"
-          >
-            {/* the header strip: plain white like the rest of the card, with normal dark text (no line underneath) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-6 py-1.5">
-              <div className="flex min-w-0 items-center gap-2">
-                {/* a pie chart: the whole money picture at a glance, on its own in the theme colour */}
-                <AppIcon name="chart-pie" size={17} strokeWidth={1.5} className="shrink-0 text-brand" />
-                <h2 id="financial-overview" className="text-[15px] font-semibold text-slate-800">
-                  Financial overview
-                </h2>
-              </div>
-              <span className="flex shrink-0 items-center gap-1.5 text-xs text-slate-500">
-                <AppIcon name="calendar" size={14} />
-                Balance as of
-                <span className="font-semibold text-slate-700">{dayjs().format('D MMM YYYY')}</span>
-              </span>
-            </div>
-            {/* how we are doing | a Cash in row over a Cash out row (stacked on small screens) */}
-            <div className={`grid ${PROFILE_COLS[profileCols.length] ?? ''}`}>
-              {profileCols.map((col, i) => (
-                <div key={col.key} className="relative flex min-w-0 flex-col">
-                  {/* a floating divider between the profit column and the rows: it stops short of the card's top
-                      and bottom edges (a short horizontal line between the stacked blocks on small screens) */}
-                  {i > 0 && (
-                    <span
-                      aria-hidden="true"
-                      // z-10: drawn above the white tiles next to it, which would otherwise cover most of it
-                      className="pointer-events-none absolute z-10 bg-slate-200 max-lg:inset-x-5 max-lg:top-0 max-lg:h-px lg:inset-y-3 lg:left-0 lg:w-px"
-                    />
-                  )}
-                  {col.node}
-                </div>
-              ))}
+        {/* 1. the Financial overview: three separate widgets (no visible heading) */}
+        {anyFigures && (
+          <section aria-label="Financial overview">
+            {/* Business Health | Cash in | Cash out: side by side on wide screens, one under another on smaller ones */}
+            <div className="flex flex-col gap-4 xl:flex-row">
+              {/* widths: Business Health 2.5 and Cash out 3.3 (a touch more than their number of figures, Cash in 2), so
+                  the larger Net profit amount and Cash out's longer notes ("4,200,000 due this week") fit on one line */}
+              {/* icons: a pie chart (the big picture), money coming in (arrow down), money going out (arrow up);
+                  each note says what the card holds, and the first one carries the period */}
+              <SummaryCard
+                title="Business Health"
+                icon="chart-pie"
+                note={`${dayjs().format('MMMM YYYY')} to date`}
+                tone="brand"
+                tiles={keyTiles}
+                grow={2.5}
+              />
+              <SummaryCard title="Cash In" icon="banknote-arrow-down" note="Earned, and owed to us" tone="in" tiles={inTiles} />
+              <SummaryCard
+                title="Cash Out"
+                icon="banknote-arrow-up"
+                note="Spent, and owed by us"
+                tone="out"
+                tiles={outTiles}
+                grow={3.3}
+              />
             </div>
           </section>
         )}
@@ -270,7 +237,7 @@ export function Dashboard() {
         {/* 3. background: the six-month trend, full width so its lines are easy to read */}
         {showTrend && <TrendChart data={SAMPLE_TREND} />}
       </div>
-    </DashboardLayout>
+    </>,
   )
 }
 

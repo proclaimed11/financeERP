@@ -33,7 +33,7 @@ import { JournalPreview } from './disbursementDialog'
 import { writeOffFor } from '../collections/writeOffStore'
 import type { WriteOffEntry } from '../collections/collectionsData'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 type PaymentRow = LoanPayment & { penalty: number; interest: number; principal: number; applied: string }
 type PenaltyRow = PenaltyRecord & { paidStatus: 'Paid' | 'Partly paid' | 'Unpaid' }

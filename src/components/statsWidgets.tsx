@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  STAT WIDGET: the small number tile at the top of list pages (e.g. "Total Users 12")
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link StatWidget}: a page passes a label, value, icon and colour (plus an optional change or hint)
+ *   2. {@link shorten} / {@link sizeFor}: long numbers are shortened (10M) or shrunk to fit
+ *   3. The tile shows a header band with the label and change, then the icon, value and a short note
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from './appIcon'
 import { Card, Skeleton } from '@mantine/core'
 
@@ -27,6 +43,9 @@ type StatWidgetProps = {
   loading?: boolean
 }
 
+// #region Number helpers
+
+/** A change like 12.5%. */
 const formatChange = (change: number) => `${Math.abs(change).toFixed(1)}%`
 
 // the number is shortened only when the full text is too long for the card
@@ -60,6 +79,11 @@ function shorten(text: string): { num: string; unit: string } {
 const sizeFor = (text: string) =>
   text.length > 16 ? 'text-[14px]' : text.length > 12 ? 'text-[16px]' : text.length > 8 ? 'text-[19px]' : 'text-[21px]'
 
+// #endregion
+
+// #region Widget
+
+/** One stat tile. */
 export function StatWidget({
   value,
   label,
@@ -104,7 +128,7 @@ export function StatWidget({
            <Tag
         type={onClick ? 'button' : undefined}
         onClick={onClick}
-        className={`flex w-full flex-col gap-1 px-3 py-2 text-left ${
+        className={`flex w-full flex-col gap-2 px-3 py-3 text-left ${
           onClick
             ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-300'
             : ''
@@ -126,8 +150,8 @@ export function StatWidget({
             {/* the label across the top of the tile, full width */}
             {/* a very faint line separates the label from the figures below */}
             {/* -mx-3 / px-3: the line reaches both edges of the tile while the text keeps its inset */}
-            {/* a greyish-white header band: -mt-2.5 / -mx-3 reach the tile's top and side edges */}
-            <div className="-mx-3 -mt-2 flex items-center justify-between gap-2 rounded-t-md border-b border-slate-100 bg-[#fdfdfe] px-3 pb-1 pt-1 leading-tight">
+            {/* a greyish-white header band: -mt-3 / -mx-3 reach the tile's top and side edges */}
+            <div className="-mx-3 -mt-3 flex items-center justify-between gap-2 rounded-t-md border-b border-slate-100 bg-[#fdfdfe] px-3 pb-1.5 pt-1.5 leading-tight">
               <span className="min-w-0 truncate text-[13px] text-slate-700">{label}</span>
               {/* the change, as plain coloured text in the top right corner */}
               {hasChange && (
@@ -199,3 +223,5 @@ export function StatWidget({
     </Card>
   )
 }
+
+// #endregion

@@ -3,12 +3,29 @@
 
 html {
   /* every rem size (Mantine and Tailwind) scales from this; was 14.29px, about 5% smaller now */
-  font-size: 15.3px;
+  font-size: 15.1px;
+  /* tabular figures: every digit the same width, so amounts in columns line up like a bank statement */
+  font-variant-numeric: tabular-nums;
+  /* Inter's lowercase letters are about 12% taller than the previous font's (Source Sans 3), which made everything
+     look bigger; this draws every text size (rem and px alike) at the previous letter height, so pages keep their
+     size and only the font's look changes */
+  font-size-adjust: 0.49;
+}
+
+/* form fields and buttons get their own font from the browser, so they take the same adjustment explicitly */
+button,
+input,
+select,
+textarea {
+  font-size-adjust: inherit;
 }
 
 @theme {
-  --font-sans: 'Source Sans 3 Variable', sans-serif;
-  --font-heading: 'Source Sans 3 Variable', sans-serif;
+  --font-sans: 'Inter Variable', sans-serif;
+  --font-heading: 'Inter Variable', sans-serif;
+  /* the content cards' shadow (class "shadow-card"), set once for every page: a gentle lift
+     (was 0 10px 30px at 12%, a large soft cloud; then 0 4px 14px at 7%, then 0 6px 20px at 9%) */
+  --shadow-card: 0 8px 24px rgba(76, 87, 125, 0.11);
 }
 
 @theme inline {
@@ -43,7 +60,8 @@ html {
   position: relative;
   isolation: isolate;
   --botanical-accent: var(--app-brand);
-  --botanical-light: color-mix(in srgb, var(--botanical-accent) 16%, white);
+  /* the pattern's colour: a faint tint of the theme colour (9%, was 16%), so the decoration stays in the background */
+  --botanical-light: color-mix(in srgb, var(--botanical-accent) 9%, white);
 }
 
 .botanical-header-skin::before {
@@ -187,57 +205,6 @@ html {
   z-index: 1;
 }
 
-
-/* alternative header background: contour lines drawn with an SVG noise filter, chosen in Theme Settings */
-.texture-header-skin {
-  position: relative;
-  isolation: isolate;
-}
-
-/* The contour lines come from the SVG below. They used to be painted white on a white band, so they were
-   invisible; now the SVG is a stencil (mask) over a light tint of the brand color, so the lines show and
-   follow the palette. Shared by the real header and the preview tile in Theme Settings */
-.texture-header-skin::before,
-.texture-pattern {
-  background-color: #ffffff;
-}
-
-.texture-header-skin::after,
-.texture-pattern::after {
-  --texture-brand: var(--texture-preview-brand, var(--app-brand));
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  background-color: color-mix(in srgb, var(--texture-brand) 26%, white);
-  mask-repeat: no-repeat;
-  mask-size: 100% 100%;
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Cfilter id='c' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.011 0.005' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2.6 0 0 0 -0.8'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9 0 0 0 0 0 .9'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23c)'/%3E%3C/svg%3E");
-}
-
-.texture-header-skin::before,
-.texture-header-skin::after {
-  position: absolute;
-  z-index: 0;
-  pointer-events: none;
-  content: "";
-  inset: 0 0 auto;
-  height: 124px;
-}
-
-/* the preview tile in Theme Settings */
-.texture-pattern {
-  position: relative;
-  overflow: hidden;
-}
-
-.texture-pattern::after {
-  inset: 0;
-}
-
-.texture-header-skin > * {
-  position: relative;
-  z-index: 1;
-}
 
 /* alternative header background: a fine dot grid in the brand tint, strong at the sides and fading
    towards the middle so the title stays on clean white, chosen in Theme Settings */
@@ -424,9 +391,9 @@ html {
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
-/* the icon in the theme colour (wins over the row's text colour) */
+/* the icon in a neutral dark grey (not the theme colour; only the current page's chip uses the theme colour) */
 .sidebar-icon-box:not(.sidebar-icon-box--active) svg {
-  color: var(--app-brand);
+  color: #475569;
   opacity: 1;
 }
 
@@ -444,8 +411,8 @@ html {
 }
 
 [data-sidebar='dark'] .sidebar-icon-box:not(.sidebar-icon-box--active) svg {
-  /* a calm tint, mostly soft grey-blue with a little theme colour, so nothing glows on the dark chip */
-  color: color-mix(in srgb, var(--app-brand) 25%, #cbd5e1);
+  /* a calm soft grey-blue, with no theme colour (only the current page's chip uses it) */
+  color: #cbd5e1;
 }
 
 [data-sidebar='dark'] .group:hover .sidebar-icon-box:not(.sidebar-icon-box--active) {

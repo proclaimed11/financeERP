@@ -1,5 +1,23 @@
+/**
+ * ==========================================================================================
+ *  THEME PALETTES: the colour themes offered in Theme Settings (Green, Blue, Deep Pink, Deep Teal)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link themePalettes}: each theme's ten shades, from palest (0) to darkest (9); shade 6 is the main colour
+ *   2. {@link isPaletteId}: checks a saved choice is still a real theme
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import type { MantineColorsTuple } from '@mantine/core'
 
+// #region Palettes
+
+/** The id of a colour theme. */
 export type PaletteId = 'green' | 'deep-blue' | 'deep-pink' | 'deep-teal'
 
 export type ThemePalette = {
@@ -28,20 +46,23 @@ export const themePalettes: ThemePalette[] = [
     ],
   },
   {
+    // the id stays 'deep-blue' so a saved choice still works; the shades are lighter than the original deep blue
+    // (the main colour, shade 6, was #2458bd, then #2563eb, now #3b82f6: soft and light; any lighter and white text
+    // on buttons would be too hard to read)
     id: 'deep-blue',
-    name: 'Deep Blue',
-    description: 'A deep blue theme',
+    name: 'Blue',
+    description: 'A soft, light blue theme',
     shades: [
-      '#e8f0fe',
-      '#d2e1fc',
-      '#a6c4f7',
-      '#79a6f1',
-      '#4d89eb',
-      '#306fdb',
-      '#2458bd',
-      '#1c4698',
-      '#153574',
-      '#0e244f',
+      '#f3f8ff',
+      '#e6f0fe',
+      '#cfe1fd',
+      '#a9cafb',
+      '#7cb0f8',
+      '#5596f6',
+      '#3b82f6',
+      '#2f6fe0',
+      '#285cc0',
+      '#1e4596',
     ],
   },
   {
@@ -80,6 +101,13 @@ export const themePalettes: ThemePalette[] = [
   },
 ]
 
+// #endregion
+
+// #region Checks
+
+/** True when a saved value is one of the themes above. */
 export function isPaletteId(value: string | null): value is PaletteId {
   return themePalettes.some((palette) => palette.id === value)
 }
+
+// #endregion

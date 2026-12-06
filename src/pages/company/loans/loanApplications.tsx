@@ -248,7 +248,7 @@ export function LoanApplications() {
       </div>
 
       {/* row 2: table in a plain card */}
-      <div className="mt-4 rounded-md bg-white p-4 shadow-[0_10px_30px_rgba(76,87,125,0.12)]">
+      <div className="mt-4 rounded-md bg-white p-4 shadow-card">
         {listQuery.error && (
           <Alert color="red" variant="light" icon={<AppIcon name="circle-x" />} mb="md">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,8 +1,27 @@
-import { AppIcon } from '../../../../components/appIcon'
+/**
+ * ==========================================================================================
+ *  USERS PAGE: the company's staff accounts, read from and saved to the real backend
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link UsersPage}: loads the users and roles ({@link useCompanyUsers}, {@link useCompanyRoles})
+ *   2. Stat widgets and a table with All / Active / Inactive tabs; clicking a row opens {@link UserDrawerBody}
+ *   3. New user: {@link UserDialog} sends an invitation email; the user sets their own password
+ *   4. Edit: saves the details, then the role if it changed; Activate / Deactivate; Resend invitation
+ *      (for users who have not set their password yet)
+ *   5. Safety: you cannot deactivate yourself or the last active Admin ({@link blockReason})
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
+import { AppIcon } from '../../../../components/appIcon'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
 import { StatWidget } from '../../../../components/statsWidgets'
 import { PageState } from '../../../../components/pageState'
@@ -11,41 +30,52 @@ import { CustomTabs } from '../../../../components/customTabs'
 import { ContractConfirmDialog } from '../../loans/contractDialogs'
 import { initials } from '../../applicants/applicantsData'
 import { useAuth } from '../../../../auth/authContext'
-import { useApiRoles, useApiUsers, useUserMutations, toUser, userBody } from '../../../../api/users'
-import { ResetPasswordDialog, UserDialog, type UserInput } from './userDialogs'
-import { ROLE_STYLE, activityFor, roleStyle, type User } from './usersData'
+import { toCompanyUser, useCompanyRoles, useCompanyUserMutations, useCompanyUsers } from '../../../../api/users'
+import { UserDialog, type UserInput } from './userDialogs'
+import { ROLE_STYLE, roleStyle, type CompanyUser } from './usersData'
 import { usePageAccess } from '../../../auth/usePageAccess'
 import { Can } from '../../../auth/requirePermission'
-import { useMinPasswordLength } from '../../../../api/security'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+// #region Page settings
 
+/** The white card around the table. */
+const CARD = 'rounded-md bg-white shadow-card'
+
+/** The table tabs. */
 type TabKey = 'all' | 'active' | 'inactive'
+/** A banner above the table after an action. */
 type Notice = { text: string; color: 'green' | 'blue' | 'red' } | null
-type DialogState =
-  | { kind: 'create' }
-  | { kind: 'edit' | 'password' | 'status' | 'twofa' | 'delete'; id: number }
-  | null
+/** Which dialog is open, and for which user. */
+type DialogState = { kind: 'create' } | { kind: 'edit' | 'status' | 'resend'; id: string } | null
 
+/** The empty-table text of each tab. */
 const TAB_EMPTY: Record<TabKey, string> = {
   all: 'No users yet',
   active: 'No active users',
   inactive: 'No inactive users',
 }
 
+/** A readable message from an error. */
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback)
 
-/* ---------- small pieces ---------- */
+/** A date like "Dec 6, 2026", or a dash. */
+const dateText = (iso: string) => (iso ? dayjs(iso).format('MMM D, YYYY') : '—')
 
+// #endregion
+
+// #region Small pieces
+
+/** One label / value line in the drawer. */
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4 border-b border-gray-100 py-2.5 text-sm">
       <span className="text-gray-500">{label}</span>
-      <span className="text-right font-medium text-gray-800">{value}</span>
+      <span className="text-right font-medium text-gray-800">{value || '—'}</span>
     </div>
   )
 }
 
+/** A small section heading in the drawer. */
 function SectionTitle({ children }: { children: string }) {
   return (
     <Text size="sm" fw={600} mb={4}>
@@ -54,29 +84,32 @@ function SectionTitle({ children }: { children: string }) {
   )
 }
 
-function RoleBadge({ role }: { role: User['role'] }) {
-  if (!role) {
-    return (
-      <Badge variant="light" color="yellow" radius="sm" size="sm">
-        No role
+/** The role badge (yellow "No role" when missing). */
+function RoleBadge({ role }: { role: string | null }) {
+  return (
+    <Badge variant="light" color={role ? roleStyle(role).color : 'yellow'} radius="sm" size="sm">
+      {role ?? 'No role'}
+    </Badge>
+  )
+}
+
+/** Active / Inactive, plus "Invite pending" for a user who has not set a password yet. */
+function StatusBadges({ user: u }: { user: CompanyUser }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      <Badge variant="light" color={u.active ? 'green' : 'gray'} radius="sm" size="sm">
+        {u.active ? 'Active' : 'Inactive'}
       </Badge>
-    )
-  }
-  return (
-    <Badge variant="light" color={roleStyle(role).color} radius="sm" size="sm">
-      {role}
-    </Badge>
+      {!u.verified && (
+        <Badge variant="outline" color="orange" radius="sm" size="sm">
+          Invite pending
+        </Badge>
+      )}
+    </div>
   )
 }
 
-function StatusBadge({ active }: { active: boolean }) {
-  return (
-    <Badge variant="light" color={active ? 'green' : 'gray'} radius="sm" size="sm">
-      {active ? 'Active' : 'Inactive'}
-    </Badge>
-  )
-}
-
+/** A round avatar with the user's initials. */
 function Avatar({ name, size = 'h-8 w-8 text-xs' }: { name: string; size?: string }) {
   return (
     <div className={`flex shrink-0 items-center justify-center rounded-full bg-brand-subtle font-medium text-brand-dark ${size}`}>
@@ -85,24 +118,27 @@ function Avatar({ name, size = 'h-8 w-8 text-xs' }: { name: string; size?: strin
   )
 }
 
-const lastSeen = (u: User) => (u.lastLogin ? dayjs(u.lastLogin).format('MMM D, YYYY') : 'Never')
+// #endregion
 
-/* ---------- user drawer ---------- */
+// #region User drawer
 
+/** The props of the drawer. */
 type DrawerProps = {
-  user: User
+  user: CompanyUser
   blocked: string | null
-  onEdit: (u: User) => void
-  onReset: (u: User) => void
-  onStatus: (u: User) => void
+  onEdit: (u: CompanyUser) => void
+  onStatus: (u: CompanyUser) => void
+  onResend: (u: CompanyUser) => void
 }
 
-function UserDrawerBody({ user: u, blocked, onEdit, onReset, onStatus }: DrawerProps) {
+/** The details of one user, with their actions. */
+function UserDrawerBody({ user: u, blocked, onEdit, onStatus, onResend }: DrawerProps) {
   const tiles = [
     { label: 'Role', value: u.role ?? 'Not assigned' },
-    { label: 'Two-factor', value: u.twoFactor ? 'On' : 'Off' },
-    { label: 'Last sign-in', value: lastSeen(u) },
+    { label: 'Position', value: u.position || '—' },
+    { label: 'Invitation', value: u.verified ? 'Accepted' : 'Pending' },
   ]
+  const place = [u.district, u.region, u.country].filter(Boolean).join(', ')
 
   return (
     <div className="space-y-6">
@@ -110,17 +146,17 @@ function UserDrawerBody({ user: u, blocked, onEdit, onReset, onStatus }: DrawerP
         <Avatar name={u.name} size="h-14 w-14 text-lg" />
         <div className="min-w-0">
           <div className="text-base font-medium text-gray-800">{u.name}</div>
-          <div className="text-xs text-gray-500">@{u.username}</div>
+          <div className="text-xs text-gray-500">{u.email}</div>
           <div className="mt-1.5 flex flex-wrap gap-2">
             <RoleBadge role={u.role} />
-            <StatusBadge active={u.active} />
+            <StatusBadges user={u} />
           </div>
         </div>
       </div>
 
-      {!u.role && (
-        <Alert color="yellow" variant="light" icon={<AppIcon name="triangle-alert" />}>
-          <Text size="sm">This user has no role, so they cannot do anything yet. Edit the user to assign one.</Text>
+      {!u.verified && (
+        <Alert color="orange" variant="light" icon={<AppIcon name="mail" />}>
+          <Text size="sm">This user has not accepted the invitation yet, so they cannot sign in. You can send it again.</Text>
         </Alert>
       )}
 
@@ -135,31 +171,11 @@ function UserDrawerBody({ user: u, blocked, onEdit, onReset, onStatus }: DrawerP
 
       <div>
         <SectionTitle>User details</SectionTitle>
-        <Field label="Username" value={u.username} />
-        <Field label="Email" value={u.email || '—'} />
-        <Field label="Phone" value={u.phone || '—'} />
-        <Field label="Approval level" value={u.role ? roleStyle(u.role).level : '—'} />
-        <Field label="Created" value={u.created ? dayjs(u.created).format('MMM D, YYYY') : '—'} />
-      </div>
-
-      <div>
-        <SectionTitle>Recent activity</SectionTitle>
-        <ul className="mt-3 space-y-4">
-          {activityFor(u).map((e, i) => (
-            <li key={`${e.title}-${i}`} className="flex gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500">
-                <AppIcon name={e.icon} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex justify-between gap-3">
-                  <span className="text-sm font-medium text-gray-800">{e.title}</span>
-                  <span className="shrink-0 text-xs text-gray-400">{dayjs(e.date).format('MMM D, YYYY')}</span>
-                </div>
-                <div className="text-xs text-gray-500">{e.detail}</div>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <Field label="Email" value={u.email} />
+        <Field label="Phone" value={u.phone} />
+        <Field label="Location" value={place} />
+        <Field label="Approval level" value={u.role ? roleStyle(u.role).level : ''} />
+        <Field label="Created" value={dateText(u.created)} />
       </div>
 
       {blocked && (
@@ -168,18 +184,16 @@ function UserDrawerBody({ user: u, blocked, onEdit, onReset, onStatus }: DrawerP
         </Alert>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        <Can area="administration" page="users" action="edit">
+      <Can area="administration" page="users" action="edit">
+        <div className="flex flex-wrap gap-2">
           <Button size="xs" leftSection={<AppIcon name="pencil" />} onClick={() => onEdit(u)}>
             Edit
           </Button>
-        </Can>
-        <Can area="administration" page="users" action="edit">
-          <Button size="xs" variant="default" leftSection={<AppIcon name="key-round" />} onClick={() => onReset(u)}>
-            Reset password
-          </Button>
-        </Can>
-        <Can area="administration" page="users" action="edit">
+          {!u.verified && (
+            <Button size="xs" variant="default" leftSection={<AppIcon name="send" />} onClick={() => onResend(u)}>
+              Resend invitation
+            </Button>
+          )}
           <Button
             size="xs"
             color={u.active ? 'red' : undefined}
@@ -190,29 +204,30 @@ function UserDrawerBody({ user: u, blocked, onEdit, onReset, onStatus }: DrawerP
           >
             {u.active ? 'Deactivate' : 'Activate'}
           </Button>
-        </Can>
-      </div>
+        </div>
+      </Can>
     </div>
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
 
+// #region Page
+
+/** The Users page. */
 export function UsersPage() {
   const [params, setParams] = useSearchParams()
   const { user: me } = useAuth()
 
-  const usersQuery = useApiUsers()
-  const rolesQuery = useApiRoles()
-  const minLength = useMinPasswordLength()
-  const { create, update, remove } = useUserMutations()
+  const usersQuery = useCompanyUsers()
+  const rolesQuery = useCompanyRoles()
+  const { create, update, setRole, setActive, resendInvitation } = useCompanyUserMutations()
 
   const [tab, setTab] = useState<TabKey>('all')
   const [dialog, setDialog] = useState<DialogState>(null)
   const [notice, setNotice] = useState<Notice>(null)
-  // an error from the API shown inside the open dialog
   const [dialogError, setDialogError] = useState<string | null>(null)
-  const { canCreate, canEdit, canDelete } = usePageAccess('administration', 'users')
+  const { canCreate, canEdit } = usePageAccess('administration', 'users')
 
   // success banners fade away on their own
   useEffect(() => {
@@ -221,96 +236,60 @@ export function UsersPage() {
     return () => clearTimeout(t)
   }, [notice])
 
-  const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data])
-  const roleNames = roles.filter((r) => r.isActive).map((r) => r.name)
+  const roles = useMemo(() => (rolesQuery.data ?? []).map((r) => ({ id: r.id, name: r.roleName })), [rolesQuery.data])
   const roleOptions = roles.map((r) => ({ value: r.name, label: r.name }))
-
-  // the real rows of the users table
-  const users = useMemo<User[]>(
-    () => (usersQuery.data ?? []).map((raw) => toUser(raw, roles)),
-    [usersQuery.data, roles],
-  )
+  const users = useMemo(() => (usersQuery.data ?? []).map(toCompanyUser), [usersQuery.data])
 
   const active = users.filter((u) => u.active)
   const inactive = users.filter((u) => !u.active)
-  const noRole = users.filter((u) => !u.role)
-  const tabData: Record<TabKey, User[]> = { all: users, active, inactive }
+  const pending = users.filter((u) => !u.verified)
+  const tabData: Record<TabKey, CompanyUser[]> = { all: users, active, inactive }
 
-  // here `color` is the icon color
+  // `color` is the icon colour
   const stats = [
     { label: 'Total Users', value: users.length, icon: 'users', color: '#45bdfc' },
     { label: 'Active Users', value: active.length, icon: 'circle-check', color: 'var(--app-brand)' },
     { label: 'Inactive Users', value: inactive.length, icon: 'circle-x', color: '#ef4444' },
-    { label: 'Two-factor On', value: users.filter((u) => u.twoFactor).length, icon: 'shield', color: '#8e44ad' },
+    { label: 'Invites Pending', value: pending.length, icon: 'mail', color: '#f59e0b' },
   ]
 
-  const isMe = (u: User) => !!me && u.username === me.username
+  const isMe = (u: CompanyUser) => !!me && (u.id === me.userId || u.email.toLowerCase() === me.email.toLowerCase())
   const activeAdmins = active.filter((u) => u.role === 'Admin')
 
-  // you cannot deactivate yourself or the last active Admin
-  const blockReason = (u: User): string | null => {
+  /** Why a user cannot be deactivated (yourself, or the last active Admin), or null. */
+  const blockReason = (u: CompanyUser): string | null => {
     if (isMe(u)) return 'You cannot deactivate your own account.'
-    if (u.role === 'Admin' && u.active && activeAdmins.length <= 1) {
-      return 'This is the last active Admin, so it cannot be deactivated.'
-    }
+    if (u.role === 'Admin' && u.active && activeAdmins.length <= 1) return 'This is the last active Admin, so it cannot be deactivated.'
     return null
   }
 
-  // the same protection for delete, and a user who already signed in has history in the audit trail
-  const deleteBlock = (u: User): string | null => {
-    if (isMe(u)) return 'You cannot delete your own account.'
-    if (u.role === 'Admin' && activeAdmins.length <= 1 && u.active) return 'This is the last active Admin, so it cannot be deleted.'
-    return null
-  }
-
-  // /users?user=2 opens the drawer for user 2
+  // /users?user=<id> opens the drawer for that user
   const userParam = params.get('user')
-  const selected = userParam ? (users.find((u) => String(u.id) === userParam) ?? null) : null
-  const openView = (id: number) => setParams({ user: String(id) }, { replace: true })
+  const selected = userParam ? (users.find((u) => u.id === userParam) ?? null) : null
+  const openView = (id: string) => setParams({ user: id }, { replace: true })
   const closeView = () => setParams({}, { replace: true })
 
   const dialogUser = dialog && dialog.kind !== 'create' ? users.find((u) => u.id === dialog.id) : undefined
 
+  /** Opens a dialog with no old error. */
   const open = (next: DialogState) => {
     setDialogError(null)
     setDialog(next)
   }
 
-  /* ---------- actions, each one calls the API ---------- */
-
+  /** New user: invite; Edit: save the details, then the role if it changed. */
   const save = async (input: UserInput) => {
-    const roleId = roles.find((r) => r.name === input.role)?.id ?? null
     setDialogError(null)
-
+    const { roleId, phone, position, ...rest } = input
+    const details = { ...rest, phoneNumber: phone, companyPosition: position }
     try {
       if (dialog?.kind === 'create') {
-        await create.mutateAsync({
-          username: input.username,
-          firstName: input.firstName,
-          middleName: input.middleName,
-          lastName: input.lastName,
-          email: input.email,
-          phone: input.phone,
-          roleId,
-          isActive: true,
-          isTwoFactorEnabled: false,
-          passwordHash: input.password,
-        })
-        setNotice({ color: 'green', text: `User ${input.username} was created.` })
+        await create.mutateAsync({ ...details, roleId })
+        setNotice({ color: 'green', text: `An invitation was sent to ${input.email}.` })
       } else if (dialogUser) {
-        await update.mutateAsync({
-          id: dialogUser.id,
-          body: userBody(dialogUser, {
-            username: input.username,
-            firstName: input.firstName,
-            middleName: input.middleName,
-            lastName: input.lastName,
-            email: input.email,
-            phone: input.phone,
-            roleId,
-          }),
-        })
-        setNotice({ color: 'green', text: `User ${input.username} was updated.` })
+        await update.mutateAsync({ id: dialogUser.id, details })
+        if (roleId !== dialogUser.roleId) await setRole.mutateAsync({ id: dialogUser.id, roleId })
+        setNotice({ color: 'green', text: `${input.firstName} ${input.lastName} was updated.` })
       }
       setDialog(null)
     } catch (err) {
@@ -318,11 +297,11 @@ export function UsersPage() {
     }
   }
 
+  /** Activates or deactivates the user in the open dialog. */
   const toggleStatus = async () => {
-    if (!dialogUser) return
-    if (dialogUser.active && blockReason(dialogUser)) return
+    if (!dialogUser || (dialogUser.active && blockReason(dialogUser))) return
     try {
-      await update.mutateAsync({ id: dialogUser.id, body: userBody(dialogUser, { isActive: !dialogUser.active }) })
+      await setActive.mutateAsync({ id: dialogUser.id, active: !dialogUser.active })
       setNotice({
         color: 'blue',
         text: `${dialogUser.name} was ${dialogUser.active ? 'deactivated and can no longer sign in' : 'activated'}.`,
@@ -333,62 +312,28 @@ export function UsersPage() {
     setDialog(null)
   }
 
-  const toggleTwoFactor = async () => {
+  /** Emails the invitation again. */
+  const resend = async () => {
     if (!dialogUser) return
     try {
-      await update.mutateAsync({
-        id: dialogUser.id,
-        body: userBody(dialogUser, { isTwoFactorEnabled: !dialogUser.twoFactor }),
-      })
-      setNotice({
-        color: 'blue',
-        text: `Two-factor sign-in is now ${dialogUser.twoFactor ? 'off' : 'on'} for ${dialogUser.name}.`,
-      })
+      await resendInvitation.mutateAsync(dialogUser.id)
+      setNotice({ color: 'green', text: `The invitation was sent again to ${dialogUser.email}.` })
     } catch (err) {
-      setNotice({ color: 'red', text: messageOf(err, 'Could not change two-factor sign-in.') })
+      setNotice({ color: 'red', text: messageOf(err, 'Could not resend the invitation.') })
     }
     setDialog(null)
   }
 
-  const resetPassword = async (password: string) => {
-    if (!dialogUser) return
-    setDialogError(null)
-    try {
-      // the API checks the length and hashes the plain password
-      await update.mutateAsync({ id: dialogUser.id, body: userBody(dialogUser, { passwordHash: password }) })
-      setNotice({ color: 'green', text: `The password for ${dialogUser.name} was reset.` })
-      setDialog(null)
-    } catch (err) {
-      setDialogError(messageOf(err, 'Could not reset the password.'))
-    }
-  }
-
-  const removeUser = async () => {
-    if (!dialogUser || deleteBlock(dialogUser)) return
-    try {
-      await remove.mutateAsync(dialogUser.id)
-      setNotice({ color: 'blue', text: `User ${dialogUser.name} was deleted.` })
-      if (selected?.id === dialogUser.id) closeView()
-    } catch (err) {
-      setNotice({
-        color: 'red',
-        text: `${messageOf(err, 'Could not delete the user.')} A user with sessions or history may need to be deactivated instead.`,
-      })
-    }
-    setDialog(null)
-  }
-
-  // the drawer buttons close the drawer first, then open the dialog
-  const fromDrawer = (kind: 'edit' | 'password' | 'status', u: User) => {
+  /** The drawer buttons close the drawer first, then open the dialog. */
+  const fromDrawer = (kind: 'edit' | 'status' | 'resend', u: CompanyUser) => {
     closeView()
     open({ kind, id: u.id })
   }
 
-  const saving = create.isPending || update.isPending
+  const saving = create.isPending || update.isPending || setRole.isPending
 
-  /* ---------- columns ---------- */
-
-  const columns: CustomTableColumn<User>[] = [
+  /** The table columns. */
+  const columns: CustomTableColumn<CompanyUser>[] = [
     {
       accessor: 'name',
       header: 'User',
@@ -409,38 +354,22 @@ export function UsersPage() {
       render: (u) => (
         <div>
           <RoleBadge role={u.role} />
-          {u.role && u.role in ROLE_STYLE && (
-            <div className="mt-0.5 text-[11px] text-gray-500">{roleStyle(u.role).level}</div>
-          )}
+          {u.role && u.role in ROLE_STYLE && <div className="mt-0.5 text-[11px] text-gray-500">{roleStyle(u.role).level}</div>}
         </div>
       ),
       exportValue: (u) => u.role ?? 'No role',
     },
     {
+      accessor: 'position',
+      header: 'Position',
+      render: (u) => <span className={`text-sm ${u.position ? 'text-gray-800' : 'text-gray-400'}`}>{u.position || '—'}</span>,
+    },
+    {
       accessor: 'active',
       header: 'Status',
       sortable: false,
-      render: (u) => <StatusBadge active={u.active} />,
-      exportValue: (u) => (u.active ? 'Active' : 'Inactive'),
-    },
-    {
-      accessor: 'twoFactor',
-      header: 'Two-factor',
-      sortable: false,
-      render: (u) => (
-        <Badge variant="outline" color={u.twoFactor ? 'green' : 'gray'} radius="sm" size="sm">
-          {u.twoFactor ? 'On' : 'Off'}
-        </Badge>
-      ),
-      exportValue: (u) => (u.twoFactor ? 'On' : 'Off'),
-    },
-    {
-      accessor: 'lastLogin',
-      header: 'Last sign-in',
-      render: (u) => (
-        <span className={`whitespace-nowrap text-sm ${u.lastLogin ? 'text-gray-800' : 'text-gray-400'}`}>{lastSeen(u)}</span>
-      ),
-      exportValue: (u) => u.lastLogin ?? '',
+      render: (u) => <StatusBadges user={u} />,
+      exportValue: (u) => `${u.active ? 'Active' : 'Inactive'}${u.verified ? '' : ', invite pending'}`,
     },
     { accessor: 'created', header: 'Created', type: 'date' },
     {
@@ -452,7 +381,6 @@ export function UsersPage() {
       width: 80,
       render: (u) => {
         const blocked = blockReason(u)
-        const delBlocked = deleteBlock(u)
         return (
           // stop the click so the row doesn't also open the drawer
           <div onClick={(e) => e.stopPropagation()}>
@@ -464,18 +392,14 @@ export function UsersPage() {
               </Menu.Target>
               <Menu.Dropdown>
                 {canEdit && (
-                  <>
-                    <Menu.Item fw={500} leftSection={<AppIcon name="pencil" />} onClick={() => open({ kind: 'edit', id: u.id })}>
-                      Edit user
-                    </Menu.Item>
-                    <Menu.Item leftSection={<AppIcon name="key-round" />} onClick={() => open({ kind: 'password', id: u.id })}>
-                      Reset password
-                    </Menu.Item>
-                    <Menu.Item leftSection={<AppIcon name="shield" />} onClick={() => open({ kind: 'twofa', id: u.id })}>
-                      {u.twoFactor ? 'Turn off two-factor' : 'Turn on two-factor'}
-                    </Menu.Item>
-                    <Menu.Divider />
-                  </>
+                  <Menu.Item fw={500} leftSection={<AppIcon name="pencil" />} onClick={() => open({ kind: 'edit', id: u.id })}>
+                    Edit user
+                  </Menu.Item>
+                )}
+                {canEdit && !u.verified && (
+                  <Menu.Item leftSection={<AppIcon name="send" />} onClick={() => open({ kind: 'resend', id: u.id })}>
+                    Resend invitation
+                  </Menu.Item>
                 )}
                 <Menu.Item leftSection={<AppIcon name="eye" />} onClick={() => openView(u.id)}>
                   View details
@@ -493,16 +417,6 @@ export function UsersPage() {
                     </Menu.Item>
                   </>
                 )}
-                {canDelete && (
-                  <Menu.Item
-                    color="red"
-                    disabled={!!delBlocked}
-                    leftSection={<AppIcon name="trash" />}
-                    onClick={() => open({ kind: 'delete', id: u.id })}
-                  >
-                    {delBlocked ? 'Cannot delete' : 'Delete user'}
-                  </Menu.Item>
-                )}
               </Menu.Dropdown>
             </Menu>
           </div>
@@ -513,9 +427,10 @@ export function UsersPage() {
 
   const loading = usersQuery.isLoading || rolesQuery.isLoading
   const loadError = usersQuery.error ?? rolesQuery.error
+  /** Loads the users and roles again. */
   const retry = () => {
-    usersQuery.refetch()
-    rolesQuery.refetch()
+    void usersQuery.refetch()
+    void rolesQuery.refetch()
   }
 
   return (
@@ -525,12 +440,7 @@ export function UsersPage() {
       breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Administration' }, { label: 'Users' }]}
       actions={
         canCreate ? (
-          <Button
-            size="xs"
-            disabled={roleNames.length === 0}
-            leftSection={<AppIcon name="plus" />}
-            onClick={() => open({ kind: 'create' })}
-          >
+          <Button size="xs" disabled={roles.length === 0} leftSection={<AppIcon name="plus" />} onClick={() => open({ kind: 'create' })}>
             New user
           </Button>
         ) : undefined
@@ -550,19 +460,6 @@ export function UsersPage() {
             </Alert>
           )}
 
-          {noRole.length > 0 && (
-            <Alert color="yellow" variant="light" icon={<AppIcon name="triangle-alert" />}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Text size="sm">
-                  {noRole.length} {noRole.length === 1 ? 'user has' : 'users have'} no role assigned yet.
-                </Text>
-                <Button size="compact-xs" variant="default" onClick={() => openView(noRole[0].id)}>
-                  Review user
-                </Button>
-              </div>
-            </Alert>
-          )}
-
           {/* row 1: key numbers */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {stats.map((s) => (
@@ -572,7 +469,7 @@ export function UsersPage() {
 
           {/* row 2: table in a plain card */}
           <div className={`${CARD} p-4`}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-3">
               <CustomTabs
                 ariaLabel="User filters"
                 className="w-fit p-0"
@@ -584,18 +481,15 @@ export function UsersPage() {
                   { value: 'inactive', label: `Inactive (${inactive.length})` },
                 ]}
               />
-              <Text size="xs" c="dimmed">
-                Passwords must have at least {minLength} characters
-              </Text>
             </div>
 
-            <CustomTable<User>
+            <CustomTable<CompanyUser>
               size="md"
               data={tabData[tab]}
               columns={columns}
               searchInput
-              searchPlaceholder="Search name, username or email"
-              searchKeys={['name', 'username', 'email']}
+              searchPlaceholder="Search name, email or position"
+              searchKeys={['name', 'email', 'position']}
               filters={{ role: roleOptions, created: 'date' }}
               defaultSort={{ accessor: 'name', direction: 'asc' }}
               noRecordText={TAB_EMPTY[tab]}
@@ -616,8 +510,8 @@ export function UsersPage() {
             user={selected}
             blocked={blockReason(selected)}
             onEdit={(u) => fromDrawer('edit', u)}
-            onReset={(u) => fromDrawer('password', u)}
             onStatus={(u) => fromDrawer('status', u)}
+            onResend={(u) => fromDrawer('resend', u)}
           />
         )}
       </Drawer>
@@ -625,21 +519,11 @@ export function UsersPage() {
       <UserDialog
         opened={dialog?.kind === 'create' || dialog?.kind === 'edit'}
         user={dialog?.kind === 'edit' ? (dialogUser ?? null) : null}
-        existingUsernames={users.map((u) => u.username)}
-        roleNames={roleNames}
+        roles={roles}
         saving={saving}
         serverError={dialogError}
         onClose={() => setDialog(null)}
         onSubmit={save}
-      />
-
-      <ResetPasswordDialog
-        opened={dialog?.kind === 'password' && !!dialogUser}
-        userName={dialogUser?.name ?? ''}
-        saving={update.isPending}
-        serverError={dialogError}
-        onClose={() => setDialog(null)}
-        onSubmit={resetPassword}
       />
 
       <ContractConfirmDialog
@@ -656,26 +540,15 @@ export function UsersPage() {
       />
 
       <ContractConfirmDialog
-        opened={dialog?.kind === 'twofa' && !!dialogUser}
-        title={dialogUser?.twoFactor ? 'Turn off two-factor' : 'Turn on two-factor'}
-        message={
-          dialogUser?.twoFactor
-            ? `Turn off two-factor sign-in for ${dialogUser.name}? They will only need their password.`
-            : `Turn on two-factor sign-in for ${dialogUser?.name ?? 'this user'}? They will get an emailed code at every sign-in.`
-        }
-        confirmLabel={dialogUser?.twoFactor ? 'Turn off' : 'Turn on'}
+        opened={dialog?.kind === 'resend' && !!dialogUser}
+        title="Resend invitation"
+        message={`Send the invitation email to ${dialogUser?.email ?? 'this user'} again? It holds a new 6-digit code, valid for 5 minutes.`}
+        confirmLabel="Resend"
         onClose={() => setDialog(null)}
-        onConfirm={toggleTwoFactor}
-      />
-
-      <ContractConfirmDialog
-        opened={dialog?.kind === 'delete' && !!dialogUser && !deleteBlock(dialogUser)}
-        title="Delete user"
-        message={`Delete ${dialogUser?.name ?? 'this user'} (@${dialogUser?.username ?? ''})? This cannot be undone. To keep their history, deactivate them instead.`}
-        confirmLabel="Delete user"
-        onClose={() => setDialog(null)}
-        onConfirm={removeUser}
+        onConfirm={resend}
       />
     </DashboardLayout>
   )
 }
+
+// #endregion

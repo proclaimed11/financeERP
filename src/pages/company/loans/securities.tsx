@@ -24,7 +24,7 @@ import {
   type GuarantorRow,
 } from './securitiesData'
 
-const CARD = 'rounded-md bg-white shadow-[0_10px_30px_rgba(76,87,125,0.12)]'
+const CARD = 'rounded-md bg-white shadow-card'
 
 type TabKey = 'assets' | 'guarantors'
 type AssetStatus = 'PENDING' | 'HELD' | 'RELEASABLE' | 'RELEASED'

@@ -403,8 +403,11 @@ export function Sidebar({
                     </span>
                     <Text
                       size="14px"
-                      fw={keys.includes(active) ? 400 : 300}
-                      className={`flex-1 ${keys.includes(active) ? 'opacity-100' : 'opacity-90'}`}
+                      // not current: the theme's weight (thin on the dark sidebar, normal on the light one)
+                      fw={keys.includes(active) ? 400 : undefined}
+                      className={`flex-1 ${
+                        keys.includes(active) ? 'opacity-100' : '[font-weight:var(--app-sidebar-text-weight)] opacity-90'
+                      }`}
                     >
                       {section.label}
                     </Text>
@@ -514,7 +517,8 @@ export function Sidebar({
                       <Text
                         // sub navs inside a foldable section are one step smaller than the main navs
                         size={foldable ? '13.5px' : '14px'}
-                        className={`font-light ${
+                        // weight from the theme: thin on the dark sidebar, normal on the light one (appThemeProvider)
+                        className={`[font-weight:var(--app-sidebar-text-weight)] ${
                           isActive
                             ? 'text-sidebar-highlight-text opacity-100'
                             : 'text-sidebar-text opacity-90 group-hover:text-sidebar-highlight-text group-hover:opacity-100'

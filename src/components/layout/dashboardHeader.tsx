@@ -298,11 +298,7 @@ export function DashboardHeader({
   return (
     <div
       className={`${
-        headerStyle === 'texture'
-          ? 'texture-header-skin'
-          : headerStyle === 'dots'
-            ? 'dots-header-skin'
-            : 'botanical-header-skin'
+        headerStyle === 'dots' ? 'dots-header-skin' : 'botanical-header-skin'
       } flex h-screen flex-col bg-white`}
     >
       {/* fades the bottom of the patterned band into the white page */}
@@ -497,7 +493,8 @@ export function DashboardHeader({
       <div className="flex min-h-0 flex-1">
         {sidebar}
         <div className="flex min-w-0 flex-1 flex-col overflow-auto">
-          <div className="relative z-10 flex shrink-0 items-start justify-between gap-4 px-4 pb-11 pt-0">
+          {/* pt-3: the page title (left) and its buttons (right) sit a little below the top bar, on every page */}
+          <div className="relative z-10 flex shrink-0 items-start justify-between gap-4 px-4 pb-11 pt-3">
             <div className="flex min-w-0 items-start gap-3">
               {/* back to the previous page; hidden on Home, and Home is the fallback when the page was opened directly */}
               {location.pathname !== '/' && (
@@ -513,8 +510,12 @@ export function DashboardHeader({
                   <AppIcon name="chevron-left" size={18} strokeWidth={1.25} />
                 </ActionIcon>
               )}
-              <div className="min-w-0">
-              <Text size="md" c="dark.7" className="leading-none">
+              {/* min-h: always as tall as a title plus a subtitle line (16 + 6 + 22 px), so the content starts
+                  at the same height on every page, with or without a subtitle (the dashboard has one) */}
+              <div className="min-h-[44px] min-w-0">
+              {/* relative -top-[6px]: the title is drawn 6px higher, widening the gap to the subtitle without
+                  moving the subtitle or the content below */}
+              <Text size="md" c="dark.7" className="relative -top-[6px] leading-none">
                 {parts.map((part, i) => (
                   <span key={`${part}-${i}`}>
                     {i > 0 && <span className="mx-1.5 text-slate-400">/</span>}
@@ -526,8 +527,8 @@ export function DashboardHeader({
               </Text>
 
               {subtitle && (
-                // the page subtitle: 13px (was xs, 12px)
-                <Text size="13px" c="dimmed" mt={6} className="truncate">
+                // the page subtitle: 14px
+                <Text size="14px" c="dimmed" mt={6} className="truncate">
                   {subtitle}
                 </Text>
               )}

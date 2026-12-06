@@ -1,3 +1,20 @@
+/**
+ * ==========================================================================================
+ *  ACCEPT INVITATION: an invited user types the emailed code and chooses a password (real backend)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. An admin adds the user on the Users page; the server emails a 6-digit code (valid 5 minutes)
+ *   2. {@link AcceptInvitation}: the user enters email, code and a new password ({@link inviteSchema} checks them)
+ *   3. {@link activateAccountRequest}: sends them to POST /api/v1/auth/reset-password (the code is a reset code)
+ *   4. On success the user goes to sign in; an expired code is resent by the admin (Users page)
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../components/appIcon'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -5,14 +22,14 @@ import { Alert, Button, PasswordInput, Text, TextInput } from '@mantine/core'
 import { z } from 'zod'
 import { AuthLayout } from './authLayout'
 import { validateForm, type FieldErrors } from '../../utils/zodErrors'
+import { activateAccountRequest } from '../../api/auth'
 
-// UI ONLY: nothing is sent to a server yet.
-// Later: "Activate my account" -> POST /api/v1/auth/reset-password (the invitation code is a password-reset code),
-// "Send a new code" -> an admin resends it from Users, or the user asks via /forgot-password
+// #region Form checks
 
-// the API asks for passwords of at least 12 characters
+/** The API asks for passwords of at least 12 characters. */
 const INVITE_MIN_PASSWORD = 12
 
+/** Checks the email, the 6-digit code and the two passwords. */
 const inviteSchema = z
   .object({
     email: z.string().trim().min(1, 'Enter your email address').email('Enter a valid email address'),
@@ -21,8 +38,15 @@ const inviteSchema = z
     confirm: z.string(),
   })
   .refine((v) => v.newPassword === v.confirm, { path: ['confirm'], message: 'The two passwords do not match' })
+
+/** The form values. */
 type InviteValues = z.infer<typeof inviteSchema>
 
+// #endregion
+
+// #region Page
+
+/** The Activate your account page. */
 export function AcceptInvitation() {
   const navigate = useNavigate()
   // an invitation link may carry the email: /accept-invitation?email=john@example.com
@@ -36,19 +60,30 @@ export function AcceptInvitation() {
   })
   const [errors, setErrors] = useState<FieldErrors<InviteValues>>({})
   const [done, setDone] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [serverError, setServerError] = useState<string>()
 
   const set = (key: keyof InviteValues, value: string) => {
     setValues((v) => ({ ...v, [key]: value }))
     setErrors((x) => ({ ...x, [key]: undefined, ...(key === 'newPassword' ? { confirm: undefined } : {}) }))
   }
 
-  const submit = (e: FormEvent) => {
+  /** Checks the form, then activates the account on the server. */
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     const result = validateForm<InviteValues>(inviteSchema, values)
     if (result.errors) return setErrors(result.errors)
     setErrors({})
-    // later: send email, code and password here
-    setDone(true)
+    setServerError(undefined)
+    setBusy(true)
+    try {
+      await activateAccountRequest(values.email.trim(), values.otp, values.newPassword)
+      setDone(true)
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'Could not activate the account.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -123,7 +158,13 @@ export function AcceptInvitation() {
               error={errors.confirm}
             />
 
-            <Button type="submit" fullWidth>
+            {serverError && (
+              <Alert color="red" variant="light" icon={<AppIcon name="circle-x" />}>
+                <Text size="sm">{serverError}</Text>
+              </Alert>
+            )}
+
+            <Button type="submit" fullWidth loading={busy}>
               Activate my account
             </Button>
           </form>
@@ -135,16 +176,12 @@ export function AcceptInvitation() {
               <AppIcon name="arrow-left" size={12} />
               Back to sign in
             </Link>
-            <Link
-              to="/forgot-password"
-              state={{ email: values.email.trim() }}
-              className="text-brand-dark no-underline hover:underline"
-            >
-              Code expired?
-            </Link>
+            <span className="text-gray-500">Code expired? Ask your admin to resend the invitation.</span>
           </div>
         )}
       </div>
     </AuthLayout>
   )
 }
+
+// #endregion
