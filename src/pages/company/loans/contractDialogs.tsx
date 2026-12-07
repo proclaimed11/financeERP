@@ -1,26 +1,50 @@
+/**
+ * ==========================================================================================
+ *  CONFIRM DIALOGS: the shared "Are you sure?" box, and the signed-contract upload box
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link ContractConfirmDialog}: asks "Are you sure?" before an action (used on many pages, not only loans)
+ *   2. {@link isNegative}: a negative action (Delete, Deactivate, Remove...) always gets a red confirm button
+ *   3. {@link SignedContractDialog}: uploads the signed copy of a loan contract
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useState } from 'react'
 import { Alert, Button, FileInput, Modal, Text } from '@mantine/core'
 
-/* ---------- simple confirm dialog (generate, send, create loan) ---------- */
+// #region Confirm dialog
 
+/** Words that mark a negative action: its confirm button must be red. */
+const NEGATIVE = /\b(delete|remove|deactivate|disable|reject|revoke|cancel|suspend|terminate|write off|discard|sign out)\b/i
+
+/** True when the button text names a negative action, e.g. "Delete role" or "Deactivate". */
+const isNegative = (label: string) => NEGATIVE.test(label)
+
+/** What the confirm dialog needs. */
 type ConfirmProps = {
   opened: boolean
   title: string
   message: string
   confirmLabel: string
-  /** red confirm button, for actions that delete something */
+  /** force a red (true) or normal (false) button; left out, negative labels are red on their own */
   danger?: boolean
   onClose: () => void
   onConfirm: () => void
 }
 
+/** "Are you sure?" with Cancel and a confirm button (red for negative actions). */
 export function ContractConfirmDialog({
   opened,
   title,
   message,
   confirmLabel,
-  danger = false,
+  danger = isNegative(confirmLabel),
   onClose,
   onConfirm,
 }: ConfirmProps) {
@@ -41,8 +65,11 @@ export function ContractConfirmDialog({
   )
 }
 
-/* ---------- upload the signed copy ---------- */
+// #endregion
 
+// #region Signed contract upload
+
+/** What the signed-contract upload needs. */
 type SignedProps = {
   opened: boolean
   contractNo: string
@@ -50,6 +77,7 @@ type SignedProps = {
   onUploaded: (file: File) => void
 }
 
+/** Uploads the signed copy of a loan contract. */
 export function SignedContractDialog({ opened, contractNo, onClose, onUploaded }: SignedProps) {
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string>()
@@ -116,3 +144,5 @@ export function SignedContractDialog({ opened, contractNo, onClose, onUploaded }
     </Modal>
   )
 }
+
+// #endregion

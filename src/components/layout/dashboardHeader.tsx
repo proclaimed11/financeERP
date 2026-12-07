@@ -222,7 +222,8 @@ function FinanceAlertRow({ alert, onOpen }: { alert: FinanceAlert; onOpen: () =>
 export type Crumb = { label: string; to?: string }
 
 export type DashboardHeaderProps = {
-  title: string | string[]
+  /** the page name; a list draws "Parent / Page"; any element (e.g. a greeting with a coloured name) also works */
+  title: ReactNode | string[]
   subtitle?: ReactNode
   breadcrumbs?: Crumb[]
   actions?: ReactNode
@@ -493,8 +494,8 @@ export function DashboardHeader({
       <div className="flex min-h-0 flex-1">
         {sidebar}
         <div className="flex min-w-0 flex-1 flex-col overflow-auto">
-          {/* pt-3: the page title (left) and its buttons (right) sit a little below the top bar, on every page */}
-          <div className="relative z-10 flex shrink-0 items-start justify-between gap-4 px-4 pb-11 pt-3">
+          {/* pt-5 / pb-[34px]: the page title (left) and its buttons (right) sit lower, closer to the content, on every page */}
+          <div className="relative z-10 flex shrink-0 items-start justify-between gap-4 px-4 pb-[34px] pt-5">
             <div className="flex min-w-0 items-start gap-3">
               {/* back to the previous page; hidden on Home, and Home is the fallback when the page was opened directly */}
               {location.pathname !== '/' && (
@@ -510,16 +511,16 @@ export function DashboardHeader({
                   <AppIcon name="chevron-left" size={18} strokeWidth={1.25} />
                 </ActionIcon>
               )}
-              {/* min-h: always as tall as a title plus a subtitle line (16 + 6 + 22 px), so the content starts
+              {/* min-h: always as tall as a title plus a subtitle line (20 + 4 + 22 px), so the content starts
                   at the same height on every page, with or without a subtitle (the dashboard has one) */}
-              <div className="min-h-[44px] min-w-0">
-              {/* relative -top-[6px]: the title is drawn 6px higher, widening the gap to the subtitle without
-                  moving the subtitle or the content below */}
-              <Text size="md" c="dark.7" className="relative -top-[6px] leading-none">
+              <div className="min-h-[46px] min-w-0">
+              {/* 20px title; relative -top-[5px]: drawn 5px higher so it grows upwards, keeping the same gap to the
+                  subtitle without moving the subtitle or the content below */}
+              <Text size="20px" c="dark.7" className="relative -top-[5px] leading-none">
                 {parts.map((part, i) => (
-                  <span key={`${part}-${i}`}>
+                  <span key={i}>
                     {i > 0 && <span className="mx-1.5 text-slate-400">/</span>}
-                    <span className={i === parts.length - 1 ? 'font-semibold text-slate-800' : 'text-slate-600'}>
+                    <span className={i === parts.length - 1 ? 'font-medium text-slate-800' : 'text-slate-600'}>
                       {part}
                     </span>
                   </span>
@@ -527,8 +528,8 @@ export function DashboardHeader({
               </Text>
 
               {subtitle && (
-                // the page subtitle: 14px
-                <Text size="14px" c="dimmed" mt={6} className="truncate">
+                // the page subtitle: 14.5px, on a fixed 22px line, drawn 5px higher (closer to the title) so nothing below moves
+                <Text size="14.5px" c="dimmed" mt={4} className="relative -top-[5px] truncate leading-[22px]">
                   {subtitle}
                 </Text>
               )}

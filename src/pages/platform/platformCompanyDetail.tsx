@@ -9,6 +9,7 @@
  *   2. "Approve" / "Reject" open the shared ApprovalDialog (from platformCompanies.tsx)
  *   3. "Disable" / "Enable company" and each user's "Deactivate" / "Activate" open the
  *      confirm dialog ({@link Pending}), which sends the change (useSetCompanyStatus / useSetUserActive)
+ *      and shows a toast with the result ({@link notifySuccess} / {@link notifyInfo} / {@link notifyError})
  *   4. {@link Field}: one label + value in the profile card
  */
 
@@ -20,6 +21,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ActionIcon, Alert, Badge, Button, Group, Menu, Modal, Text } from '@mantine/core'
 import { AppIcon } from '../../components/appIcon'
+import { notifyError, notifyInfo, notifySuccess } from '../../utils/notify'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
 import { CustomTable, type CustomTableColumn } from '../../components/customTable/customTable'
 import { useAuth } from '../../auth/authContext'
@@ -74,7 +76,6 @@ export function PlatformCompanyDetailPage() {
   const setUserActive = useSetUserActive(id)
   const [pending, setPending] = useState<Pending | null>(null)
   const [choice, setChoice] = useState<ApprovalChoice | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
 
   if (!company) {
     return (
@@ -95,7 +96,6 @@ export function PlatformCompanyDetailPage() {
 
   const disabled = company.companyStatus === 'DISABLED'
   const busy = setStatus.isPending || setUserActive.isPending
-  const actionError = setStatus.error ?? setUserActive.error
 
   // the dialog's wording, and what happens on confirm
   const dialog =
@@ -109,6 +109,7 @@ export function PlatformCompanyDetailPage() {
           confirm: pending.enable ? 'Enable' : 'Disable',
           run: () => setStatus.mutateAsync({ id: company.id, status: pending.enable ? 'ACTIVE' : 'DISABLED' }),
           done: `${company.companyBusinessName} is now ${pending.enable ? 'enabled' : 'disabled'}.`,
+          doneTitle: pending.enable ? 'Company enabled' : 'Company disabled',
         }
       : pending?.kind === 'user'
         ? {
@@ -120,17 +121,19 @@ export function PlatformCompanyDetailPage() {
             confirm: pending.user.active ? 'Deactivate' : 'Activate',
             run: () => setUserActive.mutateAsync({ userId: pending.user.id, active: !pending.user.active }),
             done: `${fullName(pending.user)} is now ${pending.user.active ? 'inactive' : 'active'}.`,
+            doneTitle: pending.user.active ? 'User deactivated' : 'User activated',
           }
         : null
 
-  /** Runs the confirmed change; errors stay visible above the page. */
+  /** Runs the confirmed change, then a toast: blue for switching off, green for switching on, red on failure. */
   const confirm = async () => {
     if (!dialog) return
     try {
       await dialog.run()
-      setNotice(dialog.done)
-    } catch {
-      // shown through actionError
+      if (dialog.color === 'red') notifyInfo(dialog.done, dialog.doneTitle)
+      else notifySuccess(dialog.done, dialog.doneTitle)
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'The change could not be saved.')
     }
     setPending(null)
   }
@@ -231,16 +234,6 @@ export function PlatformCompanyDetailPage() {
       }
     >
       <div className="space-y-4">
-        {notice && (
-          <Alert color="green" variant="light" withCloseButton onClose={() => setNotice(null)} icon={<AppIcon name="circle-check" />}>
-            <Text size="sm">{notice}</Text>
-          </Alert>
-        )}
-        {actionError && (
-          <Alert color="red" variant="light" icon={<AppIcon name="triangle-alert" />}>
-            <Text size="sm">{actionError.message}</Text>
-          </Alert>
-        )}
         {company.approvalStatus === 'PENDING_REVIEW' && (
           <Alert color="yellow" variant="light" icon={<AppIcon name="hourglass" />}>
             <Text size="sm">This company is waiting for approval. Its users cannot sign in until you approve it.</Text>
@@ -323,7 +316,7 @@ export function PlatformCompanyDetailPage() {
         )}
       </Modal>
 
-      <ApprovalDialog choice={choice} onClose={() => setChoice(null)} onDone={setNotice} />
+      <ApprovalDialog choice={choice} onClose={() => setChoice(null)} />
     </DashboardLayout>
   )
 }

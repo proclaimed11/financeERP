@@ -8,7 +8,8 @@
  *   1. {@link PlatformCompaniesPage}: loads all companies from the server (usePlatformCompanies)
  *   2. {@link TABS}: filters them (pending approval, approved, rejected, disabled)
  *   3. Row menu "Approve" / "Reject" opens {@link ApprovalDialog}, which sends the decision
- *      (useSetApproval); an approved company can sign in, a rejected one cannot
+ *      (useSetApproval); an approved company can sign in, a rejected one cannot; a toast says what happened
+ *      ({@link notifySuccess} / {@link notifyInfo})
  *   4. Clicking a row opens the company's detail page
  */
 
@@ -20,6 +21,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ActionIcon, Alert, Badge, Button, Group, Menu, Modal, Text, Textarea } from '@mantine/core'
 import { AppIcon } from '../../components/appIcon'
+import { notifyInfo, notifySuccess } from '../../utils/notify'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
 import { CustomTabs } from '../../components/customTabs'
 import { CustomTable, type CustomTableColumn } from '../../components/customTable/customTable'
@@ -62,11 +64,9 @@ export type ApprovalChoice = { company: CompanyProfile; status: 'APPROVED' | 'RE
 export function ApprovalDialog({
   choice,
   onClose,
-  onDone,
 }: {
   choice: ApprovalChoice | null
   onClose: () => void
-  onDone: (message: string) => void
 }) {
   const setApproval = useSetApproval()
   const [reason, setReason] = useState('')
@@ -85,7 +85,8 @@ export function ApprovalDialog({
     if (!choice) return
     try {
       await setApproval.mutateAsync({ id: choice.company.id, status: choice.status, reason: reason.trim() || undefined })
-      onDone(reject ? `${name} was rejected. Its users cannot sign in.` : `${name} is approved. Its users can now sign in.`)
+      if (reject) notifyInfo(`${name} was rejected. Its users cannot sign in.`, 'Company rejected')
+      else notifySuccess(`${name} is approved. Its users can now sign in.`, 'Company approved')
       close()
     } catch {
       // the error is shown in the dialog
@@ -138,7 +139,6 @@ export function PlatformCompaniesPage() {
   const { data = [], isLoading, error } = usePlatformCompanies()
   const [tab, setTab] = useState<TabKey>('all')
   const [choice, setChoice] = useState<ApprovalChoice | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
 
   const current = TABS.find((t) => t.value === tab) ?? TABS[0]
   const shown = data.filter(current.test)
@@ -229,11 +229,6 @@ export function PlatformCompaniesPage() {
       breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Platform' }, { label: 'Companies' }]}
     >
       <div className="space-y-4">
-        {notice && (
-          <Alert color="green" variant="light" withCloseButton onClose={() => setNotice(null)} icon={<AppIcon name="circle-check" />}>
-            <Text size="sm">{notice}</Text>
-          </Alert>
-        )}
         {error && (
           <Alert color="red" variant="light" icon={<AppIcon name="triangle-alert" />}>
             <Text size="sm">{error.message}</Text>
@@ -269,7 +264,7 @@ export function PlatformCompaniesPage() {
         </div>
       </div>
 
-      <ApprovalDialog choice={choice} onClose={() => setChoice(null)} onDone={setNotice} />
+      <ApprovalDialog choice={choice} onClose={() => setChoice(null)} />
     </DashboardLayout>
   )
 }

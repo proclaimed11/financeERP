@@ -11,16 +11,18 @@
  *   4. Edit: saves the details, then the role if it changed; Activate / Deactivate; Resend invitation
  *      (for users who have not set their password yet)
  *   5. Safety: you cannot deactivate yourself or the last active Admin ({@link blockReason})
+ *   6. After each action a toast pops up at the top right ({@link notifySuccess} / {@link notifyError})
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
+import { notifyError, notifyInfo, notifySuccess } from '../../../../utils/notify'
 import { AppIcon } from '../../../../components/appIcon'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
 import { StatWidget } from '../../../../components/statsWidgets'
@@ -43,8 +45,6 @@ const CARD = 'rounded-md bg-white shadow-card'
 
 /** The table tabs. */
 type TabKey = 'all' | 'active' | 'inactive'
-/** A banner above the table after an action. */
-type Notice = { text: string; color: 'green' | 'blue' | 'red' } | null
 /** Which dialog is open, and for which user. */
 type DialogState = { kind: 'create' } | { kind: 'edit' | 'status' | 'resend'; id: string } | null
 
@@ -225,16 +225,8 @@ export function UsersPage() {
 
   const [tab, setTab] = useState<TabKey>('all')
   const [dialog, setDialog] = useState<DialogState>(null)
-  const [notice, setNotice] = useState<Notice>(null)
   const [dialogError, setDialogError] = useState<string | null>(null)
   const { canCreate, canEdit } = usePageAccess('administration', 'users')
-
-  // success banners fade away on their own
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(null), 9000)
-    return () => clearTimeout(t)
-  }, [notice])
 
   const roles = useMemo(() => (rolesQuery.data ?? []).map((r) => ({ id: r.id, name: r.roleName })), [rolesQuery.data])
   const roleOptions = roles.map((r) => ({ value: r.name, label: r.name }))
@@ -285,11 +277,11 @@ export function UsersPage() {
     try {
       if (dialog?.kind === 'create') {
         await create.mutateAsync({ ...details, roleId })
-        setNotice({ color: 'green', text: `An invitation was sent to ${input.email}.` })
+        notifySuccess(`An invitation was sent to ${input.email}.`, 'User invited')
       } else if (dialogUser) {
         await update.mutateAsync({ id: dialogUser.id, details })
         if (roleId !== dialogUser.roleId) await setRole.mutateAsync({ id: dialogUser.id, roleId })
-        setNotice({ color: 'green', text: `${input.firstName} ${input.lastName} was updated.` })
+        notifySuccess(`${input.firstName} ${input.lastName} was updated.`, 'User updated')
       }
       setDialog(null)
     } catch (err) {
@@ -302,12 +294,12 @@ export function UsersPage() {
     if (!dialogUser || (dialogUser.active && blockReason(dialogUser))) return
     try {
       await setActive.mutateAsync({ id: dialogUser.id, active: !dialogUser.active })
-      setNotice({
-        color: 'blue',
-        text: `${dialogUser.name} was ${dialogUser.active ? 'deactivated and can no longer sign in' : 'activated'}.`,
-      })
+      notifyInfo(
+        `${dialogUser.name} was ${dialogUser.active ? 'deactivated and can no longer sign in' : 'activated'}.`,
+        dialogUser.active ? 'User deactivated' : 'User activated',
+      )
     } catch (err) {
-      setNotice({ color: 'red', text: messageOf(err, 'Could not change the status.') })
+      notifyError(messageOf(err, 'Could not change the status.'))
     }
     setDialog(null)
   }
@@ -317,9 +309,9 @@ export function UsersPage() {
     if (!dialogUser) return
     try {
       await resendInvitation.mutateAsync(dialogUser.id)
-      setNotice({ color: 'green', text: `The invitation was sent again to ${dialogUser.email}.` })
+      notifySuccess(`The invitation was sent again to ${dialogUser.email}.`, 'Invitation sent')
     } catch (err) {
-      setNotice({ color: 'red', text: messageOf(err, 'Could not resend the invitation.') })
+      notifyError(messageOf(err, 'Could not resend the invitation.'))
     }
     setDialog(null)
   }
@@ -448,18 +440,6 @@ export function UsersPage() {
     >
       <PageState loading={loading} error={loadError ? messageOf(loadError, 'Could not load the users.') : null} onRetry={retry}>
         <div className="space-y-4">
-          {notice && (
-            <Alert
-              color={notice.color}
-              variant="light"
-              withCloseButton
-              onClose={() => setNotice(null)}
-              icon={<AppIcon name={notice.color === 'green' ? 'circle-check' : notice.color === 'red' ? 'circle-x' : 'info'} />}
-            >
-              <Text size="sm">{notice.text}</Text>
-            </Alert>
-          )}
-
           {/* row 1: key numbers */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {stats.map((s) => (

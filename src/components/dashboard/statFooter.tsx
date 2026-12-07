@@ -137,7 +137,7 @@ export function StatFooter({ stats, caption, groups = [] }: StatFooterProps) {
   // where one group ends and the next begins (e.g. between Receivables and Expenses): a stronger line, drawn from the
   // heading down through the figures, so the groups read as two halves
   const startsGroup = (i: number) => headed && i > 0 && stats[i].group !== stats[i - 1].group
-  const GROUP_LINE = 'lg:border-l-2 lg:border-gray-300'
+  const GROUP_LINE = 'lg:border-l-2 lg:border-gray-100'
 
   return (
     <div className="w-full">

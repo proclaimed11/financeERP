@@ -14,14 +14,16 @@
  *   5. {@link UploadRow}: uploads the logo (PNG/JPG) or the registration certificate (PDF)
  *   6. {@link DeleteAccountCard}: "Delete company account" with a typed confirmation (screen only for now: the
  *      final button stays off until the backend provides the endpoint)
+ *   7. After a save or an upload a toast pops up at the top right ({@link notifySuccess} / {@link notifyError})
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Alert, Badge, Button, Modal, Select, SimpleGrid, Skeleton, Text, TextInput } from '@mantine/core'
+import { notifyError, notifySuccess } from '../../../../utils/notify'
 import dayjs from 'dayjs'
 import { AppIcon } from '../../../../components/appIcon'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
@@ -34,9 +36,6 @@ import { PlanCard } from './planCard'
 
 /** The white card look. */
 const CARD = 'rounded-md bg-white shadow-card'
-
-/** The banner at the top of the page. */
-type Notice = { text: string; color: 'green' | 'red' } | null
 
 /** The form's values (the same fields the backend accepts). */
 type Values = UpdateCompanyBody
@@ -101,14 +100,6 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() || path
 export function CompanyProfilePage() {
   const { data: company, isLoading, error } = useMyCompany()
   const { canEdit, canDelete } = usePageAccess('administration', 'company-profile')
-  const [notice, setNotice] = useState<Notice>(null)
-
-  // success banners fade away on their own
-  useEffect(() => {
-    if (notice?.color !== 'green') return
-    const t = setTimeout(() => setNotice(null), 9000)
-    return () => clearTimeout(t)
-  }, [notice])
 
   return (
     <DashboardLayout
@@ -117,18 +108,6 @@ export function CompanyProfilePage() {
       breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Administration' }, { label: 'Company Profile' }]}
     >
       <div className="space-y-4">
-        {notice && (
-          <Alert
-            color={notice.color}
-            variant="light"
-            withCloseButton
-            onClose={() => setNotice(null)}
-            icon={<AppIcon name={notice.color === 'green' ? 'circle-check' : 'circle-x'} />}
-          >
-            <Text size="sm">{notice.text}</Text>
-          </Alert>
-        )}
-
         {isLoading ? (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
             <Skeleton h={420} radius="md" />
@@ -150,22 +129,21 @@ export function CompanyProfilePage() {
                 </Alert>
               )}
               {/* rebuilt when another company is loaded, so the form always starts from the saved details */}
-              <DetailsForm key={company.id} company={company} canEdit={canEdit} onNotice={setNotice} />
+              <DetailsForm key={company.id} company={company} canEdit={canEdit} />
               {canDelete && <DeleteAccountCard companyName={company.companyBusinessName} />}
             </div>
             <div className="space-y-4">
-              <PlanCard onNotice={setNotice} />
+              <PlanCard />
               <RegistrationCard company={company} />
               <div className={`${CARD} p-5`}>
                 <SectionTitle>Documents</SectionTitle>
                 <div className="space-y-3">
-                  <UploadRow kind="logo" title="Company logo" path={company.companyLogoPath} canEdit={canEdit} onNotice={setNotice} />
+                  <UploadRow kind="logo" title="Company logo" path={company.companyLogoPath} canEdit={canEdit} />
                   <UploadRow
                     kind="certificate"
                     title="Registration certificate"
                     path={company.registrationCertificatePath}
                     canEdit={canEdit}
-                    onNotice={setNotice}
                   />
                 </div>
               </div>
@@ -185,11 +163,9 @@ export function CompanyProfilePage() {
 function DetailsForm({
   company,
   canEdit,
-  onNotice,
 }: {
   company: CompanyProfile
   canEdit: boolean
-  onNotice: (n: Notice) => void
 }) {
   const { update } = useCompanyProfileMutations()
   const [values, setValues] = useState<Values>(() => toValues(company))
@@ -221,9 +197,9 @@ function DetailsForm({
     update.mutate(trimmed(values), {
       onSuccess: (next) => {
         setValues(toValues(next))
-        onNotice({ color: 'green', text: 'The company profile was saved.' })
+        notifySuccess('The company profile was saved.', 'Profile saved')
       },
-      onError: (err) => onNotice({ color: 'red', text: err instanceof Error ? err.message : 'Could not save the profile.' }),
+      onError: (err) => notifyError(err instanceof Error ? err.message : 'Could not save the profile.'),
     })
   }
 
@@ -439,13 +415,11 @@ function UploadRow({
   title,
   path,
   canEdit,
-  onNotice,
 }: {
   kind: keyof typeof UPLOADS
   title: string
   path?: string | null
   canEdit: boolean
-  onNotice: (n: Notice) => void
 }) {
   const { upload } = useCompanyProfileMutations()
   const input = useRef<HTMLInputElement>(null)
@@ -457,15 +431,14 @@ function UploadRow({
     if (!file) return
     const problem = fileProblem(kind, file)
     if (problem) {
-      onNotice({ color: 'red', text: `${title}: ${problem}.` })
+      notifyError(`${title}: ${problem}.`, 'File not accepted')
       return
     }
     upload.mutate(
       { kind, file },
       {
-        onSuccess: () => onNotice({ color: 'green', text: `${title} uploaded (${file.name}).` }),
-        onError: (err) =>
-          onNotice({ color: 'red', text: `${title}: ${err instanceof Error ? err.message : 'the upload failed.'}` }),
+        onSuccess: () => notifySuccess(`${title} uploaded (${file.name}).`, 'File uploaded'),
+        onError: (err) => notifyError(`${title}: ${err instanceof Error ? err.message : 'the upload failed.'}`, 'Upload failed'),
       },
     )
   }

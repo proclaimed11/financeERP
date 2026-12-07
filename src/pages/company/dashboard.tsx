@@ -5,9 +5,10 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link Dashboard}: greets the user (the company name is in the top bar, dashboardHeader.tsx)
+ *   1. {@link Dashboard}: the title says "Hi, <full name>" (the name in the theme colour), the line under it says
+ *      what the page shows (the company name is in the top bar, dashboardHeader.tsx)
  *   2. Top row: a left column (about 36%) with {@link StatWidget} Net Profit and Cash & Bank, then {@link QuickActions}
- *      filling the height left; {@link TrendChart} beside it (about 64%): "Cash In vs Cash Out", with revenue,
+ *      filling the height left; {@link TrendChart} beside it (about 64%): "Cash Flow", with revenue,
  *      receivables, expenses, payables and tax above the two areas
  *   3. Below, same widths: {@link OverdueCustomers} (who owes money past the due date, Receivables roles only) and
  *      {@link NoticeboardCard} (TRA deadlines, due dates; full width when the overdue card is hidden)
@@ -84,18 +85,23 @@ export function Dashboard() {
       : []),
   ]
 
-  /** The page frame: the title, the welcome line, and "+ New" (it hides itself when the role may create nothing). */
+  /** The page frame: the greeting, the date line, and "+ New" (it hides itself when the role may create nothing). */
   const frame = (children: React.ReactNode) => (
     <DashboardLayout
-      title="Dashboard"
+      title={
+        // "Hi, Jane Doe": the full name in the theme colour
+        user?.name ? (
+          <>
+            Hi, <span className="font-semibold text-brand">{user.name}</span>
+          </>
+        ) : (
+          'Hi'
+        )
+      }
       breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Dashboard' }]}
       subtitle={
-        // "Welcome Back", the user's full name, and what the page shows
-        <>
-          Welcome Back,{' '}
-          <span className="text-[15px] font-medium text-[color-mix(in_srgb,var(--app-brand)_78%,black)]">{user?.name}</span>!
-          {canViewDashboard ? " Here's how your business is doing today." : ' Here are the things you can do.'}
-        </>
+        // what the page shows
+        canViewDashboard ? "Here's how your business is doing today." : 'Here are the things you can do.'
       }
       actions={<NewMenu />}
     >
@@ -114,7 +120,7 @@ export function Dashboard() {
 
       <div className="space-y-4">
         {/* 1. the left column (about 36%): Net profit and Cash & bank, then Quick Actions filling the height left;
-            the Cash In vs Cash Out chart beside it (about 64%). On smaller screens they sit one under another */}
+            the Cash Flow chart beside it (about 64%). On smaller screens they sit one under another */}
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]">
           <div className="flex flex-col gap-4">
             {sideStats && (
@@ -149,7 +155,7 @@ export function Dashboard() {
             <div className="min-w-0">
               <TrendChart
                 data={SAMPLE_TREND}
-                title="Cash In vs Cash Out"
+                title="Cash Flow"
                 subtitle="Money coming in each month compared with money going out"
                 names={{ in: 'Cash in', out: 'Cash out' }}
                 stats={cashStats}

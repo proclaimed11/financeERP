@@ -9,6 +9,7 @@
  *   2. Two-factor sign-in: the switch opens {@link TwoFactorDialog} (emailed code to turn on, password to turn off)
  *   3. Your session: how long a session lasts, and "Sign out everywhere" (every device, after a confirmation)
  *   4. Password: "Change password" opens {@link ChangePasswordDialog}
+ *   5. When a dialog finishes, a toast pops up at the top right ({@link notifySuccess})
  */
 
 // ==========================================================================================
@@ -16,8 +17,9 @@
 // ==========================================================================================
 
 import { AppIcon } from '../../components/appIcon'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Alert, Badge, Button, Modal, Switch, Text } from '@mantine/core'
+import { notifySuccess } from '../../utils/notify'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
 import { useAuth } from '../../auth/authContext'
 import { initials } from '../company/applicants/applicantsData'
@@ -30,8 +32,6 @@ import { TwoFactorDialog } from './twoFactorDialog'
 /** The white card look. */
 const CARD = 'rounded-md bg-white shadow-card'
 
-/** The banner at the top of the page. */
-type Notice = { text: string; color: 'green' | 'blue' | 'red' } | null
 
 /** One label / value line. */
 
@@ -74,7 +74,6 @@ const ABSOLUTE_HOURS = security?.absoluteTimeoutHours ?? 12
 
   // the two-factor dialog (turn on or off)
   const [twoFactorOpen, setTwoFactorOpen] = useState(false)
-  const [notice, setNotice] = useState<Notice>(null)
   // whether this account signs in with an emailed code: known from the last sign-in, updated by the dialog
   const twoFactor = user?.twoFactor ?? false
   const [changingPassword, setChangingPassword] = useState(false)
@@ -95,12 +94,6 @@ const ABSOLUTE_HOURS = security?.absoluteTimeoutHours ?? 12
     }
   }
 
-  // success banners fade away on their own
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(null), 9000)
-    return () => clearTimeout(t)
-  }, [notice])
 
   return (
     <DashboardLayout
@@ -114,18 +107,6 @@ const ABSOLUTE_HOURS = security?.absoluteTimeoutHours ?? 12
       }
     >
       <div className="space-y-4">
-        {notice && (
-          <Alert
-            color={notice.color}
-            variant="light"
-            withCloseButton
-            onClose={() => setNotice(null)}
-            icon={<AppIcon name={notice.color === 'green' ? 'circle-check' : notice.color === 'red' ? 'circle-x' : 'info'} />}
-          >
-            <Text size="sm">{notice.text}</Text>
-          </Alert>
-        )}
-
         {!twoFactor && (
           <Alert color="yellow" variant="light" icon={<AppIcon name="triangle-alert" />}>
             <Text size="sm">
@@ -285,7 +266,7 @@ const ABSOLUTE_HOURS = security?.absoluteTimeoutHours ?? 12
       <ChangePasswordDialog
         opened={changingPassword}
         onClose={() => setChangingPassword(false)}
-        onChanged={(text) => setNotice({ color: 'green', text })}
+        onChanged={(text) => notifySuccess(text, 'Password changed')}
       />
 
       <TwoFactorDialog
@@ -293,7 +274,7 @@ const ABSOLUTE_HOURS = security?.absoluteTimeoutHours ?? 12
         enabled={twoFactor}
         email={account.email}
         onClose={() => setTwoFactorOpen(false)}
-        onDone={(text) => setNotice({ color: 'green', text })}
+        onDone={(text) => notifySuccess(text, 'Two-factor sign-in updated')}
       />
     </DashboardLayout>
   )

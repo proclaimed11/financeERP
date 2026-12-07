@@ -7,8 +7,8 @@
  * ------------------------------------------------------------------------
  *   1. {@link PlanCard}: the current plan ({@link useCurrentSubscription}): name, state, user limit and price
  *   2. "Change plan" opens {@link PlanPicker}: every plan on offer ({@link usePlans}) side by side
- *   3. Choosing one sends the request ({@link useChangePlan}); it waits for a platform admin's approval,
- *      and the card shows "Pending approval" until then
+ *   3. Choosing one sends the request ({@link useChangePlan}); a toast confirms it ({@link notifySuccess});
+ *      it waits for a platform admin's approval, and the card shows "Pending approval" until then
  */
 
 // ==========================================================================================
@@ -19,6 +19,7 @@ import { useState } from 'react'
 import { Badge, Button, Modal, SegmentedControl, Skeleton, Text } from '@mantine/core'
 import { AppIcon } from '../../../../components/appIcon'
 import { formatTzs } from '../../../../utils/format'
+import { notifySuccess } from '../../../../utils/notify'
 import { usePageAccess } from '../../../auth/usePageAccess'
 import {
   PLAN_LABEL,
@@ -54,7 +55,7 @@ const usersText = (n?: number | null) => (n == null ? 'Unlimited users' : `${n} 
 // #region Card
 
 /** The current plan, and the button to change it (roles with Subscription -> Edit). */
-export function PlanCard({ onNotice }: { onNotice: (n: { text: string; color: 'green' | 'red' }) => void }) {
+export function PlanCard() {
   const { canView, canEdit } = usePageAccess('administration', 'subscription')
   const { data: sub, isLoading } = useCurrentSubscription(canView)
   const [picking, setPicking] = useState(false)
@@ -125,10 +126,10 @@ export function PlanCard({ onNotice }: { onNotice: (n: { text: string; color: 'g
             current={sub.subscriptionName}
             onClose={() => setPicking(false)}
             onRequested={(plan) =>
-              onNotice({
-                color: 'green',
-                text: `Your request to move to the ${planName(plan)} plan was sent. It takes effect once the platform team approves it.`,
-              })
+              notifySuccess(
+                `Your request to move to the ${planName(plan)} plan was sent. It takes effect once the platform team approves it.`,
+                'Plan change requested',
+              )
             }
           />
         </>

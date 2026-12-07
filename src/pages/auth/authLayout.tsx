@@ -41,7 +41,7 @@ export function AuthLayout({ children, aside }: AuthLayoutProps) {
               <div className="text-2xl font-bold text-gray-900">
                 Finance <span className="text-brand-dark">ERP</span>
               </div>
-              <div className="mt-1 text-xs tracking-[0.2em] text-gray-500 uppercase">Lending · Finance · Control</div>
+              <div className="mt-1 text-xs tracking-[0.2em] text-gray-500 uppercase">Accounting · Finance · Control</div>
             </div>
           </div>
         )}

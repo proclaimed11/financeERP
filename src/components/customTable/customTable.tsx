@@ -86,6 +86,8 @@ export type CustomTableProps<T extends object> = {
   searchKeys?: (keyof T & string)[]
   /** which columns get a filter button in the toolbar's filter bar, keyed by column accessor */
   filters?: Partial<Record<keyof T & string, FilterConfig>>
+  /** names for filters on fields that have no column (e.g. { paymentAccount: 'Payment account' }) */
+  filterLabels?: Partial<Record<keyof T & string, string>>
   toolbarLeft?: ReactNode
   toolbarRight?: ReactNode
 
@@ -408,16 +410,16 @@ function SortTriangles({ active }: { active: boolean }) {
 const SORT_ICONS = { sorted: <SortTriangles active />, unsorted: <SortTriangles active={false} /> }
 
 // every size-dependent value lives here, and is used in the DataTable below
-// text: the cell text, one notch larger than the size's base (was xs 12 / xs 12 / sm 14 / sm 14 / md 16);
-// head: the header text, also a little larger. py: the space above and below each row's content, trimmed
+// text: the cell text, half a pixel smaller than before (was 12.5 / 13 / 15 / 15 / 16.5);
+// head: the header text, also half a pixel smaller (was 12.5 / 13.5 / 14.5 / 15.5 / 16.5). py: the space above and below each row's content, trimmed
 // again for compact rows (first 6 / 10 / 14 / 18 / 22, then 4 / 7 / 10 / 13 / 16); px: the side padding,
 // one step smaller than before (was sm / md / md / lg / xl)
 const SIZES = {
-  xs: { fz: 'xs', text: '12.5px', py: 3,  px: 'xs', head: 12.5, pagination: 'xs' },
-  sm: { fz: 'sm', text: '13px',   py: 5,  px: 'sm', head: 13.5, pagination: 'sm' },
-  md: { fz: 'md', text: '15px',   py: 7,  px: 'sm', head: 14.5, pagination: 'md' },
-  lg: { fz: 'lg', text: '15px',   py: 9,  px: 'md', head: 15.5, pagination: 'md' },
-  xl: { fz: 'xl', text: '16.5px', py: 11, px: 'lg', head: 16.5, pagination: 'md' },
+  xs: { fz: 'xs', text: '12px',   py: 3,  px: 'xs', head: 12, pagination: 'xs' },
+  sm: { fz: 'sm', text: '12.5px', py: 5,  px: 'sm', head: 13, pagination: 'sm' },
+  md: { fz: 'md', text: '14.5px', py: 7,  px: 'sm', head: 14, pagination: 'md' },
+  lg: { fz: 'lg', text: '14.5px', py: 9,  px: 'md', head: 15, pagination: 'md' },
+  xl: { fz: 'xl', text: '16px',   py: 11, px: 'lg', head: 16, pagination: 'md' },
 } as const
 
 /* ====================== the table ====================== */
@@ -431,6 +433,7 @@ export function CustomTable<T extends object>({
   searchPlaceholder = 'Search...',
   searchKeys,
   filters,
+  filterLabels,
   toolbarLeft,
   toolbarRight,
 
@@ -527,7 +530,10 @@ export function CustomTable<T extends object>({
   const setRange = (key: string, range: DateRange) =>
     setDateRanges((prev) => ({ ...prev, [key]: range }))
 
-  const headerOf = (key: string) => columns.find((c) => c.accessor === key)?.header ?? key
+  const headerOf = (key: string) =>
+    (filterLabels as Record<string, string | undefined> | undefined)?.[key] ??
+    columns.find((c) => c.accessor === key)?.header ??
+    key
 
   /** The value a filter button shows: "All" / "Any date" when unset, else what is picked. */
   const filterValueText = (f: FilterDef): string => {

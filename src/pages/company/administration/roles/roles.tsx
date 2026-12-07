@@ -11,16 +11,18 @@
  *   3. New / Edit: {@link RoleDialog} saves the name, description and permissions ({@link useRoleMutations})
  *   4. Safety: Admin cannot be renamed or deleted; a role with users, or used by an approval level, cannot be
  *      deleted ({@link deleteBlockReason})
+ *   5. After each action a toast pops up at the top right ({@link notifySuccess} / {@link notifyError})
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
+import { notifyError, notifyInfo, notifySuccess } from '../../../../utils/notify'
 import { AppIcon } from '../../../../components/appIcon'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
 import { StatWidget } from '../../../../components/statsWidgets'
@@ -40,8 +42,6 @@ import { PERMISSION_GROUPS, REAL_ACTIONS, groupLabel, realActionLabel, type Role
 /** The white card around the table. */
 const CARD = 'rounded-md bg-white shadow-card'
 
-/** A banner above the table after an action. */
-type Notice = { text: string; color: 'green' | 'blue' | 'red' } | null
 /** Which dialog is open, and for which role. */
 type DialogState = { kind: 'create' } | { kind: 'edit' | 'delete'; id: string } | null
 
@@ -248,15 +248,8 @@ export function RolesPage() {
   const { usage } = useRoleUsage()
 
   const [dialog, setDialog] = useState<DialogState>(null)
-  const [notice, setNotice] = useState<Notice>(null)
   const { canCreate, canEdit, canDelete } = usePageAccess('administration', 'roles')
 
-  // success banners fade away on their own
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(null), 9000)
-    return () => clearTimeout(t)
-  }, [notice])
 
   const users = useMemo(() => (usersQuery.data ?? []).map(toCompanyUser), [usersQuery.data])
   /** The users who have this role. */
@@ -293,7 +286,7 @@ export function RolesPage() {
     try {
       if (dialog?.kind === 'create') {
         await create.mutateAsync(input)
-        setNotice({ color: 'green', text: `Role ${input.name} was created.` })
+        notifySuccess(`Role ${input.name} was created.`, 'Role created')
       } else if (dialogRow) {
         await update.mutateAsync({
           ...input,
@@ -302,14 +295,14 @@ export function RolesPage() {
           // a locked name (built-in, or used by an approval level) is never changed
           name: nameLockReason(dialogRow) ? dialogRow.name : input.name,
         })
-        setNotice({
-          color: 'green',
-          text: `Role ${dialogRow.name} was updated. People with this role see the change after they refresh the page.`,
-        })
+        notifySuccess(
+          `Role ${dialogRow.name} was updated. People with this role see the change after they refresh the page.`,
+          'Role updated',
+        )
       }
       setDialog(null)
     } catch (err) {
-      setNotice({ color: 'red', text: err instanceof Error ? err.message : 'Could not save the role.' })
+      notifyError(err instanceof Error ? err.message : 'Could not save the role.')
     }
   }
 
@@ -318,10 +311,10 @@ export function RolesPage() {
     if (!dialogRow || deleteBlockReason(dialogRow)) return
     try {
       await removeRole.mutateAsync(dialogRow.id)
-      setNotice({ color: 'blue', text: `Role ${dialogRow.name} was deleted.` })
+      notifyInfo(`Role ${dialogRow.name} was deleted.`, 'Role deleted')
       if (selected?.id === dialogRow.id) closeView()
     } catch (err) {
-      setNotice({ color: 'red', text: err instanceof Error ? err.message : 'Could not delete the role.' })
+      notifyError(err instanceof Error ? err.message : 'Could not delete the role.')
     }
     setDialog(null)
   }
@@ -437,18 +430,6 @@ export function RolesPage() {
     >
       <PageState loading={loading} error={error} onRetry={refetch}>
         <div className="space-y-4">
-          {notice && (
-            <Alert
-              color={notice.color}
-              variant="light"
-              withCloseButton
-              onClose={() => setNotice(null)}
-              icon={<AppIcon name={notice.color === 'green' ? 'circle-check' : notice.color === 'red' ? 'circle-x' : 'info'} />}
-            >
-              <Text size="sm">{notice.text}</Text>
-            </Alert>
-          )}
-
           {/* row 1: key numbers */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {stats.map((s) => (

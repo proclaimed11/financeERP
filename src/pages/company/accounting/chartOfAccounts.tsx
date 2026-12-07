@@ -1,7 +1,25 @@
+/**
+ * ==========================================================================================
+ *  CHART OF ACCOUNTS: every account in the books, grouped by type, with add / edit / delete
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link ChartOfAccountsPage}: loads the accounts (sample data until the API exists)
+ *   2. {@link TypeCard}: one card per account type with its count and total; clicking one filters the table
+ *   3. The table lists the accounts; clicking a row opens {@link AccountDrawerBody} with the details
+ *   4. "New account", Edit and Delete open the dialogs; when one is done a toast says so ({@link notifySuccess})
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
+import { notifyInfo, notifySuccess } from '../../../utils/notify'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { formatTzs } from '../../../utils/format'
@@ -22,13 +40,19 @@ import { METHOD_LABEL } from '../loans/loanApplicationsData'
 import { usePageAccess } from '../../auth/usePageAccess'
 import { Can } from '../../auth/requirePermission'
 
+// #region Shared
+
+/** The white card look used on this page. */
 const CARD = 'rounded-md bg-white shadow-card'
 
+/** Which account type the table shows ('ALL' = every type). */
 type TypeFilter = AccountType | 'ALL'
-type Notice = { text: string; color: 'green' | 'blue' } | null
+/** Which dialog is open: new account, or edit / delete one account. */
 type DialogState = { kind: 'create' } | { kind: 'edit' | 'delete'; id: number } | null
 
-/* ---------- small pieces ---------- */
+// #endregion
+
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -89,7 +113,9 @@ function TypeCard({ type, count, total, selected, onClick }: TypeCardProps) {
   )
 }
 
-/* ---------- account drawer ---------- */
+// #endregion
+
+// #region Account drawer
 
 type DrawerProps = {
   account: Account
@@ -184,7 +210,9 @@ function AccountDrawerBody({ account: a, onEdit, onDelete, onTransactions }: Dra
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function ChartOfAccountsPage() {
   const navigate = useNavigate()
@@ -194,25 +222,17 @@ export function ChartOfAccountsPage() {
   const [accounts, setAccounts] = useState<Account[]>(SAMPLE_ACCOUNTS)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL')
   const [dialog, setDialog] = useState<DialogState>(null)
-  const [notice, setNotice] = useState<Notice>(null)
-  const [paymentOnly, setPaymentOnly] = useState(false)
   const { canCreate, canEdit, canDelete } = usePageAccess('accounting', 'chart-of-accounts')
-
-  // success banners fade away on their own
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(null), 9000)
-    return () => clearTimeout(t)
-  }, [notice])
 
   const typeTotals = ACCOUNT_TYPES.map((t) => {
     const list = accounts.filter((a) => a.accountTypeName === t)
     return { type: t, count: list.length, total: list.reduce((s, a) => s + a.currentBalance, 0) }
   })
 
-    const visible = accounts
+  // each row also carries its payment kind in words, so the table's own filter bar can filter by it
+  const visible = accounts
     .filter((a) => typeFilter === 'ALL' || a.accountTypeName === typeFilter)
-    .filter((a) => !paymentOnly || !!a.paymentMethod)
+    .map((a) => ({ ...a, paymentAccount: a.paymentMethod ? METHOD_LABEL[a.paymentMethod] : 'Not a payment account' }))
 
   // /chart-of-accounts?account=5 opens the drawer for account 5
   const accountParam = params.get('account')
@@ -237,7 +257,7 @@ export function ChartOfAccountsPage() {
         ...list,
         { id, ...input, paymentMethod: input.paymentMethod ?? undefined, currentBalance: input.openingBalance },
       ])
-      setNotice({ color: 'green', text: `Account ${input.accountCode} was created.` })
+      notifySuccess(`Account ${input.accountCode} was created.`, 'Account created')
     } else if (dialogAccount) {
       // TODO: PUT /api/chart-of-accounts/{id}
       setAccounts((list) =>
@@ -254,7 +274,7 @@ export function ChartOfAccountsPage() {
             : a,
         ),
       )
-      setNotice({ color: 'green', text: `Account ${input.accountCode} was updated.` })
+      notifySuccess(`Account ${input.accountCode} was updated.`, 'Account updated')
     }
     setDialog(null)
   }
@@ -263,7 +283,7 @@ export function ChartOfAccountsPage() {
     if (!dialogAccount || deleteBlockReason(dialogAccount)) return
     // TODO: DELETE /api/chart-of-accounts/{id}
     setAccounts((list) => list.filter((a) => a.id !== dialogAccount.id))
-    setNotice({ color: 'blue', text: `Account ${dialogAccount.accountCode} was deleted.` })
+    notifyInfo(`Account ${dialogAccount.accountCode} was deleted.`, 'Account deleted')
     if (selected?.id === dialogAccount.id) closeView()
     setDialog(null)
   }
@@ -418,18 +438,6 @@ export function ChartOfAccountsPage() {
       }
     >
       <div className="space-y-4">
-        {notice && (
-          <Alert
-            color={notice.color}
-            variant="light"
-            withCloseButton
-            onClose={() => setNotice(null)}
-            icon={<AppIcon name={notice.color === 'green' ? 'circle-check' : 'info'} />}
-          >
-            <Text size="sm">{notice.text}</Text>
-          </Alert>
-        )}
-
         {/* row 1: the account types, they summarise the books and filter the table */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {typeTotals.map((t) => (
@@ -451,35 +459,20 @@ export function ChartOfAccountsPage() {
               {filterLabel} · showing {visible.length} of {accounts.length} accounts · 5 system accounts are needed
               for automatic posting and cannot be deleted
             </Text>
-            <div className="flex items-center gap-1">
-              <Button
-                size="compact-xs"
-                variant={paymentOnly ? 'filled' : 'default'}
-                leftSection={<AppIcon name="landmark" size={12} />}
-                onClick={() => setPaymentOnly((v) => !v)}
-              >
-                Payment accounts only
+            {typeFilter !== 'ALL' && (
+              <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setTypeFilter('ALL')}>
+                Clear filter
               </Button>
-              {(typeFilter !== 'ALL' || paymentOnly) && (
-                <Button
-                  size="compact-xs"
-                  variant="subtle"
-                  color="gray"
-                  onClick={() => {
-                    setTypeFilter('ALL')
-                    setPaymentOnly(false)
-                  }}
-                >
-                  Clear filter
-                </Button>
-              )}
-            </div>
+            )}
           </div>
 
-          <CustomTable<Account>
+          <CustomTable<Account & { paymentAccount: string }>
             size="md"
             data={visible}
             columns={columns}
+            // "Payment account" sits in the filter bar like the other tables' filters (Bank, Cash, Mobile money...)
+            filters={{ paymentAccount: 'select' }}
+            filterLabels={{ paymentAccount: 'Payment account' }}
             searchInput
             searchPlaceholder="Search account code or name"
             searchKeys={['accountCode', 'accountName']}
@@ -522,3 +515,5 @@ export function ChartOfAccountsPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion
