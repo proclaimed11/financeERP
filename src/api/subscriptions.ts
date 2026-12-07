@@ -7,14 +7,16 @@
  * ------------------------------------------------------------------------
  *   1. {@link subscriptionSchema}: checks the plan the server sends back
  *   2. {@link useCurrentSubscription}: reads the company's current plan (shown in the top bar)
- *   3. {@link PLAN_LABEL} / {@link planStatusOf}: plan name and its state, in plain words
+ *   3. {@link usePlans}: every plan on offer, with its user limits and prices
+ *   4. {@link useChangePlan}: asks to move to another plan (a platform admin approves it)
+ *   5. {@link PLAN_LABEL} / {@link planStatusOf}: plan name and its state, in plain words
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { api } from './client'
 
@@ -40,19 +42,61 @@ export const subscriptionSchema = z.object({
 })
 export type Subscription = z.infer<typeof subscriptionSchema>
 
+/** One plan on offer (PlanResponse). */
+export const planSchema = z.object({
+  planName: z.string(),
+  companyUsersAccount: z.number().nullish(),
+  individualUsersAccount: z.number().nullish(),
+  monthlyCost: z.number().nullish(),
+  quarterlyCost: z.number().nullish(),
+  annualCost: z.number().nullish(),
+})
+export type Plan = z.infer<typeof planSchema>
+
 // #endregion
 
 // #region Reading
 
+/** The cache key of the company's current plan. */
+const CURRENT = ['subscriptions', 'current']
+
 /** The company's current plan (needs SUBSCRIPTION:READ; nothing is shown when not allowed). */
 export const useCurrentSubscription = (enabled = true) =>
   useQuery({
-    queryKey: ['subscriptions', 'current'],
+    queryKey: CURRENT,
     queryFn: () => api<Subscription>('/api/v1/subscriptions/current', { schema: subscriptionSchema }),
     enabled,
     retry: false,
     staleTime: 5 * 60 * 1000,
   })
+
+/** Every plan on offer. */
+export const usePlans = (enabled = true) =>
+  useQuery({
+    queryKey: ['subscriptions', 'plans'],
+    queryFn: () => api<Plan[]>('/api/v1/subscriptions/plans', { schema: z.array(planSchema) }),
+    enabled,
+    staleTime: 10 * 60 * 1000,
+  })
+
+// #endregion
+
+// #region Changing plan
+
+/** Asks to move to another plan (needs SUBSCRIPTION:UPDATE); the reply is the subscription, waiting for approval. */
+export function useChangePlan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (plan: string) =>
+      api<Subscription>('/api/v1/subscriptions/change-request', {
+        method: 'POST',
+        body: { plan },
+        schema: subscriptionSchema,
+      }),
+    // the top bar and the plan card show the new state straight away
+    onSuccess: (sub) => qc.setQueryData(CURRENT, sub),
+  })
+}
 
 // #endregion
 

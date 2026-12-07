@@ -1,13 +1,13 @@
 /**
  * ==========================================================================================
- *  TREND CHART: two monthly lines (e.g. cash in vs cash out), with a row of figures above them
+ *  TREND CHART: two bars per month (e.g. cash in vs cash out), with a row of figures above them
  * ==========================================================================================
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link TrendPoint}: one month of income and expenses
  *   2. {@link TrendChart}: shows the figures it is given (or works out six-month totals, profit and margin), then
- *      draws two lines with a soft fill under each (an area chart, e.g. Cash in vs Cash out)
+ *      draws two bars side by side for each month (a grouped bar chart, e.g. Cash in vs Cash out)
  */
 
 // ==========================================================================================
@@ -26,20 +26,26 @@ import { useAppTheme } from '../../theme/themeContext'
 /** The second line's colour (expenses / cash out). */
 const OUT_COLOR = '#f97316'
 
-/** The soft fill under a line (area chart): its own colour at the top, fading to nothing at the bottom. */
-const fade = (color: string) => ({
-  opacity: 0.22,
-  color: {
-    type: 'linear' as const,
-    x: 0,
-    y: 0,
-    x2: 0,
-    y2: 1,
-    colorStops: [
-      { offset: 0, color },
-      { offset: 1, color: 'rgba(255, 255, 255, 0)' },
-    ],
-  },
+/** "#3b82f6" mixed with white (share = how much colour stays, 0-1); other colour formats are returned as they are. */
+function lighten(color: string, share: number) {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color.trim())
+  if (!hex) return color
+  const n = parseInt(hex[1], 16)
+  const mix = (c: number) => Math.round(c * share + 255 * (1 - share))
+  return `rgb(${mix((n >> 16) & 255)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`
+}
+
+/** A bar's fill: its full colour at the top, fading a little lighter towards the base (softer than a flat colour). */
+const barFill = (color: string) => ({
+  type: 'linear' as const,
+  x: 0,
+  y: 0,
+  x2: 0,
+  y2: 1,
+  colorStops: [
+    { offset: 0, color },
+    { offset: 1, color: lighten(color, 0.55) },
+  ],
 })
 
 /** One month of money in (income) and money out (expenses). */
@@ -73,7 +79,7 @@ type TrendChartProps = {
   caption?: string
 }
 
-/** The trend card: figures on top, two lines below. */
+/** The trend card: figures on top, two bars per month below. */
 export function TrendChart({
   data,
   title = 'Income vs Expenses',
@@ -110,6 +116,8 @@ export function TrendChart({
 
   const option: EChartsOption = {
     animationDuration: 350,
+    // the app's font (Inter) for every label, legend and tooltip; ECharts would otherwise use the browser's default
+    textStyle: { fontFamily: "'Inter Variable', sans-serif" },
     grid: { top: 12, right: 12, bottom: 48, left: 48 },
     legend: {
       bottom: 0,
@@ -120,13 +128,14 @@ export function TrendChart({
     },
     tooltip: {
       trigger: 'axis',
+      // a soft grey band behind the month under the mouse
+      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(148, 163, 184, 0.08)' } },
       padding: [4, 8],
-      textStyle: { fontSize: 11, lineHeight: 14 },
+      textStyle: { fontSize: 11, lineHeight: 14, fontFamily: "'Inter Variable', sans-serif" },
       valueFormatter: (value) => formatTzs(Number(value)),
     },
     xAxis: {
       type: 'category',
-      boundaryGap: false,
       data: data.map((point) => point.month),
       axisTick: { show: false },
       axisLine: { show: false },
@@ -147,23 +156,24 @@ export function TrendChart({
     series: [
       {
         name: names.in,
-        type: 'line',
-        smooth: true,
-        showSymbol: false,
+        type: 'bar',
         data: data.map((point) => point.income),
-        lineStyle: { width: 2, color: surfaceColors.primary },
-        itemStyle: { color: surfaceColors.primary },
-        areaStyle: fade(surfaceColors.primary),
+        barMaxWidth: 34,
+        // a small gap between the two bars of a month, a wider one between months
+        barGap: '20%',
+        barCategoryGap: '24%',
+        // rounded tops, square bottoms
+        itemStyle: { color: barFill(surfaceColors.primary), borderRadius: [4, 4, 0, 0] },
+        // the hovered bar shows its full colour
+        emphasis: { itemStyle: { color: surfaceColors.primary } },
       },
       {
         name: names.out,
-        type: 'line',
-        smooth: true,
-        showSymbol: false,
+        type: 'bar',
         data: data.map((point) => point.expenses),
-        lineStyle: { width: 2, color: OUT_COLOR },
-        itemStyle: { color: OUT_COLOR },
-        areaStyle: fade(OUT_COLOR),
+        barMaxWidth: 34,
+        itemStyle: { color: barFill(OUT_COLOR), borderRadius: [4, 4, 0, 0] },
+        emphasis: { itemStyle: { color: OUT_COLOR } },
       },
     ],
   }

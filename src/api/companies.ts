@@ -1,6 +1,6 @@
 /**
  * ==========================================================================================
- *  COMPANIES API: registers a new company and verifies its email (real backend)
+ *  COMPANIES API: registers a new company, verifies its email, and reads / edits the company profile (real backend)
  * ==========================================================================================
  *
  * How registration works, start to end (Ctrl+Click a name to jump to its code):
@@ -12,13 +12,15 @@
  *   4. {@link verifyCompanyOtpRequest}: sends the code; the server creates the company and its admin
  *   5. {@link companyProfileSchema}: checks the company the server sends back
  *   6. {@link useMyCompany}: after sign-in, the signed-in user's own company (name shown on the dashboard)
+ *   7. {@link useCompanyProfileMutations}: the Company Profile page saves the details ({@link UpdateCompanyBody})
+ *      and uploads the logo or the registration certificate
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { api } from './client'
 import { messageResponseSchema, type MessageResponse } from './schemas'
@@ -114,14 +116,56 @@ export const verifyCompanyOtpRequest = (email: string, otp: string) =>
 
 // #region Signed in
 
+/** The cache key of the signed-in user's company. */
+const MY_COMPANY = ['companies', 'profile']
+
 /** The signed-in user's own company (needs COMPANY_PROFILE:READ; nothing is shown when not allowed). */
 export const useMyCompany = (enabled = true) =>
   useQuery({
-    queryKey: ['companies', 'profile'],
+    queryKey: MY_COMPANY,
     queryFn: () => api<CompanyProfile>('/api/v1/companies/profile', { schema: companyProfileSchema }),
     enabled,
     retry: false,
     staleTime: 5 * 60 * 1000,
   })
+
+/** The details a company admin may change (needs COMPANY_PROFILE:UPDATE); email, TIN and type are fixed. */
+export type UpdateCompanyBody = {
+  companyBusinessName: string
+  companyPhoneNumber: string
+  country: string
+  region: string
+  district: string
+  companyCurrency: string
+}
+
+/** Which file is uploaded: the logo, or the registration certificate. */
+export type CompanyFileKind = 'logo' | 'certificate'
+
+/** Saves the profile and uploads its files; every success refreshes the company everywhere (e.g. the header). */
+export function useCompanyProfileMutations() {
+  const qc = useQueryClient()
+  const refresh = () => qc.invalidateQueries({ queryKey: MY_COMPANY })
+
+  const update = useMutation({
+    mutationFn: (body: UpdateCompanyBody) =>
+      api<CompanyProfile>('/api/v1/companies/profile', { method: 'PUT', body, schema: companyProfileSchema }),
+    onSuccess: (company) => {
+      qc.setQueryData(MY_COMPANY, company)
+      void refresh()
+    },
+  })
+
+  const upload = useMutation({
+    mutationFn: ({ kind, file }: { kind: CompanyFileKind; file: File }) => {
+      const form = new FormData()
+      form.append('file', file)
+      return api(`/api/v1/companies/profile/${kind}`, { method: 'POST', body: form, schema: messageResponseSchema.partial() })
+    },
+    onSuccess: () => void refresh(),
+  })
+
+  return { update, upload }
+}
 
 // #endregion

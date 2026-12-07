@@ -77,13 +77,13 @@ function Marker({ group, size }: { group?: StatGroup; size: number }) {
 }
 
 /** The colour of each note tone. */
-const NOTE_INK = { risk: 'text-red-600', attention: 'text-amber-600', good: 'text-green-600' }
+const NOTE_INK = { risk: 'text-red-500', attention: 'text-amber-500', good: 'text-green-500' }
 
 /** The colour of a change: green when good, red when bad, grey when flat or neutral. */
 function tone(direction: 'up' | 'down' | 'flat', upIs: FooterStat['upIs']) {
-  if (direction === 'flat' || upIs === 'neutral') return 'text-gray-500'
+  if (direction === 'flat' || upIs === 'neutral') return 'text-gray-400'
   const good = (direction === 'up') === (upIs !== 'bad')
-  return good ? 'text-green-600' : 'text-red-600'
+  return good ? 'text-green-500' : 'text-red-500'
 }
 
 // #endregion
@@ -134,18 +134,27 @@ export function StatFooter({ stats, caption, groups = [] }: StatFooterProps) {
   }
   const headed = runs.length > 0 && runs.reduce((n, r) => n + r.count, 0) === stats.length
 
+  // where one group ends and the next begins (e.g. between Receivables and Expenses): a stronger line, drawn from the
+  // heading down through the figures, so the groups read as two halves
+  const startsGroup = (i: number) => headed && i > 0 && stats[i].group !== stats[i - 1].group
+  const GROUP_LINE = 'lg:border-l-2 lg:border-gray-300'
+
   return (
     <div className="w-full">
-      {/* the group headings: the name with a bar in its chart colour, spanning its figures (wide screens only) */}
+      {/* the group headings: the name with its arrow in its chart colour, over its figures (wide screens only);
+          no gap and no bottom margin, so the dividing line runs on into the figures below */}
       {headed && (
-        <div className={`mb-1 hidden gap-3 px-1 lg:grid ${WIDE_COLS[stats.length] ?? 'lg:grid-cols-4'}`}>
-          {runs.map((r) => (
-            <div key={r.group.key} style={{ gridColumn: `span ${r.count} / span ${r.count}` }} className="min-w-0">
+        <div className={`hidden lg:grid ${WIDE_COLS[stats.length] ?? 'lg:grid-cols-4'}`}>
+          {runs.map((r, ri) => (
+            <div
+              key={r.group.key}
+              style={{ gridColumn: `span ${r.count} / span ${r.count}` }}
+              className={`min-w-0 px-3 pb-1 ${ri > 0 ? GROUP_LINE : ''}`}
+            >
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-600">
                 <Marker group={r.group} size={14} />
                 {r.group.name}
               </div>
-              <div className="mt-1 h-0.5 rounded-full opacity-60" style={{ backgroundColor: r.group.color }} />
             </div>
           ))}
         </div>
@@ -154,9 +163,9 @@ export function StatFooter({ stats, caption, groups = [] }: StatFooterProps) {
         {stats.map((s, i) => (
           <div
             key={s.label}
-            className={`min-w-0 px-3 py-2 text-center ${i > 0 ? 'lg:border-l lg:border-gray-100' : ''} ${
-              i % 2 === 1 ? 'border-l border-gray-100 lg:border-l' : ''
-            }`}
+            className={`min-w-0 px-3 py-2 text-center ${
+              startsGroup(i) ? GROUP_LINE : i > 0 ? 'lg:border-l lg:border-gray-100' : ''
+            } ${i % 2 === 1 ? `border-l border-gray-100 ${startsGroup(i) ? '' : 'lg:border-l'}` : ''}`}
           >
             {/* the name first, then the amount, then its change or note */}
             <div className="flex items-center justify-center gap-1 truncate text-[11px] uppercase tracking-wide text-gray-500">

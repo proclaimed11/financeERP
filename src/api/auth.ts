@@ -8,10 +8,13 @@
  *   1. {@link loginRequest}: sends email + password; the reply has tokens, or says a code was emailed
  *   2. {@link verifyTwoFactorRequest}: sends email + the emailed code; the reply has the tokens
  *   3. {@link companyUsersRequest}: reads the company's users, to find the signed-in user's name and role
- *   4. {@link logoutRequest}: ends the session on the server
- *   4b. {@link activateAccountRequest}: an invited user sets their password with the emailed code
- *   5. Demo backend (until their steps): {@link forgotPasswordRequest}, {@link resetPasswordRequest},
- *      {@link toggleTwoFactorRequest}
+ *   4. {@link logoutRequest}: ends the session on the server; {@link logoutAllRequest} ends every session of the user
+ *   5. {@link forgotPasswordRequest}: emails a 6-digit reset code (5 minutes)
+ *   6. {@link resetPasswordRequest}: sets the new password with that code; {@link activateAccountRequest} is the
+ *      same call, used by invited users (their invitation code is a reset code)
+ *   7. {@link changePasswordRequest}: a signed-in user changes their password (needs the current one)
+ *   8. Two-factor on/off: {@link requestEnableTwoFactorRequest} emails a code, {@link enableTwoFactorRequest} turns
+ *      it on with that code, {@link disableTwoFactorRequest} turns it off with the current password
  */
 
 // ==========================================================================================
@@ -25,7 +28,6 @@ import {
   messageResponseSchema,
   userResponseSchema,
   type LoginResponse,
-  type MessageResponse,
   type UserResponse,
 } from './schemas'
 
@@ -52,12 +54,24 @@ export const verifyTwoFactorRequest = (email: string, otp: string) =>
 /** Ends this session on the server. */
 export const logoutRequest = () => api('/api/v1/auth/logout', { method: 'POST' })
 
+/** Ends every session of this user, on every device (this one included). */
+export const logoutAllRequest = () => api('/api/v1/auth/logout-all', { method: 'POST' })
+
 /** The signed-in user's company users (needs USER_MANAGEMENT:READ). */
 export const companyUsersRequest = () =>
   api<UserResponse[]>('/api/v1/users', { schema: z.array(userResponseSchema) })
 
-/** An invited user activates their account: the invitation code is a password-reset code. */
-export const activateAccountRequest = (email: string, otp: string, newPassword: string) =>
+/** Forgot password: the backend emails a 6-digit reset code (valid 5 minutes). */
+export const forgotPasswordRequest = (email: string) =>
+  api('/api/v1/auth/forgot-password', {
+    method: 'POST',
+    body: { email },
+    schema: messageResponseSchema.partial(),
+    public: true,
+  })
+
+/** Sets a new password with the emailed code (forgot password, and invitations). */
+export const resetPasswordRequest = (email: string, otp: string, newPassword: string) =>
   api('/api/v1/auth/reset-password', {
     method: 'POST',
     body: { email, otp, newPassword },
@@ -65,34 +79,31 @@ export const activateAccountRequest = (email: string, otp: string, newPassword: 
     public: true,
   })
 
+/** An invited user activates their account: the invitation code is a password-reset code. */
+export const activateAccountRequest = resetPasswordRequest
+
+/** A signed-in user changes their password; the backend checks the current one first. */
+export const changePasswordRequest = (currentPassword: string, newPassword: string) =>
+  api('/api/v1/auth/change-password', {
+    method: 'POST',
+    body: { currentPassword, newPassword },
+    schema: messageResponseSchema.partial(),
+  })
+
 // #endregion
 
-// #region Demo backend (replaced in later steps)
+// #region Two-factor sign-in on/off
 
-/** Forgot password: sends a reset code (demo). */
-export const forgotPasswordRequest = (email: string) =>
-  api<MessageResponse>('/api/auth/forgot-password', {
-    method: 'POST',
-    body: { email },
-    schema: messageResponseSchema,
-    public: true,
-  })
+/** Step 1 of turning two-factor on: the backend emails a 6-digit code to the signed-in user. */
+export const requestEnableTwoFactorRequest = () =>
+  api('/api/v1/auth/request-enable-2fa', { method: 'POST', schema: messageResponseSchema.partial() })
 
-/** Sets a new password with the reset code (demo). */
-export const resetPasswordRequest = (email: string, code: string, newPassword: string) =>
-  api<MessageResponse>('/api/auth/reset-password', {
-    method: 'POST',
-    body: { email, code, newPassword },
-    schema: messageResponseSchema,
-    public: true,
-  })
+/** Step 2: the emailed code turns two-factor on. */
+export const enableTwoFactorRequest = (otp: string) =>
+  api('/api/v1/auth/enable-2fa', { method: 'POST', body: { otp }, schema: messageResponseSchema.partial() })
 
-/** Turns two-factor on or off (demo). */
-export const toggleTwoFactorRequest = (enabled: boolean) =>
-  api<MessageResponse>('/api/auth/2fa/toggle', {
-    method: 'POST',
-    body: { enabled },
-    schema: messageResponseSchema,
-  })
+/** Turns two-factor off; the backend checks the current password first. */
+export const disableTwoFactorRequest = (currentPassword: string) =>
+  api('/api/v1/auth/disable-2fa', { method: 'POST', body: { currentPassword }, schema: messageResponseSchema.partial() })
 
 // #endregion

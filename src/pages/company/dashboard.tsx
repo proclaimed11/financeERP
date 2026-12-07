@@ -135,7 +135,8 @@ export function Dashboard() {
                     label="Cash & Bank"
                     value={formatTzs(t.cash)}
                     icon="landmark"
-                    color="var(--app-brand)"
+                    color="#6366f1"
+                    valueColor="#475569"
                     hint={monthsOfCover}
                   />
                 )}

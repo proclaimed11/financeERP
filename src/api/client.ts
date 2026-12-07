@@ -11,8 +11,10 @@
  *   4. {@link realRequest}: sends it to the real backend
  *   5. {@link buildUrl}: adds the query string to the path
  *   6. {@link messageFrom}: on failure, turns the server's reply into a readable message
- *   7. {@link ApiError}: the error thrown back to the caller
- *   8. {@link setUnauthorizedHandler}: on 401/403, signs the user out
+ *   7. {@link refreshSession}: when the access token has run out (401/403), gets a new one with the refresh token
+ *      and sends the call once more, so the user is not signed out in the middle of their work
+ *   8. {@link ApiError}: the error thrown back to the caller
+ *   9. {@link setUnauthorizedHandler}: when the session cannot be renewed, signs the user out
  */
 
 // ==========================================================================================
@@ -52,6 +54,8 @@ type RequestOptions<T> = {
   schema?: ZodType<T>
   /** true = no-login endpoint: no token sent, no sign-out on 401/403 */
   public?: boolean
+  /** true = a 403 here is an expected answer (e.g. "are you a platform admin?"), so no token renewal is tried */
+  expect403?: boolean
 }
 
 /** Adds the query string to a path, skipping empty values. */
@@ -84,8 +88,44 @@ function messageFrom(data: unknown, status: number): string {
   return (obj && typeof obj.error === 'string' && obj.error) || `Request failed (${status})`
 }
 
-/** Sends one request to the real backend. Signs out on 401, or 403 without a token. */
-async function realRequest<T>(path: string, options: RequestOptions<T>): Promise<T> {
+/** What a renewal attempt ended with: a new token, a refused refresh token, or no way to try (none saved / offline). */
+type RefreshResult = 'renewed' | 'rejected' | 'unavailable'
+
+/** The renewal in progress, so calls that fail together share one renewal instead of each starting their own. */
+let refreshing: Promise<RefreshResult> | null = null
+
+/** Gets a new access token with the saved refresh token (POST /api/v1/auth/refresh). */
+function refreshSession(): Promise<RefreshResult> {
+  refreshing ??= (async (): Promise<RefreshResult> => {
+    const refreshToken = tokenStore.getRefresh()
+    if (!refreshToken) return 'unavailable'
+    try {
+      const res = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      })
+      if (!res.ok) return res.status >= 500 ? 'unavailable' : 'rejected'
+      const data = (await res.json()) as { accessToken?: string; refreshToken?: string }
+      // signed out while the renewal was on its way: do not bring the session back
+      if (!data.accessToken || !tokenStore.get()) return 'rejected'
+      tokenStore.renew(data.accessToken, data.refreshToken)
+      return 'renewed'
+    } catch {
+      return 'unavailable'
+    }
+  })().finally(() => {
+    refreshing = null
+  })
+  return refreshing
+}
+
+/**
+ * Sends one request to the real backend. When the token has run out it renews it and tries once more; it signs
+ * out on a 401 that cannot be renewed, or a 403 whose refresh token was refused (a 401/403 after a renewal is the
+ * endpoint's real answer, such as "not allowed" or "current password is incorrect").
+ */
+async function realRequest<T>(path: string, options: RequestOptions<T>, retried = false): Promise<T> {
   const { method = 'GET', body, params, schema } = options
   const token = options.public ? null : tokenStore.get()
   const isForm = body instanceof FormData
@@ -115,7 +155,18 @@ async function realRequest<T>(path: string, options: RequestOptions<T>): Promise
     }
   }
 
-  if (!options.public && (res.status === 401 || (res.status === 403 && !token))) {
+  if (!options.public && token && !retried && (res.status === 401 || (res.status === 403 && !options.expect403))) {
+    const renewal = await refreshSession()
+    if (renewal === 'renewed') return realRequest(path, options, true)
+    if (res.status === 401 || renewal === 'rejected') {
+      onUnauthorized?.()
+      throw new ApiError(messageFrom(data, res.status) || 'Unauthorized or session expired', res.status)
+    }
+  }
+
+  // after a successful renewal the token is fresh, so a 401 now is the endpoint's own answer (e.g. "current password
+  // is incorrect"), not an ended session: it is shown to the user instead of signing them out
+  if (!options.public && !retried && (res.status === 401 || (res.status === 403 && !token))) {
     onUnauthorized?.()
     throw new ApiError(messageFrom(data, res.status) || 'Unauthorized or session expired', res.status)
   }

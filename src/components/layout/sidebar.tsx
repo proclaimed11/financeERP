@@ -8,7 +8,7 @@
  *   1. {@link Sidebar}: lists the sections and links the role may see (full width or icon rail)
  *   2. {@link RailSection}: on the icon rail, a section's links open in a small menu beside its icon
  *   3. {@link CountPill}: red counts for items waiting (KYC review, approvals)
- *   4. {@link SidebarAccount}: the footer: avatar, name and role; opens Profile / Logout
+ *   4. {@link SidebarAccount}: the footer: avatar, name and role; opens My Account / Logout
  */
 
 // ==========================================================================================
@@ -195,7 +195,7 @@ function CountPill({ count, what, collapsed, open }: { count: number; what: stri
 
 /* ---------- the signed-in user's account, at the bottom ---------- */
 
-/** The footer: avatar, name and role; click to open Profile / Logout (only the avatar on the icon rail). */
+/** The footer: avatar, name and role; click to open My Account / Logout (only the avatar on the icon rail). */
 function SidebarAccount({
   user,
   onSettings,
@@ -246,7 +246,7 @@ function SidebarAccount({
         <Menu.Dropdown>
           <Menu.Label>{user.name}</Menu.Label>
           <Menu.Item leftSection={<AppIcon name="circle-user-round" />} onClick={onSettings}>
-            Profile
+            My Account
           </Menu.Item>
           <Menu.Divider />
           <Menu.Item
@@ -330,9 +330,9 @@ export function Sidebar({
             ? 'fixed bottom-0 left-0 top-12 z-40 w-[13.25rem]'
             : 'relative z-20 h-full w-14'
         // a very faint shadow, only to the right: clip-path cuts it off at the top and bottom edges (none on the header)
-        } flex shrink-0 flex-col overflow-hidden rounded-tr-[6px] bg-sidebar-background shadow-[2px_0_8px_rgba(15,23,42,0.04)] [clip-path:inset(0_-16px_0_0)] transition-[width,transform] duration-200 lg:relative lg:inset-auto lg:z-20 lg:h-full lg:translate-x-0 ${
-          // open width (was 13.5rem, 12.75rem, 12.7rem); the header's logo area in dashboardHeader.tsx uses the same value
-          collapsed ? 'lg:w-14' : 'lg:w-[13.25rem]'
+        } flex shrink-0 flex-col overflow-hidden rounded-tr-[6px] bg-sidebar-background shadow-[1px_0_5px_rgba(15,23,42,0.025)] [clip-path:inset(0_-16px_0_0)] transition-[width,transform] duration-200 lg:relative lg:inset-auto lg:z-20 lg:h-full lg:translate-x-0 ${
+          // open width (was 13.5rem, 12.75rem, 12.7rem, 13.25rem, 12.75rem, 12.25rem, 12.5rem, 12.625rem); the header's logo area in dashboardHeader.tsx uses the same value
+          collapsed ? 'lg:w-14' : 'lg:w-[12.75rem]'
         }`}
       >
         {/* thin scrollbar that only appears while scrolling */}

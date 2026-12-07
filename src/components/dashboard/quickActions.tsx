@@ -6,11 +6,12 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link ACTIONS}: every shortcut, each with the permission it needs
- *   2. {@link QuickActions}: keeps the ones the role may use and shows the pinned ones as tiles (up to 8); beside
- *      the calendar, or on its own ("standalone", full width) when the role may not view the dashboard
- *   3. {@link countFor}: a red count on "To do" shortcuts when something is waiting
- *   4. "More actions" opens all of them; "Customize" reorders the pins (remembered in this browser)
- *   5. {@link NewMenu}: the dashboard's "+ New" button (beside the page title), the "Create" actions in a menu
+ *   2. {@link QuickActions}: keeps the ones the role may use and shows the pinned ones as tiles (up to 8) on the
+ *      dashboard; for a role that may not view the dashboard it shows {@link WorkHome} instead ("standalone")
+ *   3. {@link WorkHome}: "Your work today" ({@link WorkCard}: counts of what is waiting), then every action grouped by area
+ *   4. {@link countFor}: a red count on "To do" shortcuts when something is waiting
+ *   5. "More actions" opens all of them; "Customize" reorders the pins (remembered in this browser)
+ *   6. {@link NewMenu}: the dashboard's "+ New" button (beside the page title), the "Create" actions in a menu
  */
 
 // ==========================================================================================
@@ -219,11 +220,98 @@ function Tile({ a, large = false }: { a: Action; large?: boolean }) {
 
 // #endregion
 
+// #region Home without the dashboard
+
+/** The area headings, in the order they show, with an icon each (actions with no area go under "Other"). */
+const AREAS: { key: string; name: string; icon: string }[] = [
+  { key: 'receivables', name: 'Receivables', icon: 'hand-coins' },
+  { key: 'payables', name: 'Payables', icon: 'file-check' },
+  { key: 'accounting', name: 'General Ledger', icon: 'book' },
+  { key: 'cash-bank', name: 'Cash & Bank', icon: 'landmark' },
+  { key: 'reports', name: 'Reports', icon: 'file-chart-column' },
+  { key: 'administration', name: 'Administration', icon: 'settings' },
+  { key: '', name: 'Other', icon: 'tag' },
+]
+
+/** One "Your work today" card: the count, what is waiting, and a click to the list. */
+function WorkCard({ a, n }: { a: Action; n: number }) {
+  return (
+    <Link
+      to={a.to}
+      className={`${CARD} group flex items-center gap-3 p-4 no-underline transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[0_4px_12px_rgba(15,23,42,0.08)]`}
+    >
+      <IconSquare icon={a.icon} color={a.color} large />
+      <span className="min-w-0 flex-1">
+        <span className="block text-2xl font-bold leading-tight tabular-nums text-slate-800">{n}</span>
+        <span className="block truncate text-[13px] font-medium text-slate-700 group-hover:text-brand">{a.label}</span>
+        <span className="block truncate text-xs text-slate-500">{a.hint}</span>
+      </span>
+      <AppIcon name="chevron-right" size={16} className="shrink-0 text-slate-400 group-hover:text-brand" />
+    </Link>
+  )
+}
+
+/**
+ * The page for a role without Dashboard -> View: "Your work today" (what is waiting, with counts) on top, then every
+ * action the role may use, grouped by area (Receivables, Payables...), so each group reads like an aisle in a shop.
+ */
+function WorkHome({ allowed }: { allowed: Action[] }) {
+  // the "To do" items with something waiting go in the strip; everything else goes in the area groups
+  const waiting = allowed.filter((a) => a.group === 'To do' && (TODO_COUNTS[a.key] ?? 0) > 0)
+  const hasTodo = allowed.some((a) => a.group === 'To do')
+  const rest = allowed.filter((a) => !waiting.includes(a))
+  const groups = AREAS.map((area) => ({ ...area, list: rest.filter((a) => (a.area ?? '') === area.key) })).filter(
+    (g) => g.list.length > 0,
+  )
+
+  return (
+    <div className="space-y-5">
+      {/* 1. what is waiting (no heading: the page subtitle already says "Here are the things you can do"); only when the role has "To do" actions */}
+      {hasTodo && (
+        <section aria-label="Your work today">
+          {waiting.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {waiting.map((a) => (
+                <WorkCard key={a.key} a={a} n={TODO_COUNTS[a.key]} />
+              ))}
+            </div>
+          ) : (
+            <div className={`${CARD} flex items-center gap-2 p-4 text-sm text-slate-600`}>
+              <AppIcon name="circle-check" size={18} className="text-green-600" />
+              You're all caught up. Nothing is waiting for you.
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 2. everything else the role may do, one card per area */}
+      {groups.map((g) => (
+        <section key={g.key || 'other'} aria-label={g.name} className={`${CARD} p-4`}>
+          <div className="mb-3 flex items-center gap-2">
+            <AppIcon name={g.icon} size={15} className="text-slate-500" />
+            <Text size="xs" fw={600} className="uppercase tracking-[0.06em] text-slate-700">
+              {g.name}
+            </Text>
+            <span className="text-xs text-slate-400">({g.list.length})</span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {g.list.map((a) => (
+              <Tile key={a.key} a={a} large />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+// #endregion
+
 // #region Component
 
 /**
  * The quick actions card (className lets the dashboard place it, e.g. one-third wide, next to the calendar).
- * standalone: full width on its own, sized by its tiles; fillColumn: fills the height left in a column (under the
+ * standalone: the work page for a role without the dashboard ({@link WorkHome}); fillColumn: fills the height left in a column (under the
  * stat widgets); fallback: shown instead when the role may use no action.
  */
 export function QuickActions({
@@ -251,6 +339,8 @@ export function QuickActions({
   // only the actions this role may do
   const allowed = ACTIONS.filter((a) => can(a.area, a.action, a.page))
   if (allowed.length === 0) return <>{fallback}</>
+  // without the dashboard: the work page (what is waiting, then every action grouped by area)
+  if (standalone) return <WorkHome allowed={allowed} />
 
   const byKey = new Map(allowed.map((a) => [a.key, a]))
   // the user's pins (dropping any they can no longer see), or the defaults
@@ -295,7 +385,7 @@ export function QuickActions({
     <section
       aria-label="Quick actions"
       className={`${CARD} flex flex-col px-3 py-2.5 ${
-        folded ? 'self-start' : expanded || standalone ? '' : fillColumn ? 'xl:min-h-0 xl:flex-1 xl:basis-0' : 'xl:h-0 xl:min-h-full'
+        folded ? 'self-start' : expanded ? '' : fillColumn ? 'xl:min-h-0 xl:flex-1 xl:basis-0' : 'xl:h-0 xl:min-h-full'
       } ${className}`}
     >
       {/* title bar: the label, then "More actions" (a link-style button, not a tile) and the fold button */}
@@ -341,12 +431,12 @@ export function QuickActions({
         // space at the bottom: 2 per line on phones, 3 on tablets, 4 on small desktops (full width), 2 in the narrow
         // card beside the calendar on wide screens
         <div
-          className={`grid gap-2 ${
-            standalone ? '!gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-2'
-          } ${expanded || standalone ? '' : 'min-h-0 flex-1 auto-rows-fr overflow-y-auto'}`}
+          className={`grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-2 ${
+            expanded ? '' : 'min-h-0 flex-1 auto-rows-fr overflow-y-auto'
+          }`}
         >
           {pinned.map((a) => (
-            <Tile key={a.key} a={a} large={standalone} />
+            <Tile key={a.key} a={a} />
           ))}
         </div>
       )}
@@ -374,7 +464,7 @@ export function QuickActions({
             </div>
           </div>
 
-          <div className={`grid gap-x-6 gap-y-3 md:grid-cols-2 ${standalone ? 'xl:grid-cols-3' : 'xl:grid-cols-1'}`}>
+          <div className={`grid gap-x-6 gap-y-3 md:grid-cols-2 xl:grid-cols-1`}>
             {GROUPS.map((g) => {
               const list = allowed.filter((a) => a.group === g && matches(a))
               if (list.length === 0) return null

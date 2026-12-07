@@ -39,9 +39,9 @@ const platformKeys = {
 
 // #region Reading
 
-/** Every user on the platform. */
-export const platformUsersRequest = () =>
-  api<UserResponse[]>(`${BASE}/users`, { schema: z.array(userResponseSchema) })
+/** Every user on the platform; probe = only checking access (a 403 just means "not a platform admin"). */
+export const platformUsersRequest = (probe = false) =>
+  api<UserResponse[]>(`${BASE}/users`, { schema: z.array(userResponseSchema), expect403: probe })
 
 /** All companies. */
 export const usePlatformCompanies = () =>

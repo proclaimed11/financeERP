@@ -9,7 +9,7 @@
  *   2. {@link financeAlerts}: pinned bell alerts (overdue invoices, bills to approve, unposted journals)
  *   3. {@link CompanyName}: the signed-in user's company and its plan, just before the bell;
  *      click for the details card (real data)
- *   4. the account menu (name, role, Profile, Logout) is at the bottom of the sidebar (sidebar.tsx)
+ *   4. the account menu (name, role, My Account, Logout) is at the bottom of the sidebar (sidebar.tsx)
  */
 
 // ==========================================================================================
@@ -306,7 +306,7 @@ export function DashboardHeader({
       <header ref={headerRef} className="relative z-30 flex h-12 shrink-0 items-center text-slate-700">
         <div
           className={`relative flex shrink-0 items-center px-3 transition-[width] duration-200 lg:justify-start lg:px-4 ${
-            collapsed ? 'lg:w-14 lg:justify-center lg:px-0' : 'lg:w-[13.25rem]'
+            collapsed ? 'lg:w-14 lg:justify-center lg:px-0' : 'lg:w-[12.75rem]'
           }`}
         >
           <BrandLogo

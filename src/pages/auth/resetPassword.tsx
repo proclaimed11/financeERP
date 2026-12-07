@@ -1,3 +1,20 @@
+/**
+ * ==========================================================================================
+ *  RESET PASSWORD: the page where a user enters the emailed code and chooses a new password
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link ResetPassword}: email, the 6-digit code, the new password twice
+ *   2. {@link resetPasswordRequest}: the backend checks the code and saves the new password
+ *   3. {@link fieldFor}: a refusal from the backend is shown under the field it is about
+ *   4. On success: "Go to sign in"
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../components/appIcon'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -7,19 +24,27 @@ import { MIN_PASSWORD, resetPasswordSchema, type ResetPasswordInput } from '../.
 import { resetPasswordRequest } from '../../api/auth'
 import { validateForm, type FieldErrors } from '../../utils/zodErrors'
 
+// #region Helpers
+
+/** What the forgot password page passes along: the email. */
 type LocationState = { email?: string } | null
+/** One message per field. */
 type Errors = FieldErrors<ResetPasswordInput>
 
-// decides which field an API message belongs to, the order matters
-// ("No pending password reset request..." also contains the word password)
+/** Which field a backend message is about; the order matters ("No pending password reset..." also says password). */
 function fieldFor(message: string): keyof Errors | null {
   const m = message.toLowerCase()
   if (m.includes('pending')) return 'email'
-  if (m.includes('code')) return 'code'
+  if (m.includes('code') || m.includes('otp')) return 'code'
   if (m.includes('password')) return 'newPassword'
   return null
 }
 
+// #endregion
+
+// #region Page
+
+/** The reset password page. */
 export function ResetPassword() {
   const navigate = useNavigate()
   const state = useLocation().state as LocationState
@@ -58,7 +83,7 @@ export function ResetPassword() {
     setLoading(true)
     try {
       const res = await resetPasswordRequest(result.data.email, result.data.code, result.data.newPassword)
-      setDone(res.message)
+      setDone(res.message ?? 'Your password was changed. You can sign in with the new password.')
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not reset the password. Please try again.'
       const field = fieldFor(message)
@@ -190,3 +215,5 @@ export function ResetPassword() {
     </AuthLayout>
   )
 }
+
+// #endregion

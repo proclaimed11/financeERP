@@ -1,15 +1,39 @@
+/**
+ * ==========================================================================================
+ *  MY ACCOUNT: the signed-in user's own page: their details, two-factor sign-in, session and password
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link MyAccountPage}: shows the profile card and the account details (managed by an admin)
+ *   2. Two-factor sign-in: the switch opens {@link TwoFactorDialog} (emailed code to turn on, password to turn off)
+ *   3. Your session: how long a session lasts, and "Sign out everywhere" (every device, after a confirmation)
+ *   4. Password: "Change password" opens {@link ChangePasswordDialog}
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../components/appIcon'
 import { useEffect, useState } from 'react'
-import { Alert, Badge, Button, Switch, Text } from '@mantine/core'
+import { Alert, Badge, Button, Modal, Switch, Text } from '@mantine/core'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
-import { ContractConfirmDialog } from '../company/loans/contractDialogs'
 import { useAuth } from '../../auth/authContext'
 import { initials } from '../company/applicants/applicantsData'
 import { useSecuritySettings } from '../../api/security'
+import { ChangePasswordDialog } from './changePasswordDialog'
+import { TwoFactorDialog } from './twoFactorDialog'
 
+// #region Pieces
+
+/** The white card look. */
 const CARD = 'rounded-md bg-white shadow-card'
 
+/** The banner at the top of the page. */
 type Notice = { text: string; color: 'green' | 'blue' | 'red' } | null
+
+/** One label / value line. */
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -20,6 +44,7 @@ function Field({ label, value }: { label: string; value: string }) {
   )
 }
 
+/** A card's title. */
 function SectionTitle({ children }: { children: string }) {
   return (
     <Text size="sm" fw={600} mb={4}>
@@ -28,8 +53,13 @@ function SectionTitle({ children }: { children: string }) {
   )
 }
 
+// #endregion
+
+// #region Page
+
+/** The My Account page. */
 export function MyAccountPage() {
-const { logout, user, setTwoFactorEnabled } = useAuth()
+const { logout, logoutAll, user } = useAuth()
 const account = {
   name: user?.name ?? '',
   username: user?.username ?? '',
@@ -42,13 +72,28 @@ const { data: security } = useSecuritySettings()
 const IDLE_MINUTES = security?.idleTimeoutMinutes ?? 30
 const ABSOLUTE_HOURS = security?.absoluteTimeoutHours ?? 12
 
-  // UI only: the switch changes for this session, nothing is saved yet
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  // the two-factor dialog (turn on or off)
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
-  // whether this account signs in with an emailed code, kept on the signed-in user
-  // the saved flag of the signed-in user, it changes when the toggle call succeeds
+  // whether this account signs in with an emailed code: known from the last sign-in, updated by the dialog
   const twoFactor = user?.twoFactor ?? false
-  const [saving, setSaving] = useState(false)
+  const [changingPassword, setChangingPassword] = useState(false)
+  // "Sign out everywhere": the confirmation, the call in progress, and why it failed
+  const [confirmAll, setConfirmAll] = useState(false)
+  const [signingOutAll, setSigningOutAll] = useState(false)
+  const [allError, setAllError] = useState<string | null>(null)
+
+  /** Ends every session on the server; on success this browser is signed out too (and lands on sign-in). */
+  const signOutEverywhere = async () => {
+    setSigningOutAll(true)
+    setAllError(null)
+    try {
+      await logoutAll()
+    } catch (err) {
+      setAllError(err instanceof Error ? err.message : 'Could not sign out of every device. Please try again.')
+      setSigningOutAll(false)
+    }
+  }
 
   // success banners fade away on their own
   useEffect(() => {
@@ -56,24 +101,6 @@ const ABSOLUTE_HOURS = security?.absoluteTimeoutHours ?? 12
     const t = setTimeout(() => setNotice(null), 9000)
     return () => clearTimeout(t)
   }, [notice])
-
-  const confirmToggle = async () => {
-    if (saving) return
-    const next = !twoFactor
-    setSaving(true)
-    try {
-      const message = await setTwoFactorEnabled(next)
-      setNotice({ color: next ? 'green' : 'blue', text: message })
-    } catch (err) {
-      setNotice({
-        color: 'red',
-        text: err instanceof Error ? err.message : 'Could not change two-factor sign-in. Please try again.',
-      })
-    } finally {
-      setSaving(false)
-      setConfirmOpen(false)
-    }
-  }
 
   return (
     <DashboardLayout
@@ -159,8 +186,7 @@ const ABSOLUTE_HOURS = security?.absoluteTimeoutHours ?? 12
                 </div>
                 <Switch
                   checked={twoFactor}
-                  disabled={saving}
-                  onChange={() => setConfirmOpen(true)}
+                  onChange={() => setTwoFactorOpen(true)}
                   aria-label="Two-factor authentication"
                 />
               </div>
@@ -183,34 +209,94 @@ const ABSOLUTE_HOURS = security?.absoluteTimeoutHours ?? 12
                   </li>
                 ))}
               </ul>
+              {/* every device at once, e.g. after signing in on a shared or lost computer */}
+              <div className="mt-3 flex items-center justify-between gap-4 rounded-md border border-gray-200 px-4 py-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-gray-800">Sign out everywhere</div>
+                  <div className="text-xs text-gray-500">
+                    Ends your sessions on every computer and phone, this one included. Useful after using a shared or lost
+                    device.
+                  </div>
+                </div>
+                <Button
+                  size="xs"
+                  variant="light"
+                  color="red"
+                  leftSection={<AppIcon name="log-out" size={14} />}
+                  onClick={() => {
+                    setAllError(null)
+                    setConfirmAll(true)
+                  }}
+                >
+                  Sign out everywhere
+                </Button>
+              </div>
             </div>
 
             {/* password */}
             <div className={`${CARD} p-5`}>
               <SectionTitle>Password</SectionTitle>
-              <Alert color="blue" variant="light" icon={<AppIcon name="key-round" />} mt="xs">
-                <Text size="xs">
-                  To change your password, sign out and use Forgot password on the sign-in page. A reset code is emailed
-                  to you.
-                </Text>
-              </Alert>
+              <div className="mt-2 flex items-center justify-between gap-4 rounded-md border border-gray-200 px-4 py-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500">
+                    <AppIcon name="key-round" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-gray-800">Change your password</div>
+                    <div className="text-xs text-gray-500">
+                      You need your current password. Forgot it? Sign out and use Forgot password on the sign-in page.
+                    </div>
+                  </div>
+                </div>
+                <Button size="xs" variant="light" onClick={() => setChangingPassword(true)}>
+                  Change password
+                </Button>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <ContractConfirmDialog
-        opened={confirmOpen}
-        title={twoFactor ? 'Turn off two-factor' : 'Turn on two-factor'}
-        message={
-          twoFactor
-            ? 'Turn off two-factor sign-in? You will only need your password to sign in.'
-            : 'Turn on two-factor sign-in? You will get an emailed code at every sign-in.'
-        }
-        confirmLabel={twoFactor ? 'Turn off' : 'Turn on'}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={confirmToggle}
+      <Modal
+        opened={confirmAll}
+        onClose={() => !signingOutAll && setConfirmAll(false)}
+        title="Sign out everywhere?"
+        centered
+        size="sm"
+      >
+        <Text size="sm" c="dimmed">
+          You will be signed out on every device, including this one, and will need to sign in again.
+        </Text>
+        {allError && (
+          <Text size="xs" c="red" mt="sm">
+            {allError}
+          </Text>
+        )}
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="default" onClick={() => setConfirmAll(false)} disabled={signingOutAll}>
+            Cancel
+          </Button>
+          <Button color="red" loading={signingOutAll} onClick={signOutEverywhere}>
+            Sign out everywhere
+          </Button>
+        </div>
+      </Modal>
+
+      <ChangePasswordDialog
+        opened={changingPassword}
+        onClose={() => setChangingPassword(false)}
+        onChanged={(text) => setNotice({ color: 'green', text })}
+      />
+
+      <TwoFactorDialog
+        opened={twoFactorOpen}
+        enabled={twoFactor}
+        email={account.email}
+        onClose={() => setTwoFactorOpen(false)}
+        onDone={(text) => setNotice({ color: 'green', text })}
       />
     </DashboardLayout>
   )
 }
+
+// #endregion

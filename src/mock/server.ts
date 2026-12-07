@@ -471,24 +471,6 @@ function route(req: MockRequest): MockResponse {
 
   const [head, ...rest] = parts
 
-  /* auth */
-  if (head === 'auth') {
-    const action = rest.join('/')
-    // sign-in, 2FA sign-in and sign-out are real now (src/api/auth.ts); forgot/reset are still demo
-    if (action === 'forgot-password') return done(`If that email is registered, a reset code was sent. Demo code: ${DEMO_CODE}`)
-    if (action === 'reset-password') {
-      const u = table('users').find((x) => str(x.email).toLowerCase() === str(b.email).toLowerCase())
-      if (!u || str(b.code) !== DEMO_CODE) return fail(400, `Invalid or expired code (demo code is ${DEMO_CODE})`)
-      if (str(b.newPassword).length < db.settings.minPasswordLength) return fail(400, `Password must be at least ${db.settings.minPasswordLength} characters`)
-      u.password = str(b.newPassword)
-      return done('Password reset. You can sign in with the new password.')
-    }
-    if (action === '2fa/toggle' && user) {
-      user.isTwoFactorEnabled = b.enabled === true
-      return done(`Two-factor authentication ${b.enabled ? 'enabled' : 'disabled'}`)
-    }
-  }
-
   /* security settings and audit */
   if (head === 'security' && rest[0] === 'settings') {
     if (method === 'PUT') Object.assign(db.settings, pickFields(b, Object.keys(db.settings)))

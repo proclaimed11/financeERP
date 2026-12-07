@@ -8,7 +8,7 @@
  *   1. {@link DashboardLayout}: a page passes its title, breadcrumbs and content
  *   2. the URL picks the highlighted menu link (getActiveKey)
  *   3. DashboardHeader draws the top bar; Sidebar draws the menu and the account footer
- *      (Profile -> /account, Logout -> signs out)
+ *      (My Account -> /account, Logout -> signs out)
  */
 
 // ==========================================================================================

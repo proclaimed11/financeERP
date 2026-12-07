@@ -13,7 +13,7 @@
  *      platform-only users list opens ({@link probePlatformAdmin}); shown as "Platform Admin", no company role
  *   4. {@link loadProfile}: finds the user's name and role by email in the users list
  *      (falls back to the email when the list is not allowed)
- *   5. logout: tells the server, then clears everything
+ *   5. logout: tells the server, then clears everything; logoutAll does the same for every device
  *   6. {@link useAuth}: how pages read all of this
  */
 
@@ -25,7 +25,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useNavigate } from 'react-router-dom'
 import { setUnauthorizedHandler } from '../api/client'
 import { tokenStore } from '../api/token'
-import { companyUsersRequest, loginRequest, logoutRequest, toggleTwoFactorRequest, verifyTwoFactorRequest } from '../api/auth'
+import { companyUsersRequest, loginRequest, logoutAllRequest, logoutRequest, verifyTwoFactorRequest } from '../api/auth'
 import { platformUsersRequest } from '../api/platform'
 import type { LoginResponse, Permission } from '../api/schemas'
 import { SAMPLE_PAGES_USER_ID } from '../mock/server'
@@ -79,8 +79,11 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<LoginResult>
   verifyTwoFactor: (email: string, code: string) => Promise<void>
   /** turns two-factor on or off for the signed-in user (demo for now), returns the message */
-  setTwoFactorEnabled: (enabled: boolean) => Promise<string>
+  /** remembers that two-factor was turned on or off (the calls themselves are in twoFactorDialog.tsx) */
+  markTwoFactor: (enabled: boolean) => void
   logout: () => void
+  /** signs out on every device; fails (and keeps this session) when the server could not do it */
+  logoutAll: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -183,7 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** True when the platform-only users list opens for this token (the login reply may not list PLATFORM:ADMIN). */
   const probePlatformAdmin = async () => {
     try {
-      await platformUsersRequest()
+      await platformUsersRequest(true)
       return true
     } catch {
       return false
@@ -208,7 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!res.accessToken) throw new Error('The server did not return a session token.')
     markSessionStart()
     // stored first so the platform check below is sent with the token; the app only switches once it is done
-    tokenStore.set(res.accessToken)
+    tokenStore.set(res.accessToken, res.refreshToken)
 
     const authorities = res.permissions ?? []
     const isPlatformAdmin = authorities.includes(PLATFORM_ADMIN_PERMISSION) || (await probePlatformAdmin())
@@ -249,11 +252,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await startSession(res, email, true)
   }
 
-  /** Turns two-factor on or off (still the demo backend). */
-  const setTwoFactorEnabled = async (enabled: boolean) => {
-    const res = await toggleTwoFactorRequest(enabled)
-    if (user) saveUser({ ...user, twoFactor: enabled })
-    return res.message
+  /** Remembers that two-factor is now on or off for this user. */
+  const markTwoFactor = (enabled: boolean) => {
+    const current = loadUser()
+    if (current) saveUser({ ...current, twoFactor: enabled })
   }
 
   /** Tells the server to end the session, then forgets it here. */
@@ -263,9 +265,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clear()
   }
 
+  /** Asks the server to end every session of this user, then forgets this one too. */
+  const logoutAll = async () => {
+    await logoutAllRequest()
+    clear()
+  }
+
   return (
     <AuthContext.Provider
-      value={{ isAuthenticated: !!token && !!user, user, login, verifyTwoFactor, setTwoFactorEnabled, logout }}
+      value={{ isAuthenticated: !!token && !!user, user, login, verifyTwoFactor, markTwoFactor, logout, logoutAll }}
     >
       {children}
     </AuthContext.Provider>

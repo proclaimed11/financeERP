@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  FORGOT PASSWORD: the page where a user asks for a 6-digit code to reset their password
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link ForgotPassword}: the user types their email (filled in when they came from the sign-in page)
+ *   2. {@link forgotPasswordRequest}: the backend emails a 6-digit code, valid for 5 minutes
+ *   3. "I have the code" opens the reset page (resetPassword.tsx) with the email already filled in
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../components/appIcon'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -7,8 +23,12 @@ import { forgotPasswordSchema } from '../../api/schemas'
 import { forgotPasswordRequest } from '../../api/auth'
 import { validateForm } from '../../utils/zodErrors'
 
+// #region Page
+
+/** What the sign-in page may pass along: the email already typed there. */
 type LocationState = { email?: string } | null
 
+/** The forgot password page. */
 export function ForgotPassword() {
   const navigate = useNavigate()
   const state = useLocation().state as LocationState
@@ -33,7 +53,7 @@ export function ForgotPassword() {
     try {
       const res = await forgotPasswordRequest(result.data.email)
       setEmail(result.data.email)
-      setSentMessage(res.message)
+      setSentMessage(res.message ?? `If ${result.data.email} is registered, a 6-digit reset code was sent to it.`)
     } catch (err) {
       // for example "Email not found", or the network error from the client
       setError(err instanceof Error ? err.message : 'Could not send the code. Please try again.')
@@ -126,3 +146,5 @@ export function ForgotPassword() {
     </AuthLayout>
   )
 }
+
+// #endregion
