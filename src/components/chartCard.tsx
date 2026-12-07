@@ -1,15 +1,35 @@
+/**
+ * ==========================================================================================
+ *  CHART CARD: the white card every dashboard chart sits in (title, options menu, totals, larger preview)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link ChartCard}: a chart passes its title, its drawing and (optionally) a totals line
+ *   2. The totals line sits under the chart, or above it when footerOnTop is set
+ *   3. The ⋮ menu opens the same chart larger in a window, with date filters and download buttons
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from './appIcon'
 import { useState, type ReactNode } from 'react'
 import { ActionIcon, Button, Menu, Modal, Text } from '@mantine/core'
 import { ContentCard } from './contentCard'
 import { DateRangeFilter } from './dashboard/dateRangeFilter'
 
+// #region Card
+
+/** The download formats offered in the menu and the preview window. */
 const DOWNLOADS = [
   { label: 'CSV', icon: 'file-text' },
   { label: 'PDF', icon: 'file-text' },
   { label: 'Image', icon: 'file-image' },
 ]
 
+/** The props of a chart card. */
 type ChartCardProps = {
   title: string
   subtitle?: string
@@ -18,16 +38,20 @@ type ChartCardProps = {
   children: (height: number) => ReactNode
   /** line under the chart, e.g. a total. Shown in the card and in the modal */
   footer?: ReactNode
+  /** true = the totals line goes above the chart instead of under it */
+  footerOnTop?: boolean
   /** chart height inside the card, in px */
   cardHeight?: number
 }
 
+/** One chart in its card. */
 export function ChartCard({
   title,
   subtitle,
   className,
   children,
   footer,
+  footerOnTop = false,
   cardHeight = 240,
 }: ChartCardProps) {
   const [open, setOpen] = useState(false)
@@ -69,8 +93,12 @@ export function ChartCard({
           {actions}
         </div>
         <div className="p-4">
+          {/* the totals first, with a faint line under them, when asked */}
+          {footer && footerOnTop && (
+            <div className="mb-3 flex items-center justify-between border-b border-gray-100 pb-3">{footer}</div>
+          )}
           {children(cardHeight)}
-          {footer && (
+          {footer && !footerOnTop && (
             <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
               {footer}
             </div>
@@ -110,3 +138,5 @@ export function ChartCard({
     </>
   )
 }
+
+// #endregion

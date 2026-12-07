@@ -6,16 +6,14 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link Dashboard}: greets the user (the company name is in the top bar, dashboardHeader.tsx)
- *   2. "Financial overview": a heading line, then three separate {@link SummaryCard} widgets: Business Health
- *      (net profit, cash & bank) | Cash in (revenue, receivables) |
- *      Cash out (expenses, payables, tax & statutory); balances as of today ({@link snapshotFor})
- *   3. Working row: {@link QuickActions} | {@link NoticeboardCard} (two-thirds: TRA deadlines, due dates;
- *      "View all" opens the Noticeboard & Events page)
- *   4. Bottom row: income vs expenses, full width (alerts such as overdue invoices and bills to approve live in the
- *      bell and on the quick-action tiles, so they are not repeated here)
- *   5. without Dashboard -> View the page shows only the welcome line and {@link QuickActions} (full width);
+ *   2. Top row: a left column (about 36%) with {@link StatWidget} Net Profit and Cash & Bank, then {@link QuickActions}
+ *      filling the height left; {@link TrendChart} beside it (about 64%): "Cash In vs Cash Out", with revenue,
+ *      receivables, expenses, payables and tax above the two areas
+ *   3. Below, same widths: {@link OverdueCustomers} (who owes money past the due date, Receivables roles only) and
+ *      {@link NoticeboardCard} (TRA deadlines, due dates; full width when the overdue card is hidden)
+ *   4. without Dashboard -> View the page shows only the welcome line and {@link QuickActions} (full width);
  *      with it, each widget also checks its own area (can('dashboard', 'view', widget));
- *      every number is sample data ({@link SAMPLE_TOTALS}) until the finance APIs exist
+ *      every number is sample data ({@link SAMPLE_TREND}) until the finance APIs exist
  */
 
 // ==========================================================================================
@@ -26,16 +24,15 @@ import dayjs from 'dayjs'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
 import { TrendChart } from '../../components/dashboard/trendChart'
 import { NoticeboardCard } from '../../components/dashboard/financeCalendar'
-import { SummaryCard, type SnapshotTile } from '../../components/dashboard/financeSnapshot'
+import { OverdueCustomers } from '../../components/dashboard/overdueCustomers'
+import type { FooterStat } from '../../components/dashboard/statFooter'
 import { HomeFallback } from '../../components/dashboard/homeFallback'
 import { NewMenu, QuickActions } from '../../components/dashboard/quickActions'
 import { useAuth } from '../../auth/authContext'
 import { useRoles } from './administration/roles/rolesContext'
-import {
-  SAMPLE_TOTALS,
-  SAMPLE_TREND,
-  snapshotFor,
-} from './financeSample'
+import { StatWidget } from '../../components/statsWidgets'
+import { formatTzs } from '../../utils/format'
+import { SAMPLE_TOTALS, SAMPLE_TREND } from './financeSample'
 
 // #region Page
 
@@ -48,123 +45,44 @@ export function Dashboard() {
   const show = (widget: string) => can('dashboard', 'view', widget)
   // Dashboard -> View itself: without it the page shows only the welcome line and the quick actions
   const canViewDashboard = can('dashboard', 'view')
+  const showTrend = show('trend')
+  const showProfit = show('profit')
   const showCash = show('cash')
   const showReceivables = show('receivables')
   const showPayables = show('payables')
-  const showProfit = show('profit')
-  const showTrend = show('trend')
 
+  // the two headline figures beside the chart: this month's net profit and the cash held right now (sample data)
   const t = SAMPLE_TOTALS
-
-  // 1. the snapshot strip: this month so far (balances as of today), compared with the same days last month
-  const today = dayjs()
-  const lastMonth = today.subtract(1, 'month')
-  const ymd = (d: dayjs.Dayjs) => d.format('YYYY-MM-DD')
-  const snap = snapshotFor(ymd(today.startOf('month')), ymd(today), {
-    from: ymd(lastMonth.startOf('month')),
-    to: ymd(lastMonth),
-  })
-
-  // each figure only when the role may see it
-  /** keeps the figures the role may see */
-  const visible = (list: (SnapshotTile | false)[]) => list.filter((x): x is SnapshotTile => !!x)
-  // cash in: what we earned this month, and what customers still owe us
-  const inTiles = visible([
-    showProfit && {
-      key: 'revenue',
-      label: 'Revenue',
-      info: 'Everything billed to customers this month, whether they have paid yet or not.',
-      amount: t.revenue,
-      change: { value: t.revenueChange, label: 'vs last month' },
-    },
-    showReceivables && {
-      key: 'receivables',
-      label: 'Receivables',
-      info: 'Invoices customers have not paid yet. "Overdue" is the part past its due date.',
-      amount: snap.receivables,
-      detail: { amount: snap.receivablesOverdue, label: 'overdue', tone: 'risk' as const },
-    },
-  ])
-  // cash out: what we spent this month, what we still owe suppliers, and taxes / contributions owed
-  const outTiles = visible([
-    showProfit && {
-      key: 'expenses',
-      label: 'Expenses',
-      info: 'The costs of running the business this month, such as salaries, rent, stock and services.',
-      amount: t.expenses,
-      // neutral: spending more is not always bad (e.g. buying stock to sell), so the change stays grey
-      change: { value: t.expensesChange, label: 'vs last month', upIs: 'neutral' as const },
-    },
-    showPayables && {
-      key: 'payables',
-      label: 'Payables',
-      info: 'Supplier bills the business has not paid yet, and how much of them falls due soon.',
-      amount: snap.payables,
-      detail: {
-        amount: snap.billsDue,
-        label: snap.endsToday ? 'due this week' : 'unpaid at period end',
-        tone: 'attention' as const,
-      },
-    },
-    // money held but legally not ours to spend: taxes and contributions owed, and the part due at the next deadline
-    showPayables && {
-      key: 'statutory',
-      label: 'Tax & statutory due',
-      info: 'Taxes and contributions held for TRA and other bodies (e.g. VAT, PAYE, SDL, NSSF): money that is not yours to spend.',
-      amount: t.statutoryOwed,
-      detail: {
-        amount: t.statutoryNextDue,
-        label: `due ${(dayjs().date() <= 20 ? dayjs().date(20) : dayjs().add(1, 'month').date(20)).format('D MMM')}`,
-        tone: 'attention' as const,
-      },
-    },
-  ])
-
-
-  // business health: this month's net profit and the cash held right now
   const net = t.revenue - t.expenses
-  const loss = net < 0
-  const keyTiles = visible([
-    showProfit && {
-      key: 'profit',
-      // a loss reads "Net loss: TZS 3,000,000" in red (the word says it is a loss, so no minus sign)
-      label: loss ? 'Net loss' : 'Net profit',
-      info: loss
-        ? 'Expenses were higher than revenue this month: the business spent more than it earned.'
-        : 'Revenue minus expenses this month: what the business earned after paying its costs.',
-      amount: Math.abs(net),
-      valueTone: loss ? ('bad' as const) : ('good' as const),
-      // the headline number of the whole dashboard: the largest amount
-      size: 'hero' as const,
-      // no percentage against a zero last month (it would be meaningless)
-      ...(t.lastMonthProfit !== 0
-        ? {
-            change: {
-              value: ((net - t.lastMonthProfit) / Math.abs(t.lastMonthProfit)) * 100,
-              label: 'vs last month',
-            },
-          }
-        : { hint: 'No comparison with last month' }),
-    },
-    showCash && {
-      key: 'cash',
-      label: 'Cash & bank',
-      info: 'Money available right now in your bank and mobile-money accounts and in cash on hand. "Months of cover" is how long it would pay this month\'s expenses.',
-      // the second key figure: one step smaller than Net profit, one step larger than the rest
-      size: 'large' as const,
-      amount: t.cash,
-      // how long the cash would last at this month's spending (cash ÷ monthly expenses), e.g. "2.0 months"
-      stat:
-        t.expenses > 0
-          ? { value: `${(t.cash / t.expenses).toFixed(1)} months`, label: 'of cover' }
-          : undefined,
-      // shown only when there are no expenses to measure against
-      change: t.expenses > 0 ? undefined : { value: t.cashChange, label: 'this month' },
-    },
-  ])
+  const profitChange = t.lastMonthProfit !== 0 ? ((net - t.lastMonthProfit) / Math.abs(t.lastMonthProfit)) * 100 : undefined
+  // how long the cash would pay this month's expenses, e.g. "2.0 months cover" (short, so it fits the small card)
+  const monthsOfCover = t.expenses > 0 ? `${(t.cash / t.expenses).toFixed(1)} months cover` : undefined
+  const sideStats = showProfit || showCash
 
-  const nothing = keyTiles.length === 0 && inTiles.length === 0 && outTiles.length === 0 && !showTrend
-  const anyFigures = keyTiles.length + inTiles.length + outTiles.length > 0
+  /** 6350000 -> "6.35M", for the short notes */
+  const short = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(n)
+  // the next statutory deadline: the 20th of this month, or of next month once it has passed
+  const nextDeadline = (dayjs().date() <= 20 ? dayjs().date(20) : dayjs().add(1, 'month').date(20)).format('D MMM')
+
+  // the figures above the chart: cash in (revenue, receivables), then cash out (expenses, payables, tax), each only
+  // when the role may see its area
+  const cashStats: FooterStat[] = [
+    ...(showProfit
+      ? [{ group: 'in', label: 'Revenue', value: formatTzs(t.revenue), change: t.revenueChange, upIs: 'good' as const }]
+      : []),
+    ...(showReceivables
+      ? [{ group: 'in', label: 'Receivables', value: formatTzs(t.receivables), note: { text: `${short(t.receivablesOverdue)} overdue`, tone: 'risk' as const } }]
+      : []),
+    ...(showProfit
+      ? [{ group: 'out', label: 'Expenses', value: formatTzs(t.expenses), change: t.expensesChange, upIs: 'neutral' as const }]
+      : []),
+    ...(showPayables
+      ? [
+          { group: 'out', label: 'Payables', value: formatTzs(t.payables), note: { text: `${short(t.billsDueThisWeek)} due this week`, tone: 'attention' as const } },
+          { group: 'out', label: 'Tax & Statutory', value: formatTzs(t.statutoryOwed), note: { text: `${short(t.statutoryNextDue)} due ${nextDeadline}`, tone: 'attention' as const } },
+        ]
+      : []),
+  ]
 
   /** The page frame: the title, the welcome line, and "+ New" (it hides itself when the role may create nothing). */
   const frame = (children: React.ReactNode) => (
@@ -191,51 +109,61 @@ export function Dashboard() {
 
   return frame(
     <>
-      {/* a role with no dashboard widgets */}
-      {nothing && <HomeFallback />}
+      {/* a role that may see neither the chart nor any quick action gets the list of pages it can open */}
+      {!showTrend && !sideStats && <HomeFallback />}
 
       <div className="space-y-4">
-        {/* 1. the Financial overview: three separate widgets (no visible heading) */}
-        {anyFigures && (
-          <section aria-label="Financial overview">
-            {/* Business Health | Cash in | Cash out: side by side on wide screens, one under another on smaller ones */}
-            <div className="flex flex-col gap-4 xl:flex-row">
-              {/* widths: Business Health 2.5 and Cash out 3.3 (a touch more than their number of figures, Cash in 2), so
-                  the larger Net profit amount and Cash out's longer notes ("4,200,000 due this week") fit on one line */}
-              {/* icons: a pie chart (the big picture), money coming in (arrow down), money going out (arrow up);
-                  each note says what the card holds, and the first one carries the period */}
-              <SummaryCard
-                title="Business Health"
-                icon="chart-pie"
-                note={`${dayjs().format('MMMM YYYY')} to date`}
-                tone="brand"
-                tiles={keyTiles}
-                grow={2.5}
-              />
-              <SummaryCard title="Cash In" icon="banknote-arrow-down" note="Earned, and owed to us" tone="in" tiles={inTiles} />
-              <SummaryCard
-                title="Cash Out"
-                icon="banknote-arrow-up"
-                note="Spent, and owed by us"
-                tone="out"
-                tiles={outTiles}
-                grow={3.3}
+        {/* 1. the left column (about 36%): Net profit and Cash & bank, then Quick Actions filling the height left;
+            the Cash In vs Cash Out chart beside it (about 64%). On smaller screens they sit one under another */}
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]">
+          <div className="flex flex-col gap-4">
+            {sideStats && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {showProfit && (
+                  <StatWidget
+                    label={net < 0 ? 'Net Loss' : 'Net Profit'}
+                    value={formatTzs(Math.abs(net))}
+                    icon="chart-pie"
+                    color={net < 0 ? '#ef4444' : '#10b981'}
+                    valueColor={net < 0 ? '#dc2626' : undefined}
+                    change={profitChange}
+                    changeLabel="vs last month"
+                  />
+                )}
+                {showCash && (
+                  <StatWidget
+                    label="Cash & Bank"
+                    value={formatTzs(t.cash)}
+                    icon="landmark"
+                    color="var(--app-brand)"
+                    hint={monthsOfCover}
+                  />
+                )}
+              </div>
+            )}
+            {/* takes whatever height is left under the two widgets, so the column ends level with the chart */}
+            <QuickActions fillColumn={showTrend} />
+          </div>
+          {showTrend && (
+            <div className="min-w-0">
+              <TrendChart
+                data={SAMPLE_TREND}
+                title="Cash In vs Cash Out"
+                subtitle="Money coming in each month compared with money going out"
+                names={{ in: 'Cash in', out: 'Cash out' }}
+                stats={cashStats}
+                caption="This month so far · arrows compare with last month"
               />
             </div>
-          </section>
-        )}
-
-        {/* 2. the working row: shortcuts (one-third) | upcoming deadlines such as TRA filings and due dates (two-thirds);
-            on smaller screens each card takes the full width */}
-        <div className="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <QuickActions className="md:col-span-2 xl:col-span-1" />
-          <div className="md:col-span-2">
-            <NoticeboardCard />
-          </div>
+          )}
         </div>
 
-        {/* 3. background: the six-month trend, full width so its lines are easy to read */}
-        {showTrend && <TrendChart data={SAMPLE_TREND} />}
+        {/* 2. the overdue customers (left, under Quick Actions) beside the upcoming deadlines (right, under the chart),
+            same widths as the row above; without Receivables the noticeboard takes the full width */}
+        <div className={`grid gap-4 ${showReceivables ? 'xl:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]' : ''}`}>
+          {showReceivables && <OverdueCustomers />}
+          <NoticeboardCard />
+        </div>
       </div>
     </>,
   )

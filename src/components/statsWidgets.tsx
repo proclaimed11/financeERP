@@ -6,7 +6,8 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link StatWidget}: a page passes a label, value, icon and colour (plus an optional change or hint)
- *   2. {@link shorten} / {@link sizeFor}: long numbers are shortened (10M) or shrunk to fit
+ *   2. {@link shorten} / {@link sizeFor}: numbers up to 999,999,999 show in full; from 1 billion they are
+ *      shortened (1.25B, 3T); long ones shrink to fit
  *   3. The tile shows a header band with the label and change, then the icon, value and a short note
  */
 
@@ -48,21 +49,14 @@ type StatWidgetProps = {
 /** A change like 12.5%. */
 const formatChange = (change: number) => `${Math.abs(change).toFixed(1)}%`
 
-// the number is shortened only when the full text is too long for the card
-const MAX_FULL = 9
-
+/** Billions and trillions only: anything below 1 billion is shown in full. */
 const UNITS = [
   { value: 1e12, label: 'T' },
   { value: 1e9, label: 'B' },
-  { value: 1e6, label: 'M' },
-  { value: 1e3, label: 'K' },
 ]
 
-// "10,000,000" -> "10M", "1,250,000,000" -> "1.25B", short values are left as they are
-// "10,000,000" -> { num: "10", unit: "M" }, short values keep an empty unit
+/** "999,999,999" stays as it is; "1,250,000,000" -> { num: "1.25", unit: "B" } */
 function shorten(text: string): { num: string; unit: string } {
-  if (text.length <= MAX_FULL) return { num: text, unit: '' }
-
   const n = Number(text.replace(/,/g, ''))
   if (!Number.isFinite(n)) return { num: text, unit: '' }
 

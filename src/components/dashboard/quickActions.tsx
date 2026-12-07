@@ -223,15 +223,18 @@ function Tile({ a, large = false }: { a: Action; large?: boolean }) {
 
 /**
  * The quick actions card (className lets the dashboard place it, e.g. one-third wide, next to the calendar).
- * standalone: full width on its own, sized by its tiles; fallback: shown instead when the role may use no action.
+ * standalone: full width on its own, sized by its tiles; fillColumn: fills the height left in a column (under the
+ * stat widgets); fallback: shown instead when the role may use no action.
  */
 export function QuickActions({
   className = '',
   standalone = false,
+  fillColumn = false,
   fallback = null,
 }: {
   className?: string
   standalone?: boolean
+  fillColumn?: boolean
   fallback?: ReactNode
 }) {
   const { can } = useRoles()
@@ -292,7 +295,7 @@ export function QuickActions({
     <section
       aria-label="Quick actions"
       className={`${CARD} flex flex-col px-3 py-2.5 ${
-        folded ? 'self-start' : expanded || standalone ? '' : 'xl:h-0 xl:min-h-full'
+        folded ? 'self-start' : expanded || standalone ? '' : fillColumn ? 'xl:min-h-0 xl:flex-1 xl:basis-0' : 'xl:h-0 xl:min-h-full'
       } ${className}`}
     >
       {/* title bar: the label, then "More actions" (a link-style button, not a tile) and the fold button */}

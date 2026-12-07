@@ -1,12 +1,13 @@
 /**
  * ==========================================================================================
- *  TREND CHART: monthly income compared with expenses, with totals underneath
+ *  TREND CHART: two monthly lines (e.g. cash in vs cash out), with a row of figures above them
  * ==========================================================================================
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link TrendPoint}: one month of income and expenses
- *   2. {@link TrendChart}: works out the totals, profit and margin, then draws two lines
+ *   2. {@link TrendChart}: shows the figures it is given (or works out six-month totals, profit and margin), then
+ *      draws two lines with a soft fill under each (an area chart, e.g. Cash in vs Cash out)
  */
 
 // ==========================================================================================
@@ -21,6 +22,25 @@ import { formatTzs } from '../../utils/format'
 import { useAppTheme } from '../../theme/themeContext'
 
 // #region Helpers
+
+/** The second line's colour (expenses / cash out). */
+const OUT_COLOR = '#f97316'
+
+/** The soft fill under a line (area chart): its own colour at the top, fading to nothing at the bottom. */
+const fade = (color: string) => ({
+  opacity: 0.22,
+  color: {
+    type: 'linear' as const,
+    x: 0,
+    y: 0,
+    x2: 0,
+    y2: 1,
+    colorStops: [
+      { offset: 0, color },
+      { offset: 1, color: 'rgba(255, 255, 255, 0)' },
+    ],
+  },
+})
 
 /** One month of money in (income) and money out (expenses). */
 export type TrendPoint = { month: string; income: number; expenses: number }
@@ -40,12 +60,28 @@ const pctChange = (current: number, previous: number) =>
 
 // #region Chart
 
+/** The props of the chart; without stats / title / names it is the Income vs Expenses card. */
 type TrendChartProps = {
   data: TrendPoint[]
+  title?: string
+  subtitle?: string
+  /** the two line names, e.g. { in: 'Cash in', out: 'Cash out' } */
+  names?: { in: string; out: string }
+  /** the figures above the lines; left out = six-month income, expenses, profit and margin */
+  stats?: FooterStat[]
+  /** the small line under the figures */
+  caption?: string
 }
 
-/** Income vs expenses card. */
-export function TrendChart({ data }: TrendChartProps) {
+/** The trend card: figures on top, two lines below. */
+export function TrendChart({
+  data,
+  title = 'Income vs Expenses',
+  subtitle = 'Money earned each month compared with money spent',
+  names = { in: 'Income', out: 'Expenses' },
+  stats,
+  caption,
+}: TrendChartProps) {
   const { surfaceColors } = useAppTheme()
 
   const first = data[0]
@@ -110,34 +146,47 @@ export function TrendChart({ data }: TrendChartProps) {
     },
     series: [
       {
-        name: 'Income',
+        name: names.in,
         type: 'line',
         smooth: true,
         showSymbol: false,
         data: data.map((point) => point.income),
         lineStyle: { width: 2, color: surfaceColors.primary },
         itemStyle: { color: surfaceColors.primary },
+        areaStyle: fade(surfaceColors.primary),
       },
       {
-        name: 'Expenses',
+        name: names.out,
         type: 'line',
         smooth: true,
         showSymbol: false,
         data: data.map((point) => point.expenses),
-        lineStyle: { width: 2, color: '#f97316' },
-        itemStyle: { color: '#f97316' },
+        lineStyle: { width: 2, color: OUT_COLOR },
+        itemStyle: { color: OUT_COLOR },
+        areaStyle: fade(OUT_COLOR),
       },
     ],
   }
 
   return (
     <ChartCard
-      title="Income vs Expenses"
-      subtitle="Money earned each month compared with money spent"
+      title={title}
+      subtitle={subtitle}
       className="lg:col-span-2"
       cardHeight={256}
+      footerOnTop
       footer={
-        footerStats.length > 0 ? (
+        stats ? (
+          // figures tagged 'in' / 'out' get a heading in their line's colour, so the row doubles as the legend
+          <StatFooter
+            stats={stats}
+            caption={caption}
+            groups={[
+              { key: 'in', name: names.in, color: surfaceColors.primary, icon: 'arrow-up' },
+              { key: 'out', name: names.out, color: OUT_COLOR, icon: 'arrow-down' },
+            ]}
+          />
+        ) : footerStats.length > 0 ? (
           <StatFooter
             stats={footerStats}
             caption={`Totals for ${first.month} to ${last.month} · arrows compare ${last.month} with ${prev.month}`}
