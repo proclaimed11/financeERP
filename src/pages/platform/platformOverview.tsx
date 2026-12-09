@@ -46,8 +46,7 @@ export function PlatformOverviewPage() {
   const attention = companies.filter((c) => c.approvalStatus === 'PENDING_REVIEW' || c.companyStatus === 'DISABLED')
 
   const columns: CustomTableColumn<CompanyProfile>[] = [
-    { accessor: 'companyBusinessName', header: 'Company', render: (c) => <Text size="sm" fw={500}>{c.companyBusinessName}</Text> },
-    { accessor: 'businessType', header: 'Type', render: (c) => labelOf(BUSINESS_TYPE_LABEL, c.businessType) },
+    { accessor: 'companyBusinessName', header: 'Company', exportValue: (c) => c.companyBusinessName },
     {
       accessor: 'approvalStatus',
       header: 'Approval',
@@ -56,8 +55,10 @@ export function PlatformOverviewPage() {
           {labelOf(APPROVAL_LABEL, c.approvalStatus)}
         </Badge>
       ),
+      exportValue: (c) => labelOf(APPROVAL_LABEL, c.approvalStatus),
     },
-    { accessor: 'createdAt', header: 'Registered', render: (c) => formatDate(c.createdAt) },
+    { accessor: 'businessType', header: 'Type', exportValue: (c) => labelOf(BUSINESS_TYPE_LABEL, c.businessType) },
+    { accessor: 'createdAt', header: 'Registered', exportValue: (c) => formatDate(c.createdAt) },
   ]
 
   return (

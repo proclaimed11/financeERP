@@ -47,6 +47,8 @@ const CARD = 'rounded-md bg-white shadow-card'
 
 /** Which account type the table shows ('ALL' = every type). */
 type TypeFilter = AccountType | 'ALL'
+/** One table row: the account plus the extra facts that each get their own column (tables.md: one value per cell). */
+type AccountRow = Account & { paymentAccount: string; kind: 'System' | 'Custom'; change: number; normalBalance: string }
 /** Which dialog is open: new account, or edit / delete one account. */
 type DialogState = { kind: 'create' } | { kind: 'edit' | 'delete'; id: number } | null
 
@@ -229,10 +231,17 @@ export function ChartOfAccountsPage() {
     return { type: t, count: list.length, total: list.reduce((s, a) => s + a.currentBalance, 0) }
   })
 
-  // each row also carries its payment kind in words, so the table's own filter bar can filter by it
-  const visible = accounts
+  // each row also carries its payment kind, kind, change and normal balance in words, each shown in its own column
+  // (the payment kind also feeds the table's own filter bar)
+  const visible: AccountRow[] = accounts
     .filter((a) => typeFilter === 'ALL' || a.accountTypeName === typeFilter)
-    .map((a) => ({ ...a, paymentAccount: a.paymentMethod ? METHOD_LABEL[a.paymentMethod] : 'Not a payment account' }))
+    .map((a) => ({
+      ...a,
+      paymentAccount: a.paymentMethod ? METHOD_LABEL[a.paymentMethod] : 'Not a payment account',
+      kind: isSystemAccount(a) ? 'System' : 'Custom',
+      change: a.currentBalance - a.openingBalance,
+      normalBalance: ACCOUNT_TYPE[a.accountTypeName].normal,
+    }))
 
   // /chart-of-accounts?account=5 opens the drawer for account 5
   const accountParam = params.get('account')
@@ -304,84 +313,47 @@ export function ChartOfAccountsPage() {
 
   /* ---------- columns ---------- */
 
-  const columns: CustomTableColumn<Account>[] = [
-    {
-      accessor: 'accountNo',
-      header: 'No.',
-      width: 90,
-      render: (a) => (
-        <span className="whitespace-nowrap font-mono text-xs font-semibold text-gray-800">{a.accountNo}</span>
-      ),
-      exportValue: (a) => a.accountNo,
-    },
-    {
-      accessor: 'accountCode',
-      header: 'Account',
-      render: (a) => (
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium text-gray-800">{a.accountCode}</span>
-            {a.paymentMethod && (
-              <Badge variant="light" color="teal" radius="sm" size="xs">
-                {METHOD_LABEL[a.paymentMethod]}
-              </Badge>
-            )}
-            {isSystemAccount(a) && (
-              <Badge variant="outline" color="gray" radius="sm" size="xs">
-                System
-              </Badge>
-            )}
-          </div>
-          <div className="truncate text-xs text-gray-500">{a.accountName}</div>
-        </div>
-      ),
-      exportValue: (a) => `${a.accountCode} (${a.accountName})`,
-    },
+  const columns: CustomTableColumn<AccountRow>[] = [
+    { accessor: 'accountNo', header: 'No.', exportValue: (a) => a.accountNo },
+    { accessor: 'accountCode', header: 'Code', exportValue: (a) => a.accountCode },
+    { accessor: 'accountName', header: 'Name', exportValue: (a) => a.accountName },
     {
       accessor: 'accountTypeName',
       header: 'Type',
-      sortable: false,
-      render: (a) => (
-        <div>
-          <TypeBadge type={a.accountTypeName} />
-          <div className="mt-0.5 text-[11px] text-gray-500">{ACCOUNT_TYPE[a.accountTypeName].normal} balance</div>
-        </div>
-      ),
+      render: (a) => <TypeBadge type={a.accountTypeName} />,
       exportValue: (a) => ACCOUNT_TYPE[a.accountTypeName].label,
     },
     {
-      accessor: 'openingBalance',
-      header: 'Opening balance',
-      render: (a) => <span className="whitespace-nowrap text-sm text-gray-800">{formatTzs(a.openingBalance)}</span>,
-      exportValue: (a) => a.openingBalance,
+      accessor: 'kind',
+      header: 'Kind',
+      render: (a) => (
+        <Badge variant="light" color={a.kind === 'System' ? 'gray' : 'blue'} radius="sm" size="sm">
+          {a.kind}
+        </Badge>
+      ),
+      exportValue: (a) => a.kind,
     },
+    { accessor: 'currentBalance', header: 'Current balance', exportValue: (a) => formatTzs(a.currentBalance) },
     {
-      accessor: 'currentBalance',
-      header: 'Current balance',
-      render: (a) => {
-        const change = a.currentBalance - a.openingBalance
-        return (
-          <div>
-            <div className="whitespace-nowrap text-sm font-medium text-gray-800">{formatTzs(a.currentBalance)}</div>
-            <div
-              className={`whitespace-nowrap text-xs ${
-                change === 0 ? 'text-gray-400' : change > 0 ? 'text-green-600' : 'text-red-600'
-              }`}
-            >
-              {change === 0 ? 'No change' : `${change > 0 ? '+' : ''}${formatTzs(change)} since opening`}
-            </div>
-          </div>
-        )
-      },
-      exportValue: (a) => a.currentBalance,
+      // coloured: green up, red down, grey no change
+      accessor: 'change',
+      header: 'Change since opening',
+      render: (a) => (
+        <Text size="sm" fw={a.change === 0 ? undefined : 500} c={a.change === 0 ? 'dimmed' : a.change > 0 ? 'green.7' : 'red.6'} className="whitespace-nowrap">
+          {a.change === 0 ? 'No change' : `${a.change > 0 ? '+' : ''}${formatTzs(a.change)}`}
+        </Text>
+      ),
+      exportValue: (a) => a.change,
     },
+    { accessor: 'openingBalance', header: 'Opening balance', exportValue: (a) => formatTzs(a.openingBalance) },
+    { accessor: 'normalBalance', header: 'Normal balance', exportValue: (a) => a.normalBalance },
+    { accessor: 'paymentAccount', header: 'Payment account', exportValue: (a) => a.paymentAccount },
     {
       // the ⋮ menu holds every action; "id" is only used as the accessor
       accessor: 'id',
       header: 'Actions',
       sortable: false,
       align: 'right',
-      width: 80,
       render: (a) => {
         const blocked = deleteBlockReason(a)
         return (
@@ -466,7 +438,7 @@ export function ChartOfAccountsPage() {
             )}
           </div>
 
-          <CustomTable<Account & { paymentAccount: string }>
+          <CustomTable<AccountRow>
             size="md"
             data={visible}
             columns={columns}

@@ -5,7 +5,7 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. the font (Inter) and the style sheets load first
+ *   1. the font (Source Sans 3) and the style sheets load first
  *   2. {@link AppThemeProvider}: the colours and fonts for every page
  *   3. {@link AuthProvider} / {@link RolesProvider}: who is signed in and what they may do
  *   4. {@link App}: the pages
@@ -17,9 +17,9 @@
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-// the app font: Inter, made for screens (crisp at small sizes, clear numbers). Before it: Source Sans 3
-// ('@fontsource-variable/source-sans-3/index.css') and Geist, both still installed to switch back
-import '@fontsource-variable/inter/index.css'
+// the app font: Source Sans 3 (back from Inter; Inter and Geist are still installed to switch back:
+// '@fontsource-variable/inter/index.css', '@fontsource-variable/geist/index.css')
+import '@fontsource-variable/source-sans-3/index.css'
 import './index.css'
 import '@mantine/core/styles.layer.css'
 import '@mantine/dates/styles.layer.css'

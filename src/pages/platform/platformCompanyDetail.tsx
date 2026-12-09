@@ -139,46 +139,36 @@ export function PlatformCompanyDetailPage() {
   }
 
   const columns: CustomTableColumn<UserResponse>[] = [
-    {
-      accessor: 'firstName',
-      header: 'Name',
-      render: (u) => (
-        <div>
-          <Text size="sm" fw={500}>
-            {fullName(u) || u.email}
-          </Text>
-          <Text size="xs" c="dimmed">
-            {u.email}
-          </Text>
-        </div>
-      ),
-      exportValue: (u) => fullName(u),
-    },
-    { accessor: 'companyPosition', header: 'Position' },
-    { accessor: 'roleName', header: 'Role' },
+    // one value per cell (tables.md): name, email, status and invitation each have their own column
+    { accessor: 'firstName', header: 'Name', exportValue: (u) => fullName(u) || '—' },
+    { accessor: 'email', header: 'Email', exportValue: (u) => u.email },
     {
       accessor: 'active',
       header: 'Status',
       render: (u) => (
-        <Group gap={4}>
-          <Badge variant="light" radius="sm" size="sm" color={u.active ? 'green' : 'gray'}>
-            {u.active ? 'Active' : 'Inactive'}
-          </Badge>
-          {!u.verified && (
-            <Badge variant="light" radius="sm" size="sm" color="yellow">
-              Invited
-            </Badge>
-          )}
-        </Group>
+        <Badge variant="light" radius="sm" size="sm" color={u.active ? 'green' : 'gray'}>
+          {u.active ? 'Active' : 'Inactive'}
+        </Badge>
       ),
       exportValue: (u) => (u.active ? 'Active' : 'Inactive'),
     },
     {
+      accessor: 'verified',
+      header: 'Invitation',
+      render: (u) => (
+        <Badge variant={u.verified ? 'light' : 'outline'} radius="sm" size="sm" color={u.verified ? 'gray' : 'orange'}>
+          {u.verified ? 'Accepted' : 'Pending'}
+        </Badge>
+      ),
+      exportValue: (u) => (u.verified ? 'Accepted' : 'Pending'),
+    },
+    { accessor: 'roleName', header: 'Role', exportValue: (u) => u.roleName || '—' },
+    { accessor: 'companyPosition', header: 'Position', exportValue: (u) => u.companyPosition || '—' },
+    {
       accessor: 'id',
-      header: '',
+      header: 'Actions',
       sortable: false,
       align: 'right',
-      width: 60,
       render: (u) => {
         const isMe = !!me && u.email.toLowerCase() === me.email.toLowerCase()
         return (

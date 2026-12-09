@@ -327,45 +327,22 @@ export function RolesPage() {
 
   /** The table columns. */
   const columns: CustomTableColumn<Row>[] = [
+    // one value per cell (tables.md): the name, type, counts and description each have their own column
+    { accessor: 'name', header: 'Role', exportValue: (r) => r.name },
     {
-      accessor: 'name',
-      header: 'Role',
+      accessor: 'system',
+      header: 'Type',
       render: (r) => (
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium text-gray-800">{r.name}</span>
-            {r.system && (
-              <Badge variant="light" color="gray" radius="sm" size="xs" tt="none">
-                Built-in
-              </Badge>
-            )}
-          </div>
-          {r.description && <div className="max-w-[320px] truncate text-xs text-gray-500">{r.description}</div>}
-        </div>
+        <Badge variant="light" color={r.system ? 'gray' : 'blue'} radius="sm" size="sm">
+          {r.system ? 'Built-in' : 'Custom'}
+        </Badge>
       ),
-      exportValue: (r) => (r.description ? `${r.name} (${r.description})` : r.name),
+      exportValue: (r) => (r.system ? 'Built-in' : 'Custom'),
     },
-    {
-      accessor: 'permissionCount',
-      header: 'Permissions',
-      render: (r) => (
-        <div>
-          <div className="whitespace-nowrap text-sm text-gray-800">
-            {r.permissionCount} {r.permissionCount === 1 ? 'permission' : 'permissions'}
-          </div>
-          <div className="whitespace-nowrap text-xs text-gray-500">
-            {r.areaCount} of {PERMISSION_GROUPS.length} areas
-          </div>
-        </div>
-      ),
-      exportValue: (r) => r.permissionCount,
-    },
-    {
-      accessor: 'userCount',
-      header: 'Users',
-      render: (r) => <span className="text-sm text-gray-800">{r.userCount}</span>,
-      exportValue: (r) => r.userCount,
-    },
+    { accessor: 'userCount', header: 'Users', exportValue: (r) => r.userCount },
+    { accessor: 'permissionCount', header: 'Permissions', exportValue: (r) => r.permissionCount },
+    { accessor: 'areaCount', header: 'Areas', exportValue: (r) => `${r.areaCount} of ${PERMISSION_GROUPS.length}` },
+    { accessor: 'description', header: 'Description', exportValue: (r) => r.description || '—' },
     { accessor: 'created', header: 'Created', type: 'date' },
     {
       // the ⋮ menu holds every action; "id" is only used as the accessor
@@ -373,7 +350,6 @@ export function RolesPage() {
       header: 'Actions',
       sortable: false,
       align: 'right',
-      width: 80,
       render: (r) => {
         const blocked = deleteBlockReason(r)
         return (

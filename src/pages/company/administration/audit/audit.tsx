@@ -1,3 +1,20 @@
+/**
+ * ==========================================================================================
+ *  AUDIT LOG: who did what and when, for every change recorded in the system
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link AuditPage}: loads the audit entries and puts each user's name on them
+ *   2. Tabs (All / Today / This week) and the table's filters narrow the list
+ *   3. {@link ActionBadge}: the coloured action (Created, Updated, Deleted...)
+ *   4. Clicking a row opens {@link AuditDrawerBody}: the values before and after, and a link to the record
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../../components/appIcon'
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -30,7 +47,7 @@ const countOf = (counts: Record<string, number> | null | undefined, key: string)
     .filter(([k]) => k.toUpperCase() === key)
     .reduce((sum, [, n]) => sum + n, 0)
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -70,7 +87,9 @@ function parse(text: string): Record<string, unknown> | null {
 
 const show = (v: unknown) => (v === undefined ? '—' : typeof v === 'string' ? v : JSON.stringify(v))
 
-/* ---------- details drawer ---------- */
+// #endregion
+
+// #region Details drawer
 
 type DrawerProps = { row: Row; onOpenRecord: (r: Row) => void }
 
@@ -163,7 +182,9 @@ function AuditDrawerBody({ row: r, onOpenRecord }: DrawerProps) {
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function AuditPage() {
   const navigate = useNavigate()
@@ -231,54 +252,27 @@ export function AuditPage() {
   const recordPath = (r: Row) => (r.entityId !== null ? (ENTITY[r.entityType]?.path(r.entityId) ?? null) : null)
 
   const columns: CustomTableColumn<Row>[] = [
-    {
-      accessor: 'createdAt',
-      header: 'When',
-      render: (r) => (
-        <div>
-          <div className="whitespace-nowrap text-sm text-gray-800">{dayjs(r.createdAt).format('MMM D, YYYY')}</div>
-          <div className="whitespace-nowrap text-xs text-gray-500">{dayjs(r.createdAt).format('h:mm A')}</div>
-        </div>
-      ),
-      exportValue: (r) => r.createdAt,
-    },
+    // one value per cell (tables.md): date and time, record and its number, user and IP each have their own column
+    { accessor: 'createdAt', header: 'Date', exportValue: (r) => dayjs(r.createdAt).format('MMM D, YYYY') },
+    // "oldValues" is only borrowed as the accessor: the column shows the time from createdAt
+    { accessor: 'oldValues', header: 'Time', sortable: false, exportValue: (r) => dayjs(r.createdAt).format('h:mm A') },
     {
       accessor: 'action',
       header: 'Action',
-      sortable: false,
       render: (r) => <ActionBadge action={r.action} />,
       exportValue: (r) => actionInfo(r.action).label,
     },
-    {
-      // the accessor is "entityType" so the Record filter can read it
-      accessor: 'entityType',
-      header: 'Record',
-      render: (r) => (
-        <div>
-          <div className="whitespace-nowrap text-sm font-medium text-gray-800">{entityLabel(r.entityType)}</div>
-          <div className="text-xs text-gray-500">{r.entityId !== null ? `#${r.entityId}` : 'No record'}</div>
-        </div>
-      ),
-      exportValue: (r) => `${entityLabel(r.entityType)} ${r.entityId ?? ''}`.trim(),
-    },
-    {
-      accessor: 'userName',
-      header: 'Performed by',
-      render: (r) => (
-        <div>
-          <div className="whitespace-nowrap text-sm text-gray-800">{r.userName}</div>
-          <div className="whitespace-nowrap text-xs text-gray-500">{r.ipAddress || '—'}</div>
-        </div>
-      ),
-      exportValue: (r) => `${r.userName} (${r.ipAddress || '—'})`,
-    },
+    // the accessor is "entityType" so the Record filter can read it
+    { accessor: 'entityType', header: 'Record', exportValue: (r) => entityLabel(r.entityType) },
+    { accessor: 'entityId', header: 'Record No.', exportValue: (r) => (r.entityId !== null ? `#${r.entityId}` : '—') },
+    { accessor: 'userName', header: 'Performed by', exportValue: (r) => r.userName },
+    { accessor: 'ipAddress', header: 'IP address', exportValue: (r) => r.ipAddress || '—' },
     {
       // the ⋮ menu holds every action; "id" is only used as the accessor
       accessor: 'id',
       header: 'Actions',
       sortable: false,
       align: 'right',
-      width: 80,
       render: (r) => {
         const path = recordPath(r)
         return (
@@ -387,3 +381,5 @@ export function AuditPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

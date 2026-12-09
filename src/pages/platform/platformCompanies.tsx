@@ -144,24 +144,9 @@ export function PlatformCompaniesPage() {
   const shown = data.filter(current.test)
 
   const columns: CustomTableColumn<CompanyProfile>[] = [
-    {
-      accessor: 'companyBusinessName',
-      header: 'Company',
-      render: (c) => (
-        <div>
-          <Text size="sm" fw={500}>
-            {c.companyBusinessName}
-          </Text>
-          <Text size="xs" c="dimmed">
-            {c.companyId}
-          </Text>
-        </div>
-      ),
-      exportValue: (c) => c.companyBusinessName,
-    },
-    { accessor: 'businessType', header: 'Type', render: (c) => labelOf(BUSINESS_TYPE_LABEL, c.businessType), exportValue: (c) => labelOf(BUSINESS_TYPE_LABEL, c.businessType) },
-    { accessor: 'companyEmail', header: 'Email' },
-    { accessor: 'tinNumber', header: 'TIN' },
+    // one value per cell (tables.md): the company number and name each have their own column, number first
+    { accessor: 'companyId', header: 'Company No.', exportValue: (c) => c.companyId },
+    { accessor: 'companyBusinessName', header: 'Company', exportValue: (c) => c.companyBusinessName },
     {
       accessor: 'approvalStatus',
       header: 'Approval',
@@ -182,13 +167,15 @@ export function PlatformCompaniesPage() {
       ),
       exportValue: (c) => labelOf(COMPANY_STATUS_LABEL, c.companyStatus),
     },
-    { accessor: 'createdAt', header: 'Registered', render: (c) => formatDate(c.createdAt), exportValue: (c) => formatDate(c.createdAt) },
+    { accessor: 'businessType', header: 'Type', exportValue: (c) => labelOf(BUSINESS_TYPE_LABEL, c.businessType) },
+    { accessor: 'companyEmail', header: 'Email', exportValue: (c) => c.companyEmail || '—' },
+    { accessor: 'tinNumber', header: 'TIN', exportValue: (c) => c.tinNumber || '—' },
+    { accessor: 'createdAt', header: 'Registered', exportValue: (c) => formatDate(c.createdAt) },
     {
       accessor: 'id',
-      header: '',
+      header: 'Actions',
       sortable: false,
       align: 'right',
-      width: 60,
       render: (c) => (
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>

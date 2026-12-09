@@ -410,16 +410,20 @@ function SortTriangles({ active }: { active: boolean }) {
 const SORT_ICONS = { sorted: <SortTriangles active />, unsorted: <SortTriangles active={false} /> }
 
 // every size-dependent value lives here, and is used in the DataTable below
-// text: the cell text, half a pixel smaller than before (was 12.5 / 13 / 15 / 15 / 16.5);
+// text: the cell text, the same fixed TABLE_TEXT for every size (see below);
 // head: the header text, also half a pixel smaller (was 12.5 / 13.5 / 14.5 / 15.5 / 16.5). py: the space above and below each row's content, trimmed
 // again for compact rows (first 6 / 10 / 14 / 18 / 22, then 4 / 7 / 10 / 13 / 16); px: the side padding,
-// one step smaller than before (was sm / md / md / lg / xl)
+// one step smaller than before (was sm / md / md / lg / xl); md widened again from sm to lg so columns have room,
+// a table wider than the screen scrolls sideways instead
+// the cell text size of every table, whatever its size: the same 14px as the values pages draw with text-sm (src/index.css)
+const TABLE_TEXT = '14px'
+
 const SIZES = {
-  xs: { fz: 'xs', text: '12px',   py: 3,  px: 'xs', head: 12, pagination: 'xs' },
-  sm: { fz: 'sm', text: '12.5px', py: 5,  px: 'sm', head: 13, pagination: 'sm' },
-  md: { fz: 'md', text: '14.5px', py: 7,  px: 'sm', head: 14, pagination: 'md' },
-  lg: { fz: 'lg', text: '14.5px', py: 9,  px: 'md', head: 15, pagination: 'md' },
-  xl: { fz: 'xl', text: '16px',   py: 11, px: 'lg', head: 16, pagination: 'md' },
+  xs: { fz: 'xs', text: TABLE_TEXT,   py: 3,  px: 'xs', head: 12, pagination: 'xs' },
+  sm: { fz: 'sm', text: TABLE_TEXT, py: 5,  px: 'sm', head: 13, pagination: 'sm' },
+  md: { fz: 'md', text: TABLE_TEXT, py: 7,  px: 'lg', head: 14, pagination: 'md' },
+  lg: { fz: 'lg', text: TABLE_TEXT, py: 9,  px: 'md', head: 15, pagination: 'md' },
+  xl: { fz: 'xl', text: TABLE_TEXT,   py: 11, px: 'lg', head: 16, pagination: 'md' },
 } as const
 
 /* ====================== the table ====================== */
@@ -804,7 +808,9 @@ export function CustomTable<T extends object>({
           col.render ? (
             col.render(row)
           ) : (
-          <Text size={s.text} className={col.nowrap === false ? undefined : 'whitespace-nowrap'}>
+          // a fixed pixel size: Mantine's size prop scales with the root font (15.1px), which drew this
+          // smaller than the 15.5px other cells get from src/index.css
+          <Text style={{ fontSize: s.text }} className={col.nowrap === false ? undefined : 'whitespace-nowrap'}>
             {cellText(row, col, dateFormat)}
           </Text>
           ),
@@ -914,11 +920,12 @@ export function CustomTable<T extends object>({
               <Menu position="bottom-end" shadow="md" width={240}>
                 <Menu.Target>
                   <Button
-                    size="xs"
+                    // the compact size: shorter, with less padding and smaller icons
+                    size="compact-sm"
                     variant="default"
                     disabled={records.length === 0}
-                    leftSection={<AppIcon name="download" />}
-                    rightSection={<AppIcon name="chevron-down" />}
+                    leftSection={<AppIcon name="download" size={14} />}
+                    rightSection={<AppIcon name="chevron-down" size={12} />}
                   >
                     Export
                   </Button>
@@ -1047,6 +1054,8 @@ export function CustomTable<T extends object>({
           header: {
             color: '#374151', // dark slate: sharper than grey, same weight
             fontSize: s.head,
+            // labels stay on one line: a wide table scrolls sideways instead of squeezing or shrinking text
+            whiteSpace: 'nowrap',
             fontWeight: 500,
             // a light grey, a little deeper than before (#fcfcfd), so the header stands apart from the rows
             backgroundColor: '#f5f6f8',

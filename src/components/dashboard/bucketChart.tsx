@@ -53,8 +53,8 @@ type BucketChartProps = {
 export function BucketChart({ title, subtitle, buckets, footer, unit = ['loan', 'loans'] }: BucketChartProps) {
   const option: EChartsOption = {
     animationDuration: 350,
-    // the app's font (Inter) for every label, legend and tooltip; ECharts would otherwise use the browser's default
-    textStyle: { fontFamily: "'Inter Variable', sans-serif" },
+    // the app's font (Source Sans 3) for every label, legend and tooltip; ECharts would otherwise use the browser's default
+    textStyle: { fontFamily: "'Source Sans 3 Variable', sans-serif" },
     grid: { top: 12, right: 12, bottom: 36, left: 48 },
     tooltip: {
       trigger: 'item',
@@ -71,7 +71,7 @@ export function BucketChart({ title, subtitle, buckets, footer, unit = ['loan', 
       borderColor: '#e9ecef',
       borderWidth: 1,
       padding: [8, 12],
-      textStyle: { fontSize: 12, fontFamily: "'Inter Variable', sans-serif" },
+      textStyle: { fontSize: 12, fontFamily: "'Source Sans 3 Variable', sans-serif" },
       extraCssText: 'box-shadow: 0 4px 12px rgba(0,0,0,0.12); border-radius: 6px;',
     },
     xAxis: {

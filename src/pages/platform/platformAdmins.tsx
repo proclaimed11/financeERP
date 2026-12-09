@@ -1,3 +1,18 @@
+/**
+ * ==========================================================================================
+ *  PLATFORM ADMINS: the people who run the whole platform (sample data until the API says who is an admin)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link PlatformAdminsPage}: lists the platform admins from the sample data (usePlatformData)
+ *   2. Each row has "Remove" (not on your own row), which asks first and then takes the admin rights away
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useState } from 'react'
 import { Alert, Badge, Button, Group, Modal, Text } from '@mantine/core'
 import { AppIcon } from '../../components/appIcon'
@@ -8,10 +23,15 @@ import { ME_USER_ID, formatDate, fullName, usePlatformData, type PlatformUser } 
 // who holds platform (super-admin) rights. New admins are granted from a company's user list.
 // UI only, sample data from platformData.ts
 
+// #region Page
+
+/** The white card look used on this page. */
 const CARD = 'rounded-md bg-white shadow-card'
 
+/** One table row: the user plus their company's name. */
 type Row = PlatformUser & { companyName: string }
 
+/** The Platform Admins page. */
 export function PlatformAdminsPage() {
   const { companies, users, setPlatformAdmin } = usePlatformData()
   const [removing, setRemoving] = useState<Row | null>(null)
@@ -21,30 +41,9 @@ export function PlatformAdminsPage() {
   const rows: Row[] = users.filter((u) => u.platformAdmin).map((u) => ({ ...u, companyName: nameOf(u.companyId) }))
 
   const columns: CustomTableColumn<Row>[] = [
-    {
-      accessor: 'firstName',
-      header: 'Name',
-      render: (u) => (
-        <div>
-          <Group gap={6}>
-            <Text size="sm" fw={500}>
-              {fullName(u)}
-            </Text>
-            {u.id === ME_USER_ID && (
-              <Badge variant="light" radius="sm" size="xs">
-                You
-              </Badge>
-            )}
-          </Group>
-          <Text size="xs" c="dimmed">
-            {u.email}
-          </Text>
-        </div>
-      ),
-      exportValue: (u) => fullName(u),
-    },
-    { accessor: 'companyName', header: 'Company' },
-    { accessor: 'companyPosition', header: 'Position' },
+    // one value per cell (tables.md): the name and email each have their own column
+    { accessor: 'firstName', header: 'Name', exportValue: (u) => `${fullName(u)}${u.id === ME_USER_ID ? ' (you)' : ''}` },
+    { accessor: 'email', header: 'Email', exportValue: (u) => u.email },
     {
       accessor: 'active',
       header: 'Status',
@@ -55,10 +54,12 @@ export function PlatformAdminsPage() {
       ),
       exportValue: (u) => (u.active ? 'Active' : 'Inactive'),
     },
-    { accessor: 'createdAt', header: 'Added', render: (u) => formatDate(u.createdAt), exportValue: (u) => formatDate(u.createdAt) },
+    { accessor: 'companyName', header: 'Company', exportValue: (u) => u.companyName || '—' },
+    { accessor: 'companyPosition', header: 'Position', exportValue: (u) => u.companyPosition || '—' },
+    { accessor: 'createdAt', header: 'Added', exportValue: (u) => formatDate(u.createdAt) },
     {
       accessor: 'id',
-      header: '',
+      header: 'Actions',
       sortable: false,
       align: 'right',
       render: (u) =>
@@ -132,3 +133,5 @@ export function PlatformAdminsPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

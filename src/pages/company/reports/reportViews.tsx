@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  REPORT VIEWS: how each report on the Reports page is drawn (tiles, charts and tables)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link PortfolioView}: the portfolio summary tiles
+ *   2. {@link NplView} / {@link AgingView} / {@link EfficiencyView}: the older loan reports
+ *   3. {@link TrialView}: the GL trial balance, as a table with one value per cell
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { Badge, Button, Progress, Text } from '@mantine/core'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
@@ -17,7 +33,7 @@ import type {
 
 type Go = { go: (path: string) => void }
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function Tile({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
@@ -60,7 +76,9 @@ const CLASS_HEX = {
 
 const AGING_HEX = ['#fab005', '#fd7e14', '#fa5252', '#343a40']
 
-/* ---------- 1. portfolio summary ---------- */
+// #endregion
+
+// #region 1. portfolio summary
 
 export function PortfolioView({ data: p, go }: { data: PortfolioSummary } & Go) {
   const a = p.activity
@@ -119,7 +137,9 @@ export function PortfolioView({ data: p, go }: { data: PortfolioSummary } & Go) 
   )
 }
 
-/* ---------- 2. NPL classification ---------- */
+// #endregion
+
+// #region 2. NPL classification
 
 export function NplView({ data: r, go }: { data: NplReport } & Go) {
   const buckets: Bucket[] = r.buckets.map((b) => ({
@@ -189,7 +209,9 @@ export function NplView({ data: r, go }: { data: NplReport } & Go) {
   )
 }
 
-/* ---------- 3. collections aging ---------- */
+// #endregion
+
+// #region 3. collections aging
 
 export function AgingView({ data: r, go }: { data: AgingReport } & Go) {
   const oldest = Math.max(0, ...r.buckets.flatMap((b) => b.loans.map((l) => l.overdueDays)))
@@ -278,7 +300,9 @@ export function AgingView({ data: r, go }: { data: AgingReport } & Go) {
   )
 }
 
-/* ---------- 4. collection efficiency ---------- */
+// #endregion
+
+// #region 4. collection efficiency
 
 // higher is better, the same thresholds as Portfolio Health
 const efficiencyColor = (v: number) => (v >= 90 ? 'green' : v >= 70 ? 'yellow' : 'red')
@@ -348,59 +372,34 @@ export function EfficiencyView({ data: r, go }: { data: EfficiencyReport } & Go)
   )
 }
 
-/* ---------- 5. GL trial balance ---------- */
+// #endregion
 
-const trialColumns: CustomTableColumn<TrialBalanceRow>[] = [
-  {
-    accessor: 'accountCode',
-    header: 'Account',
-    render: (r) => (
-      <div className="min-w-0">
-        <div className="truncate font-mono text-xs font-semibold text-gray-800">{r.accountCode}</div>
-        <div className="truncate text-xs text-gray-500">{r.accountName}</div>
-      </div>
-    ),
-    exportValue: (r) => `${r.accountCode} (${r.accountName})`,
-  },
+// #region 5. GL trial balance
+
+/** A trial balance row plus the side its net balance is on (its own column: one value per cell, tables.md). */
+type TrialRow = TrialBalanceRow & { side: 'Debit' | 'Credit' | 'Nil' }
+
+/** The trial balance table's columns. */
+const trialColumns: CustomTableColumn<TrialRow>[] = [
+  { accessor: 'accountCode', header: 'Code', exportValue: (r) => r.accountCode },
+  { accessor: 'accountName', header: 'Account', exportValue: (r) => r.accountName },
   {
     accessor: 'accountType',
     header: 'Type',
-    sortable: false,
-    width: 120,
     render: (r) => (
-      <span className="whitespace-nowrap">
-        <Badge variant="light" color={ACCOUNT_TYPE[r.accountType].color} radius="sm" size="sm">
-          {ACCOUNT_TYPE[r.accountType].label}
-        </Badge>
-      </span>
+      <Badge variant="light" color={ACCOUNT_TYPE[r.accountType].color} radius="sm" size="sm">
+        {ACCOUNT_TYPE[r.accountType].label}
+      </Badge>
     ),
     exportValue: (r) => ACCOUNT_TYPE[r.accountType].label,
   },
-  {
-    accessor: 'totalDebit',
-    header: 'Total debit',
-    render: (r) => <span className="whitespace-nowrap text-sm text-gray-800">{r.totalDebit > 0 ? formatTzs(r.totalDebit) : '—'}</span>,
-    exportValue: (r) => r.totalDebit,
-  },
-  {
-    accessor: 'totalCredit',
-    header: 'Total credit',
-    render: (r) => <span className="whitespace-nowrap text-sm text-gray-800">{r.totalCredit > 0 ? formatTzs(r.totalCredit) : '—'}</span>,
-    exportValue: (r) => r.totalCredit,
-  },
-  {
-    accessor: 'netBalance',
-    header: 'Net balance',
-    render: (r) => (
-      <div>
-        <div className="whitespace-nowrap text-sm font-medium text-gray-800">{formatTzs(Math.abs(r.netBalance))}</div>
-        <div className="text-xs text-gray-500">{r.netBalance === 0 ? 'Nil' : r.netBalance > 0 ? 'Debit' : 'Credit'}</div>
-      </div>
-    ),
-    exportValue: (r) => r.netBalance,
-  },
+  { accessor: 'totalDebit', header: 'Total debit', exportValue: (r) => (r.totalDebit > 0 ? formatTzs(r.totalDebit) : '—') },
+  { accessor: 'totalCredit', header: 'Total credit', exportValue: (r) => (r.totalCredit > 0 ? formatTzs(r.totalCredit) : '—') },
+  { accessor: 'netBalance', header: 'Net balance', exportValue: (r) => formatTzs(Math.abs(r.netBalance)) },
+  { accessor: 'side', header: 'Side', exportValue: (r) => r.side },
 ]
 
+/** The GL trial balance report. */
 export function TrialView({ data: r, go }: { data: TrialBalanceReport } & Go) {
   return (
     <div className="space-y-4">
@@ -419,9 +418,12 @@ export function TrialView({ data: r, go }: { data: TrialBalanceReport } & Go) {
         </Button>
       </div>
 
-      <CustomTable<TrialBalanceRow>
+      <CustomTable<TrialRow>
         size="md"
-        data={r.accountBalances}
+        data={r.accountBalances.map((row) => ({
+          ...row,
+          side: row.netBalance === 0 ? 'Nil' : row.netBalance > 0 ? 'Debit' : 'Credit',
+        }))}
         columns={trialColumns}
         searchInput
         searchPlaceholder="Search account"
@@ -437,3 +439,5 @@ export function TrialView({ data: r, go }: { data: TrialBalanceReport } & Go) {
     </div>
   )
 }
+
+// #endregion

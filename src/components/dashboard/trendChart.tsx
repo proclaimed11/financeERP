@@ -116,8 +116,8 @@ export function TrendChart({
 
   const option: EChartsOption = {
     animationDuration: 350,
-    // the app's font (Inter) for every label, legend and tooltip; ECharts would otherwise use the browser's default
-    textStyle: { fontFamily: "'Inter Variable', sans-serif" },
+    // the app's font (Source Sans 3) for every label, legend and tooltip; ECharts would otherwise use the browser's default
+    textStyle: { fontFamily: "'Source Sans 3 Variable', sans-serif" },
     grid: { top: 12, right: 12, bottom: 48, left: 48 },
     legend: {
       bottom: 0,
@@ -131,7 +131,7 @@ export function TrendChart({
       // a soft grey band behind the month under the mouse
       axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(148, 163, 184, 0.08)' } },
       padding: [4, 8],
-      textStyle: { fontSize: 11, lineHeight: 14, fontFamily: "'Inter Variable', sans-serif" },
+      textStyle: { fontSize: 11, lineHeight: 14, fontFamily: "'Source Sans 3 Variable', sans-serif" },
       valueFormatter: (value) => formatTzs(Number(value)),
     },
     xAxis: {

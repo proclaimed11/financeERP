@@ -1,3 +1,20 @@
+/**
+ * ==========================================================================================
+ *  GL TRANSACTIONS: every double-entry posting, and the trial balance built from them (sample data for now)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link GlTransactionsPage}: loads the postings and the trial balance rows
+ *   2. {@link TypeCard}: one card per transaction type with its count and total; clicking one filters the table
+ *   3. Transactions tab: one row per posting (debit and credit accounts in their own columns); a row opens {@link TransactionDrawerBody}
+ *   4. Trial balance tab: debit and credit totals per account; clicking a row shows that account's postings
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -31,7 +48,7 @@ type TabKey = 'transactions' | 'trial'
 type TypeFilter = GlTransactionType | 'ALL'
 type Notice = { text: string; viewId?: number } | null
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -65,6 +82,11 @@ function summaryOf(t: GlTransaction) {
   return { debit: codes('DEBIT'), credit: codes('CREDIT') }
 }
 
+/** A transactions table row: the transaction plus its debit and credit accounts in words. */
+type GlRow = GlTransaction & { debitAccounts: string; creditAccounts: string }
+/** A trial balance row plus the side its net balance is on. */
+type TrialRow = TrialBalanceRow & { side: 'Debit' | 'Credit' | 'Nil' }
+
 // one compact card per transaction type: it is the summary and the filter at the same time
 type TypeCardProps = {
   type: GlTransactionType
@@ -96,7 +118,9 @@ function TypeCard({ type, count, total, selected, onClick }: TypeCardProps) {
   )
 }
 
-/* ---------- transaction drawer ---------- */
+// #endregion
+
+// #region Transaction drawer
 
 type DrawerProps = {
   transaction: GlTransaction
@@ -213,7 +237,9 @@ function TransactionDrawerBody({ transaction: t, onOpenLoan, onOpenPayment, onOp
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function GlTransactionsPage() {
   const navigate = useNavigate()
@@ -343,82 +369,28 @@ export function GlTransactionsPage() {
 
   /* ---------- columns ---------- */
 
-  const columns: CustomTableColumn<GlTransaction>[] = [
-    {
-      accessor: 'transactionNo',
-      header: 'Transaction',
-      render: (t) => (
-        <div className="min-w-0">
-          <div className="truncate font-mono text-xs font-semibold text-gray-800">{t.transactionNo}</div>
-          <div className="truncate text-xs text-gray-500">
-            {t.transactionType === 'OTHER' ? 'Not linked to a loan' : `${t.loanNo} · ${t.borrower}`}
-          </div>
-        </div>
-      ),
-      exportValue: (t) =>
-        t.transactionType === 'OTHER' ? t.transactionNo : `${t.transactionNo} (${t.loanNo}, ${t.borrower})`,
-    },
+  // each row also carries its debit and credit accounts, so each gets its own column (tables.md: one value per cell)
+  const glRows: GlRow[] = visible.map((t) => {
+    const sum = summaryOf(t)
+    return { ...t, debitAccounts: sum.debit || '—', creditAccounts: sum.credit || '—' }
+  })
+  // each trial balance row also says which side its net balance is on
+  const trialView: TrialRow[] = trialRows.map((r) => ({
+    ...r,
+    side: r.netBalance === 0 ? 'Nil' : r.netBalance > 0 ? 'Debit' : 'Credit',
+  }))
+
+  const columns: CustomTableColumn<GlRow>[] = [
+    { accessor: 'transactionNo', header: 'Transaction No.', exportValue: (t) => t.transactionNo },
     {
       accessor: 'transactionType',
       header: 'Type',
-      sortable: false,
-      width: 140,
-      render: (t) => (
-        <span className="whitespace-nowrap">
-          <TypeBadge type={t.transactionType} />
-        </span>
-      ),
+      render: (t) => <TypeBadge type={t.transactionType} />,
       exportValue: (t) => GL_TYPE[t.transactionType].label,
     },
     {
-      // only an Other entry has a description, every other type shows a dash
-      accessor: 'description',
-      header: 'Description',
-      render: (t) =>
-        t.transactionType === 'OTHER' && t.description ? (
-          <div className="max-w-[260px] truncate text-sm text-gray-800" title={t.description}>
-            {t.description}
-          </div>
-        ) : (
-          <span className="text-sm text-gray-400">-</span>
-        ),
-      exportValue: (t) => t.description || '-',
-    },
-    {
-      accessor: 'entries',
-      header: 'Journal',
-      sortable: false,
-      render: (t) => {
-        const s = summaryOf(t)
-        return (
-          <div className="min-w-0">
-            <div className="truncate text-xs text-gray-800">
-              <span className="mr-1 font-semibold text-blue-600">Dr</span>
-              {s.debit}
-            </div>
-            <div className="truncate text-xs text-gray-500">
-              <span className="mr-1 font-semibold text-orange-600">Cr</span>
-              {s.credit}
-            </div>
-          </div>
-        )
-      },
-      exportValue: (t) => {
-        const s = summaryOf(t)
-        return `Dr ${s.debit} / Cr ${s.credit}`
-      },
-    },
-    {
-      accessor: 'totalAmount',
-      header: 'Amount',
-      render: (t) => <span className="whitespace-nowrap text-sm font-medium text-gray-800">{formatTzs(t.totalAmount)}</span>,
-      exportValue: (t) => t.totalAmount,
-    },
-    { accessor: 'date', header: 'Date', type: 'date' },
-    {
       accessor: 'status',
       header: 'Status',
-      sortable: false,
       render: () => (
         <Badge variant="light" color="green" radius="sm" size="sm">
           Posted
@@ -426,13 +398,20 @@ export function GlTransactionsPage() {
       ),
       exportValue: () => 'Posted',
     },
+    { accessor: 'totalAmount', header: 'Amount', exportValue: (t) => formatTzs(t.totalAmount) },
+    { accessor: 'debitAccounts', header: 'Debit', exportValue: (t) => t.debitAccounts },
+    { accessor: 'creditAccounts', header: 'Credit', exportValue: (t) => t.creditAccounts },
+    { accessor: 'loanNo', header: 'Loan No.', exportValue: (t) => t.loanNo || '—' },
+    { accessor: 'borrower', header: 'Borrower', exportValue: (t) => t.borrower || '—' },
+    // only an Other entry has a description, every other type shows a dash
+    { accessor: 'description', header: 'Description', exportValue: (t) => t.description || '—' },
+    { accessor: 'date', header: 'Date', type: 'date' },
     {
       // the ⋮ menu holds every action; "id" is only used as the accessor
       accessor: 'id',
       header: 'Actions',
       sortable: false,
       align: 'right',
-      width: 80,
       render: (t) => (
         // stop the click so the row doesn't also open the drawer
         <div onClick={(e) => e.stopPropagation()}>
@@ -464,22 +443,12 @@ export function GlTransactionsPage() {
     },
   ]
 
-  const trialColumns: CustomTableColumn<TrialBalanceRow>[] = [
-    {
-      accessor: 'accountCode',
-      header: 'Account',
-      render: (r) => (
-        <div className="min-w-0">
-          <div className="truncate font-mono text-xs font-semibold text-gray-800">{r.accountCode}</div>
-          <div className="truncate text-xs text-gray-500">{r.accountName}</div>
-        </div>
-      ),
-      exportValue: (r) => `${r.accountCode} (${r.accountName})`,
-    },
+  const trialColumns: CustomTableColumn<TrialRow>[] = [
+    { accessor: 'accountCode', header: 'Code', exportValue: (r) => r.accountCode },
+    { accessor: 'accountName', header: 'Account', exportValue: (r) => r.accountName },
     {
       accessor: 'accountType',
       header: 'Type',
-      sortable: false,
       render: (r) => (
         <Badge variant="light" color={ACCOUNT_TYPE[r.accountType].color} radius="sm" size="sm">
           {ACCOUNT_TYPE[r.accountType].label}
@@ -487,29 +456,10 @@ export function GlTransactionsPage() {
       ),
       exportValue: (r) => ACCOUNT_TYPE[r.accountType].label,
     },
-    {
-      accessor: 'totalDebit',
-      header: 'Total debit',
-      render: (r) => <span className="whitespace-nowrap text-sm text-gray-800">{r.totalDebit > 0 ? formatTzs(r.totalDebit) : '—'}</span>,
-      exportValue: (r) => r.totalDebit,
-    },
-    {
-      accessor: 'totalCredit',
-      header: 'Total credit',
-      render: (r) => <span className="whitespace-nowrap text-sm text-gray-800">{r.totalCredit > 0 ? formatTzs(r.totalCredit) : '—'}</span>,
-      exportValue: (r) => r.totalCredit,
-    },
-    {
-      accessor: 'netBalance',
-      header: 'Net balance',
-      render: (r) => (
-        <div>
-          <div className="whitespace-nowrap text-sm font-medium text-gray-800">{formatTzs(Math.abs(r.netBalance))}</div>
-          <div className="text-xs text-gray-500">{r.netBalance === 0 ? 'Nil' : r.netBalance > 0 ? 'Debit' : 'Credit'}</div>
-        </div>
-      ),
-      exportValue: (r) => r.netBalance,
-    },
+    { accessor: 'totalDebit', header: 'Total debit', exportValue: (r) => (r.totalDebit > 0 ? formatTzs(r.totalDebit) : '—') },
+    { accessor: 'totalCredit', header: 'Total credit', exportValue: (r) => (r.totalCredit > 0 ? formatTzs(r.totalCredit) : '—') },
+    { accessor: 'netBalance', header: 'Net balance', exportValue: (r) => formatTzs(Math.abs(r.netBalance)) },
+    { accessor: 'side', header: 'Side', exportValue: (r) => r.side },
   ]
 
   return (
@@ -611,12 +561,12 @@ export function GlTransactionsPage() {
           {tab === 'transactions' ? (
             <>
               <Text size="xs" c="dimmed" mb="xs">
-                {filterLabel} · showing {visible.length} of {all.length} · Posted entries cannot be edited
+                {filterLabel} · Posted entries cannot be edited
               </Text>
 
-              <CustomTable<GlTransaction>
+              <CustomTable<GlRow>
                 size="md"
-                data={visible}
+                data={glRows}
                 columns={columns}
                 searchInput
                 searchPlaceholder="Search transaction, loan, borrower or description"
@@ -650,9 +600,9 @@ export function GlTransactionsPage() {
                 </Text>
               </div>
 
-              <CustomTable<TrialBalanceRow>
+              <CustomTable<TrialRow>
                 size="md"
-                data={trialRows}
+                data={trialView}
                 columns={trialColumns}
                 searchInput
                 searchPlaceholder="Search account"
@@ -691,3 +641,5 @@ export function GlTransactionsPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

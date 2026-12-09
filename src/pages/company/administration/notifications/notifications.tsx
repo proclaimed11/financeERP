@@ -1,3 +1,20 @@
+/**
+ * ==========================================================================================
+ *  NOTIFICATIONS: the messages the system sent (email / SMS), read and unread
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link NotificationsPage}: loads the notifications and who they are about
+ *   2. Tabs (All / Unread / Read) narrow the list; "Mark all as read" and "Send notification" sit above it
+ *   3. {@link StatusBadge}: Unread or Read
+ *   4. Clicking a row opens {@link NotificationDrawerBody} with the full message
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../../components/appIcon'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -36,7 +53,7 @@ const TAB_EMPTY: Record<TabKey, string> = {
 const eventOptions = (Object.keys(EVENT) as EventType[]).map((k) => ({ value: k, label: EVENT[k].label }))
 const channelOptions = (Object.keys(CHANNEL) as NotificationChannel[]).map((k) => ({ value: k, label: CHANNEL[k].label }))
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -63,7 +80,9 @@ function StatusBadge({ status }: { status: Row['status'] }) {
   )
 }
 
-/* ---------- details drawer ---------- */
+// #endregion
+
+// #region Details drawer
 
 type DrawerProps = {
   row: Row
@@ -127,7 +146,9 @@ function NotificationDrawerBody({ row: r, onOpenLoan, onOpenApplicant }: DrawerP
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function NotificationsPage() {
   const navigate = useNavigate()
@@ -216,73 +237,40 @@ export function NotificationsPage() {
   /* ---------- columns ---------- */
 
   const columns: CustomTableColumn<Row>[] = [
+    // one value per cell (tables.md): the message, recipient, channel and related record each have their own column
     {
       accessor: 'eventType',
       header: 'Notification',
       render: (r) => (
-        <div className="flex min-w-0 items-start gap-3">
-          <span
-            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${r.status === 'SENT' ? 'bg-brand' : 'bg-transparent'}`}
-            aria-hidden="true"
-          />
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500">
+        <div className="flex items-center gap-2">
+          <span className="text-gray-400">
             <AppIcon name={EVENT[r.eventType].icon} />
-          </div>
-          <div className="min-w-0">
-            <div className={`truncate text-sm text-gray-800 ${r.status === 'SENT' ? 'font-semibold' : 'font-medium'}`}>
-              {EVENT[r.eventType].label}
-            </div>
-            <div className="max-w-[320px] truncate text-xs text-gray-500">{r.message}</div>
-          </div>
+          </span>
+          <Text size="sm" fw={r.status === 'SENT' ? 600 : 500} className="whitespace-nowrap">
+            {EVENT[r.eventType].label}
+          </Text>
         </div>
       ),
-      exportValue: (r) => `${EVENT[r.eventType].label}: ${r.message}`,
-    },
-    {
-      accessor: 'channel',
-      header: 'Recipient',
-      render: (r) => (
-        <div className="min-w-0">
-          <div className="truncate text-sm text-gray-800">{r.recipient}</div>
-          <div className="text-xs text-gray-500">{CHANNEL[r.channel].label}</div>
-        </div>
-      ),
-      exportValue: (r) => `${r.recipient} (${CHANNEL[r.channel].label})`,
-    },
-    {
-      accessor: 'applicantName',
-      header: 'Related to',
-      render: (r) =>
-        r.applicantName ? (
-          <div>
-            <div className="whitespace-nowrap text-sm text-gray-800">{r.applicantName}</div>
-            <div className="text-xs text-gray-500">{r.loanNo || 'No loan'}</div>
-          </div>
-        ) : (
-          <span className="text-xs text-gray-400">Staff user</span>
-        ),
-      exportValue: (r) => (r.applicantName ? `${r.applicantName} ${r.loanNo}`.trim() : 'Staff user'),
+      exportValue: (r) => EVENT[r.eventType].label,
     },
     {
       accessor: 'status',
       header: 'Status',
-      sortable: false,
       render: (r) => <StatusBadge status={r.status} />,
       exportValue: (r) => STATUS[r.status].label,
     },
-    {
-      accessor: 'sentAt',
-      header: 'Sent',
-      render: (r) => <span className="whitespace-nowrap text-sm text-gray-800">{dayjs(r.sentAt).format(WHEN)}</span>,
-      exportValue: (r) => r.sentAt,
-    },
+    { accessor: 'recipient', header: 'Recipient', exportValue: (r) => r.recipient },
+    { accessor: 'channel', header: 'Channel', exportValue: (r) => CHANNEL[r.channel].label },
+    { accessor: 'message', header: 'Message', exportValue: (r) => r.message },
+    { accessor: 'applicantName', header: 'Related to', exportValue: (r) => r.applicantName || 'Staff user' },
+    { accessor: 'loanNo', header: 'Loan No.', exportValue: (r) => r.loanNo || '—' },
+    { accessor: 'sentAt', header: 'Sent', exportValue: (r) => dayjs(r.sentAt).format(WHEN) },
     {
       // the ⋮ menu holds every action; "id" is only used as the accessor
       accessor: 'id',
       header: 'Actions',
       sortable: false,
       align: 'right',
-      width: 80,
       render: (r) => (
         // stop the click so the row doesn't also open the drawer
         <div onClick={(e) => e.stopPropagation()}>
@@ -418,3 +406,5 @@ export function NotificationsPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

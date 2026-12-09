@@ -3,26 +3,14 @@
 
 html {
   /* every rem size (Mantine and Tailwind) scales from this; was 14.29px, about 5% smaller now */
-  font-size: 15.1px;
+  font-size: 15px;
   /* tabular figures: every digit the same width, so amounts in columns line up like a bank statement */
   font-variant-numeric: tabular-nums;
-  /* Inter's lowercase letters are about 12% taller than the previous font's (Source Sans 3), which made everything
-     look bigger; this draws every text size (rem and px alike) at the previous letter height, so pages keep their
-     size and only the font's look changes */
-  font-size-adjust: 0.49;
-}
-
-/* form fields and buttons get their own font from the browser, so they take the same adjustment explicitly */
-button,
-input,
-select,
-textarea {
-  font-size-adjust: inherit;
 }
 
 @theme {
-  --font-sans: 'Inter Variable', sans-serif;
-  --font-heading: 'Inter Variable', sans-serif;
+  --font-sans: 'Source Sans 3 Variable', sans-serif;
+  --font-heading: 'Source Sans 3 Variable', sans-serif;
   /* the content cards' shadow (class "shadow-card"), set once for every page: a gentle lift
      (was 0 10px 30px at 12%, a large soft cloud; then 0 4px 14px at 7%, then 0 6px 20px at 9%) */
   --shadow-card: 0 8px 24px rgba(76, 87, 125, 0.11);
@@ -562,6 +550,38 @@ textarea {
   padding-bottom: calc(var(--table-vertical-spacing) * 0.5);
 }
 
+/* every column takes the width its content needs: nothing is squeezed, cut short or shown as "…";
+   a table wider than its card scrolls sideways, and a narrow one still fills the card */
+.custom-table table {
+  width: max-content;
+  min-width: 100%;
+}
+.custom-table tbody td {
+  white-space: nowrap;
+}
+.custom-table .mantine-Badge-root,
+.custom-table .mantine-Badge-label {
+  overflow: visible;
+  text-overflow: clip;
+  flex-shrink: 0;
+}
+
+/* nothing inside a table cell is cut short: cells that carry "truncate" or a max width
+   (e.g. max-w-[220px]) are cancelled here and the column grows instead */
+.custom-table tbody td .truncate,
+.custom-table tbody td [class*='max-w-'] {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* header titles are never cut to "…" either: a column with a fixed width (e.g. width: 80) grows to fit
+   its title, so "Actions" no longer shows as "Acti…" */
+.custom-table thead .mantine-datatable-ellipsis {
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .custom-table tbody td .text-xs,
 .custom-table tbody td .mantine-Text-root[data-size='xs'] {
   font-size: 13.5px;
@@ -581,7 +601,7 @@ textarea {
 
 .custom-table tbody td .text-sm,
 .custom-table tbody td .mantine-Text-root[data-size='sm'] {
-  font-size: 14.5px;
+  font-size: 14px;
 }
 
 

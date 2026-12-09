@@ -34,7 +34,7 @@ import { initials } from '../../applicants/applicantsData'
 import { useAuth } from '../../../../auth/authContext'
 import { toCompanyUser, useCompanyRoles, useCompanyUserMutations, useCompanyUsers } from '../../../../api/users'
 import { UserDialog, type UserInput } from './userDialogs'
-import { ROLE_STYLE, roleStyle, type CompanyUser } from './usersData'
+import { roleStyle, type CompanyUser } from './usersData'
 import { usePageAccess } from '../../../auth/usePageAccess'
 import { Can } from '../../../auth/requirePermission'
 
@@ -93,19 +93,21 @@ function RoleBadge({ role }: { role: string | null }) {
   )
 }
 
-/** Active / Inactive, plus "Invite pending" for a user who has not set a password yet. */
-function StatusBadges({ user: u }: { user: CompanyUser }) {
+/** Active / Inactive. */
+function StatusBadge({ active }: { active: boolean }) {
   return (
-    <div className="flex flex-wrap gap-1">
-      <Badge variant="light" color={u.active ? 'green' : 'gray'} radius="sm" size="sm">
-        {u.active ? 'Active' : 'Inactive'}
-      </Badge>
-      {!u.verified && (
-        <Badge variant="outline" color="orange" radius="sm" size="sm">
-          Invite pending
-        </Badge>
-      )}
-    </div>
+    <Badge variant="light" color={active ? 'green' : 'gray'} radius="sm" size="sm">
+      {active ? 'Active' : 'Inactive'}
+    </Badge>
+  )
+}
+
+/** Whether the invited user has set their password: "Accepted", or an orange "Pending". */
+function InvitationBadge({ verified }: { verified: boolean }) {
+  return (
+    <Badge variant={verified ? 'light' : 'outline'} color={verified ? 'gray' : 'orange'} radius="sm" size="sm">
+      {verified ? 'Accepted' : 'Pending'}
+    </Badge>
   )
 }
 
@@ -149,7 +151,8 @@ function UserDrawerBody({ user: u, blocked, onEdit, onStatus, onResend }: Drawer
           <div className="text-xs text-gray-500">{u.email}</div>
           <div className="mt-1.5 flex flex-wrap gap-2">
             <RoleBadge role={u.role} />
-            <StatusBadges user={u} />
+            <StatusBadge active={u.active} />
+            {!u.verified && <InvitationBadge verified={false} />}
           </div>
         </div>
       </div>
@@ -326,43 +329,40 @@ export function UsersPage() {
 
   /** The table columns. */
   const columns: CustomTableColumn<CompanyUser>[] = [
+    // the person: avatar and name only (tables.md: one value per cell; the email has its own column)
     {
       accessor: 'name',
       header: 'User',
       render: (u) => (
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex items-center gap-3">
           <Avatar name={u.name} />
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium text-gray-800">{u.name}</div>
-            <div className="truncate text-xs text-gray-500">{u.email}</div>
-          </div>
+          <Text size="sm" fw={500} className="whitespace-nowrap">
+            {u.name}
+          </Text>
         </div>
       ),
-      exportValue: (u) => `${u.name} (${u.email})`,
+      exportValue: (u) => u.name,
+    },
+    { accessor: 'email', header: 'Email', exportValue: (u) => u.email },
+    {
+      accessor: 'active',
+      header: 'Status',
+      render: (u) => <StatusBadge active={u.active} />,
+      exportValue: (u) => (u.active ? 'Active' : 'Inactive'),
+    },
+    {
+      accessor: 'verified',
+      header: 'Invitation',
+      render: (u) => <InvitationBadge verified={u.verified} />,
+      exportValue: (u) => (u.verified ? 'Accepted' : 'Pending'),
     },
     {
       accessor: 'role',
       header: 'Role',
-      render: (u) => (
-        <div>
-          <RoleBadge role={u.role} />
-          {u.role && u.role in ROLE_STYLE && <div className="mt-0.5 text-[11px] text-gray-500">{roleStyle(u.role).level}</div>}
-        </div>
-      ),
+      render: (u) => <RoleBadge role={u.role} />,
       exportValue: (u) => u.role ?? 'No role',
     },
-    {
-      accessor: 'position',
-      header: 'Position',
-      render: (u) => <span className={`text-sm ${u.position ? 'text-gray-800' : 'text-gray-400'}`}>{u.position || '—'}</span>,
-    },
-    {
-      accessor: 'active',
-      header: 'Status',
-      sortable: false,
-      render: (u) => <StatusBadges user={u} />,
-      exportValue: (u) => `${u.active ? 'Active' : 'Inactive'}${u.verified ? '' : ', invite pending'}`,
-    },
+    { accessor: 'position', header: 'Position', exportValue: (u) => u.position || '—' },
     { accessor: 'created', header: 'Created', type: 'date' },
     {
       // the ⋮ menu holds every action; "id" is only used as the accessor
@@ -370,7 +370,6 @@ export function UsersPage() {
       header: 'Actions',
       sortable: false,
       align: 'right',
-      width: 80,
       render: (u) => {
         const blocked = blockReason(u)
         return (
