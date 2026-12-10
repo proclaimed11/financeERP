@@ -14,6 +14,15 @@
  *   6. {@link useMyCompany}: after sign-in, the signed-in user's own company (name shown on the dashboard)
  *   7. {@link useCompanyProfileMutations}: the Company Profile page saves the details ({@link UpdateCompanyBody})
  *      and uploads the logo or the registration certificate
+ *   8. {@link useCompanyFile}: downloads the logo or certificate to show it (the stored path is not a link)
+ *   9. Saving the details does not change them at once: it sends a change request that waits for the platform
+ *      admin ({@link ChangeRequest}); {@link useMyChangeRequests} lists the company's own requests
+ *  10. {@link useCompanyProfileMutations}.changeType asks to switch Company <-> Individual (a new certificate is
+ *      sent along when becoming a Company); it also waits for the platform admin
+ *  11. {@link useCompanyProfileMutations}.requestEmail / .verifyEmail: changes the company email in two steps, a
+ *      6-digit code is emailed to the NEW address and typed back; it applies at once (no platform approval)
+ *  12. {@link useCompanyProfileMutations}.requestDelete asks to close the account; for a Company it is approved inside
+ *      the company first (Manager, then Admin: .review), then by the platform admin
  */
 
 // ==========================================================================================
@@ -22,7 +31,9 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
-import { api } from './client'
+import { ApiError, api } from './client'
+// platform.ts also imports from this file; both only use each other's values inside functions, so this is safe
+import { changeRequestSchema, type ChangeRequest } from './platform'
 import { messageResponseSchema, type MessageResponse } from './schemas'
 
 // #region Shapes
@@ -139,21 +150,49 @@ export type UpdateCompanyBody = {
   companyCurrency: string
 }
 
+/** The company's own change requests, newest first (needs COMPANY_PROFILE:READ); a pending one blocks a new save. */
+export const useMyChangeRequests = (enabled = true) =>
+  useQuery({
+    queryKey: [...MY_COMPANY, 'change-requests'],
+    queryFn: () =>
+      api<ChangeRequest[]>('/api/v1/companies/profile/change-requests', { schema: z.array(changeRequestSchema) }),
+    enabled,
+    retry: false,
+  })
+
 /** Which file is uploaded: the logo, or the registration certificate. */
 export type CompanyFileKind = 'logo' | 'certificate'
+
+/**
+ * The company's logo or certificate as a file (needs COMPANY_PROFILE:READ), or null when none is stored (404).
+ * It sits under the company's cache key, so an upload refreshes it too.
+ */
+export const useCompanyFile = (kind: CompanyFileKind, enabled = true) =>
+  useQuery({
+    queryKey: [...MY_COMPANY, 'file', kind],
+    queryFn: async () => {
+      try {
+        return await api<Blob>(`/api/v1/companies/profile/${kind}`, { blob: true })
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return null
+        throw err
+      }
+    },
+    enabled,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  })
 
 /** Saves the profile and uploads its files; every success refreshes the company everywhere (e.g. the header). */
 export function useCompanyProfileMutations() {
   const qc = useQueryClient()
   const refresh = () => qc.invalidateQueries({ queryKey: MY_COMPANY })
 
+  // the details are not changed yet: the reply is the change request waiting for the platform admin
   const update = useMutation({
     mutationFn: (body: UpdateCompanyBody) =>
-      api<CompanyProfile>('/api/v1/companies/profile', { method: 'PUT', body, schema: companyProfileSchema }),
-    onSuccess: (company) => {
-      qc.setQueryData(MY_COMPANY, company)
-      void refresh()
-    },
+      api<ChangeRequest>('/api/v1/companies/profile', { method: 'PUT', body, schema: changeRequestSchema }),
+    onSuccess: () => void refresh(),
   })
 
   const upload = useMutation({
@@ -165,7 +204,57 @@ export function useCompanyProfileMutations() {
     onSuccess: () => void refresh(),
   })
 
-  return { update, upload }
+  // Company <-> Individual; the certificate is only sent (and required) when becoming a Company
+  const changeType = useMutation({
+    mutationFn: ({ businessType, certificate }: { businessType: BusinessType; certificate?: File }) => {
+      const form = new FormData()
+      form.append('businessType', businessType)
+      if (businessType === 'COMPANY' && certificate) form.append('certificate', certificate)
+      return api('/api/v1/companies/profile/business-type', { method: 'POST', body: form, schema: messageResponseSchema.partial() })
+    },
+    onSuccess: () => void refresh(),
+  })
+
+  // email step 1: the server emails a 6-digit code to the new address (also used for "Resend code")
+  const requestEmail = useMutation({
+    mutationFn: (newEmail: string) =>
+      api<MessageResponse>('/api/v1/companies/profile/email-change/request', {
+        method: 'POST',
+        body: { newEmail },
+        schema: messageResponseSchema,
+      }),
+  })
+
+  // email step 2: the code is checked and the email changes straight away
+  const verifyEmail = useMutation({
+    mutationFn: (body: { newEmail: string; otp: string }) =>
+      api<CompanyProfile>('/api/v1/companies/profile/email-change/verify', {
+        method: 'POST',
+        body,
+        schema: companyProfileSchema,
+      }),
+    onSuccess: () => void refresh(),
+  })
+
+  // asks to close the account; nothing is switched off until every step approves
+  const requestDelete = useMutation({
+    mutationFn: () =>
+      api('/api/v1/companies/profile/delete-request', { method: 'POST', schema: messageResponseSchema.partial() }),
+    onSuccess: () => void refresh(),
+  })
+
+  // the company's own Manager / Admin approves (moves it to the next step) or rejects (closes it)
+  const review = useMutation({
+    mutationFn: ({ id, action, reason }: { id: string; action: 'APPROVE' | 'REJECT'; reason?: string }) =>
+      api<ChangeRequest>(`/api/v1/companies/profile/change-requests/${id}/review`, {
+        method: 'POST',
+        body: { action, reason },
+        schema: changeRequestSchema,
+      }),
+    onSuccess: () => void refresh(),
+  })
+
+  return { update, upload, changeType, requestEmail, verifyEmail, requestDelete, review }
 }
 
 // #endregion

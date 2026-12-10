@@ -28,8 +28,13 @@ export const isPhone = (value: string) => /^\+?\d{9,15}$/.test(value.replace(/\s
 
 /** What each upload accepts: file types, how they are named to the user, and the largest size. */
 export const UPLOADS = {
-  logo: { accept: 'image/png,image/jpeg', types: ['image/png', 'image/jpeg'], label: 'PNG or JPG', maxMb: 2 },
-  certificate: { accept: 'application/pdf', types: ['application/pdf'], label: 'PDF', maxMb: 5 },
+  logo: { accept: 'image/png,image/jpeg,image/webp', types: ['image/png', 'image/jpeg', 'image/webp'], label: 'PNG, JPG or WebP', maxMb: 2 },
+  certificate: {
+    accept: 'application/pdf,image/png,image/jpeg',
+    types: ['application/pdf', 'image/png', 'image/jpeg'],
+    label: 'PDF, PNG or JPG',
+    maxMb: 2,
+  },
 } as const
 
 /** Why a file cannot be uploaded, or null when it is fine. */

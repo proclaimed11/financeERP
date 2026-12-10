@@ -8,11 +8,11 @@
  *   1. {@link AuthProvider}: wraps the app and keeps the session
  *   2. login: email + password; if two-factor is on, it returns {@link LoginResult} "two-factor"
  *      and the code page calls verifyTwoFactor
- *   3. {@link startSession}: saves the token and builds the {@link AuthUser} from the reply;
- *      platform admin (master dashboard) = "PLATFORM:ADMIN" in the permissions, or the
- *      platform-only users list opens ({@link probePlatformAdmin}); shown as "Platform Admin", no company role
- *   4. {@link loadProfile}: finds the user's name and role by email in the users list
- *      (falls back to the email when the list is not allowed)
+ *   3. {@link startSession}: saves the token, then {@link fetchMe} reads the user's own details (GET /auth/me):
+ *      name, role, company, two-factor and whether they are the platform admin (master dashboard)
+ *   4. Fallback for an older server without /auth/me: "PLATFORM:ADMIN" in the permissions or the platform users
+ *      list opening ({@link probePlatformAdmin}), and the name / role found by email in the users list
+ *      ({@link loadProfile}); the email is shown as the name when neither is allowed
  *   5. logout: tells the server, then clears everything; logoutAll does the same for every device
  *   6. {@link useAuth}: how pages read all of this
  */
@@ -25,7 +25,15 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useNavigate } from 'react-router-dom'
 import { setUnauthorizedHandler } from '../api/client'
 import { tokenStore } from '../api/token'
-import { companyUsersRequest, loginRequest, logoutAllRequest, logoutRequest, verifyTwoFactorRequest } from '../api/auth'
+import {
+  companyUsersRequest,
+  loginRequest,
+  logoutAllRequest,
+  logoutRequest,
+  meRequest,
+  verifyTwoFactorRequest,
+  type MeResponse,
+} from '../api/auth'
 import { platformUsersRequest } from '../api/platform'
 import type { LoginResponse, Permission } from '../api/schemas'
 import { SAMPLE_PAGES_USER_ID } from '../mock/server'
@@ -60,6 +68,8 @@ export type AuthUser = {
   phone: string
   /** role name from the server, e.g. "Admin" */
   role: string | null
+  /** the user's company name (from /auth/me), shown in the top bar; empty when not known */
+  companyName: string
   /** sample-page permissions; empty for now (real permissions are mapped in a later step) */
   permissions: Permission[]
   /** the real "PAGE:ACTION" permissions from the login reply */
@@ -110,6 +120,7 @@ function loadUser(): AuthUser | null {
       email: saved.email,
       phone: saved.phone ?? '',
       role: saved.role ?? null,
+      companyName: saved.companyName ?? '',
       permissions: [],
       authorities: saved.authorities,
       isPlatformAdmin: saved.isPlatformAdmin ?? false,
@@ -162,7 +173,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(next)
   }
 
-  /** Finds the user's name, phone and role by email in the users list; keeps what we have on failure. */
+  /** Reads the user's own details (GET /auth/me); null when the server does not have it or the call fails. */
+  const fetchMe = async (): Promise<MeResponse | null> => {
+    try {
+      return await meRequest()
+    } catch {
+      return null
+    }
+  }
+
+  /** Puts the /auth/me details on the saved user (the same user only, in case they signed out meanwhile). */
+  const applyMe = (me: MeResponse, email: string) => {
+    const current = loadUser()
+    if (!current || current.email.toLowerCase() !== email.toLowerCase()) return
+    const isPlatformAdmin = me.platformAdmin ?? current.isPlatformAdmin
+    const parts = { firstName: me.firstName ?? '', middleName: me.middleName ?? '', lastName: me.lastName ?? '' }
+    saveUser({
+      ...current,
+      ...parts,
+      userId: me.id ?? current.userId,
+      name: formatUserName(parts, current.email),
+      phone: me.phoneNumber ?? current.phone,
+      role: isPlatformAdmin ? PLATFORM_ADMIN_LABEL : (me.roleName ?? current.role),
+      companyName: me.companyBusinessName ?? current.companyName,
+      isPlatformAdmin,
+      twoFactor: me.twoFaEnabled ?? current.twoFactor,
+    })
+  }
+
+  /** Fallback: finds the user's name, phone and role by email in the users list; keeps what we have on failure. */
   const loadProfile = async (email: string, isPlatformAdmin: boolean) => {
     try {
       const list = isPlatformAdmin ? await platformUsersRequest() : await companyUsersRequest()
@@ -198,6 +237,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const saved = loadUser()
     if (saved && tokenStore.get()) {
       void (async () => {
+        const me = await fetchMe()
+        if (me) return applyMe(me, saved.email)
         const isPlatformAdmin = saved.isPlatformAdmin || (await probePlatformAdmin())
         if (isPlatformAdmin && !saved.isPlatformAdmin) saveUser({ ...saved, isPlatformAdmin, role: PLATFORM_ADMIN_LABEL })
         await loadProfile(saved.email, isPlatformAdmin)
@@ -214,7 +255,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tokenStore.set(res.accessToken, res.refreshToken)
 
     const authorities = res.permissions ?? []
-    const isPlatformAdmin = authorities.includes(PLATFORM_ADMIN_PERMISSION) || (await probePlatformAdmin())
+    // the user's own details first, so the app opens on the right home (platform or company) straight away
+    const me = await fetchMe()
+    const isPlatformAdmin =
+      me?.platformAdmin ?? (authorities.includes(PLATFORM_ADMIN_PERMISSION) || (await probePlatformAdmin()))
     setToken(res.accessToken)
     saveUser({
       id: SAMPLE_PAGES_USER_ID,
@@ -227,12 +271,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       phone: '',
       role: isPlatformAdmin ? PLATFORM_ADMIN_LABEL : null,
+      companyName: '',
       permissions: [],
       authorities,
       isPlatformAdmin,
       twoFactor,
     })
-    void loadProfile(email, isPlatformAdmin)
+    if (me) applyMe(me, email)
+    else void loadProfile(email, isPlatformAdmin)
   }
 
   /** Signs in; returns "two-factor" when a code was emailed first. */

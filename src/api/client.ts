@@ -8,9 +8,10 @@
  *   1. {@link RequestOptions}: the caller describes the call (method, body, params...)
  *   2. {@link api}: receives the call
  *   3. {@link isRealApi}: decides real backend or demo backend
- *   4. {@link realRequest}: sends it to the real backend
+ *   4. {@link realRequest}: sends it to the real backend (a file download, `blob: true`, comes back as a Blob)
  *   5. {@link buildUrl}: adds the query string to the path
- *   6. {@link messageFrom}: on failure, turns the server's reply into a readable message
+ *   6. {@link messageFrom}: on failure, turns the server's reply into a readable message; {@link checked}: a reply
+ *      with an unexpected shape becomes a plain message (the technical details go to the browser console)
  *   7. {@link refreshSession}: when the access token has run out (401/403), gets a new one with the refresh token
  *      and sends the call once more, so the user is not signed out in the middle of their work
  *   8. {@link ApiError}: the error thrown back to the caller
@@ -56,6 +57,8 @@ type RequestOptions<T> = {
   public?: boolean
   /** true = a 403 here is an expected answer (e.g. "are you a platform admin?"), so no token renewal is tried */
   expect403?: boolean
+  /** true = the reply is a file (logo, certificate), returned as a Blob instead of JSON */
+  blob?: boolean
 }
 
 /** Adds the query string to a path, skipping empty values. */
@@ -86,6 +89,15 @@ function messageFrom(data: unknown, status: number): string {
   if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
   if (status >= 500) return 'The server had a problem. Please try again.'
   return (obj && typeof obj.error === 'string' && obj.error) || `Request failed (${status})`
+}
+
+/** Checks a reply's shape; when it is not what the page expects, throws a plain message instead of the raw details. */
+function checked<T>(schema: ZodType<T> | undefined, data: unknown, path: string): T {
+  if (!schema) return data as T
+  const result = schema.safeParse(data)
+  if (result.success) return result.data
+  console.error(`Unexpected reply from ${path}`, result.error.issues)
+  throw new ApiError('The server sent an unexpected reply. Please refresh the page and try again.', 200)
 }
 
 /** What a renewal attempt ended with: a new token, a refused refresh token, or no way to try (none saved / offline). */
@@ -145,6 +157,9 @@ async function realRequest<T>(path: string, options: RequestOptions<T>, retried 
     throw new ApiError('Cannot reach the server. Check your connection and try again.', 0)
   }
 
+  // a file download that worked: hand back the file itself (errors below still read the JSON message)
+  if (options.blob && res.ok) return (await res.blob()) as T
+
   const text = await res.text()
   let data: unknown = null
   if (text) {
@@ -173,7 +188,7 @@ async function realRequest<T>(path: string, options: RequestOptions<T>, retried 
 
   if (!res.ok) throw new ApiError(messageFrom(data, res.status), res.status)
 
-  return schema ? schema.parse(data) : (data as T)
+  return checked(schema, data, path)
 }
 
 // #endregion
@@ -212,7 +227,7 @@ export async function api<T = unknown>(path: string, options: RequestOptions<T> 
     throw new ApiError(message, res.status)
   }
 
-  return schema ? schema.parse(data) : (data as T)
+  return checked(schema, data, path)
 }
 
 // #endregion

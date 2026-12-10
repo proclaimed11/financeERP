@@ -32,6 +32,8 @@ import { PlatformOverviewPage } from './pages/platform/platformOverview'
 import { PlatformCompaniesPage } from './pages/platform/platformCompanies'
 import { PlatformCompanyDetailPage } from './pages/platform/platformCompanyDetail'
 import { PlatformAdminsPage } from './pages/platform/platformAdmins'
+import { PlatformChangeRequestsPage } from './pages/platform/platformChangeRequests'
+import { PlatformSubscriptionsPage } from './pages/platform/platformSubscriptions'
 import { MyAccountPage } from './pages/auth/myAccount'
 import { NotFound } from './pages/errors/notFound'
 import { NoAccess } from './pages/errors/noAccess'
@@ -295,6 +297,8 @@ function App() {
             <Route path="/platform/companies" element={<PlatformCompaniesPage />} />
             <Route path="/platform/companies/:id" element={<PlatformCompanyDetailPage />} />
             <Route path="/platform/admins" element={<PlatformAdminsPage />} />
+            <Route path="/platform/change-requests" element={<PlatformChangeRequestsPage />} />
+            <Route path="/platform/subscriptions" element={<PlatformSubscriptionsPage />} />
           </Route>
 
           {/* new pages go here: add the page to rolesData.ts, then wrap its route in its own guard */}

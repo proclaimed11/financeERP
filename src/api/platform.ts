@@ -12,6 +12,16 @@
  *   5. {@link useSetCompanyStatus}: switch a company on (ACTIVE) or off (DISABLED)
  *   6. {@link useSetUserActive}: switch one user on or off
  *   7. {@link platformUsersRequest}: every user on the platform (used to find the admin's own name)
+ *   8. {@link usePlatformChangeRequests}: the companies' change requests waiting for the platform admin
+ *      ({@link ChangeRequest}: company details edit, new certificate, business type, account deletion...)
+ *   9. {@link useReviewChangeRequest}: approve (the server then applies the change) or reject, with a reason
+ *  10. {@link usePlatformCompanyFile}: downloads any company's current logo or certificate, to check it
+ *  11. {@link usePlatformSubscriptions}: every company's plan ({@link PlatformSubscription}); a PENDING one is a plan
+ *      change waiting for approval: {@link useSetSubscriptionStatus} approves / rejects it,
+ *      {@link useSetSubscriptionPayment} marks it paid / unpaid
+ *  12. {@link useSubscriptionCosts} / {@link useSubscriptionCostMutations}: each plan's prices and user limit
+ *  13. {@link useChangeRequestCertificate}: the NEW certificate attached to a change request, to check it before
+ *      approving (the backend has not added this address yet: see docs/BACKEND_ISSUES.md item 12)
  */
 
 // ==========================================================================================
@@ -20,9 +30,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
-import { api } from './client'
+import { ApiError, api } from './client'
 import { companyProfileSchema, type CompanyProfile } from './companies'
 import { userResponseSchema, type UserResponse } from './schemas'
+import { subscriptionSchema } from './subscriptions'
 
 // #region Cache names
 
@@ -33,7 +44,40 @@ const platformKeys = {
   companies: ['platform', 'companies'] as const,
   company: (id: string) => ['platform', 'companies', id] as const,
   companyUsers: (id: string) => ['platform', 'companies', id, 'users'] as const,
+  changeRequests: ['platform', 'change-requests'] as const,
+  subscriptions: ['platform', 'subscriptions'] as const,
+  costs: ['platform', 'subscription-costs'] as const,
 }
+
+// #endregion
+
+// #region Change requests: shape
+
+/**
+ * A company's request that waits for approval (GET /platform/change-requests). Every field but id may be missing,
+ * so a reply with fewer fields still shows. changeType: PROFILE_UPDATE, CERTIFICATE, BUSINESS_TYPE,
+ * ACCOUNT_DELETION, ROLE_UPDATE, APPROVAL_HIERARCHY. status: PENDING, APPROVED, REJECTED.
+ * approvalStage: MANAGER / ADMIN (still inside the company) or PLATFORM (waiting for the platform admin).
+ */
+export const changeRequestSchema = z.object({
+  id: z.string(),
+  companyId: z.string().nullish(),
+  companyName: z.string().nullish(),
+  changeType: z.string().nullish(),
+  newBusinessType: z.string().nullish(),
+  hasNewCertificate: z.boolean().nullish(),
+  status: z.string().nullish(),
+  approvalStage: z.string().nullish(),
+  requestedByName: z.string().nullish(),
+  reviewedByName: z.string().nullish(),
+  reviewedAt: z.string().nullish(),
+  rejectionReason: z.string().nullish(),
+  /** the proposed change as JSON text (company details edit, role change, approval chain); null otherwise */
+  payload: z.string().nullish(),
+  createdAt: z.string().nullish(),
+})
+/** One change request. */
+export type ChangeRequest = z.infer<typeof changeRequestSchema>
 
 // #endregion
 
@@ -64,6 +108,51 @@ export const usePlatformCompanyUsers = (id: string) =>
     queryKey: platformKeys.companyUsers(id),
     queryFn: () => api<UserResponse[]>(`${BASE}/companies/${id}/users`, { schema: z.array(userResponseSchema) }),
     enabled: !!id,
+  })
+
+/** A company's current logo or registration certificate as a file, or null when none is stored (404). */
+export const usePlatformCompanyFile = (companyId: string, kind: 'logo' | 'certificate', enabled = true) =>
+  useQuery({
+    queryKey: [...platformKeys.company(companyId), 'file', kind],
+    queryFn: async () => {
+      try {
+        return await api<Blob>(`${BASE}/companies/${companyId}/${kind}`, { blob: true })
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return null
+        throw err
+      }
+    },
+    enabled: enabled && !!companyId,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  })
+
+/** The new certificate attached to a change request; null when the request has none (404). */
+export const useChangeRequestCertificate = (requestId: string, enabled = true) =>
+  useQuery({
+    queryKey: [...platformKeys.changeRequests, requestId, 'certificate'],
+    queryFn: async () => {
+      try {
+        return await api<Blob>(`${BASE}/change-requests/${requestId}/certificate`, { blob: true })
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return null
+        throw err
+      }
+    },
+    enabled: enabled && !!requestId,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  })
+
+/** Approval lists stay current without F5: reload on open, when you come back to the tab, and every 20 seconds while it is in view. */
+const LIVE = { refetchOnMount: 'always', refetchOnWindowFocus: true, refetchInterval: 20_000 } as const
+
+/** Every change request from every company, newest first (the page splits them into tabs). */
+export const usePlatformChangeRequests = () =>
+  useQuery({
+    queryKey: platformKeys.changeRequests,
+    queryFn: () => api<ChangeRequest[]>(`${BASE}/change-requests`, { schema: z.array(changeRequestSchema) }),
+    ...LIVE,
   })
 
 // #endregion
@@ -119,6 +208,138 @@ export function useSetUserActive(companyId: string) {
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: platformKeys.companyUsers(companyId) }),
   })
+}
+
+
+/**
+ * Approves or rejects a change request (only when it waits for the platform admin). On approval the server applies
+ * the change itself (new details, certificate, business type, or disables the account) and emails the company.
+ */
+export function useReviewChangeRequest() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; status: 'APPROVED' | 'REJECTED'; reason?: string }) =>
+      api<ChangeRequest>(`${BASE}/change-requests/${v.id}/review`, {
+        method: 'PATCH',
+        body: { status: v.status, ...(v.reason ? { reason: v.reason } : {}) },
+        schema: changeRequestSchema,
+      }),
+    // the company itself may have changed (details, type, status), so its pages refresh too
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: platformKeys.changeRequests })
+      void qc.invalidateQueries({ queryKey: platformKeys.companies })
+    },
+  })
+}
+
+
+// #endregion
+
+// #region Subscriptions and plan prices
+
+/** A company's subscription, as the platform admin sees it: the plan plus which company it belongs to. */
+export const platformSubscriptionSchema = subscriptionSchema.extend({
+  companyId: z.string().nullish(),
+  companyBusinessName: z.string().nullish(),
+})
+/** One company's subscription. */
+export type PlatformSubscription = z.infer<typeof platformSubscriptionSchema>
+
+/** One plan's prices and user limit (maxCompanyUsers null = unlimited). */
+export const subscriptionCostSchema = z.object({
+  id: z.string(),
+  planName: z.string(),
+  monthlyCost: z.number().nullish(),
+  quarterlyCost: z.number().nullish(),
+  annualCost: z.number().nullish(),
+  maxCompanyUsers: z.number().nullish(),
+})
+/** One plan's prices. */
+export type SubscriptionCost = z.infer<typeof subscriptionCostSchema>
+
+/** What the price form sends (planName only when adding a plan's prices). */
+export type SubscriptionCostBody = {
+  planName?: string
+  monthlyCost: number
+  quarterlyCost: number
+  annualCost: number
+  maxCompanyUsers: number | null
+}
+
+/** Every company's subscription (the page splits them into tabs). */
+export const usePlatformSubscriptions = () =>
+  useQuery({
+    queryKey: platformKeys.subscriptions,
+    queryFn: () => api<PlatformSubscription[]>(`${BASE}/subscriptions`, { schema: z.array(platformSubscriptionSchema) }),
+    ...LIVE,
+  })
+
+/** After a subscription change: the list here, and the companies' own plan views, refresh. */
+function useRefreshSubscriptions() {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: platformKeys.subscriptions })
+    void qc.invalidateQueries({ queryKey: ['subscriptions'] })
+  }
+}
+
+/** Approves or rejects a plan change. */
+export function useSetSubscriptionStatus() {
+  const refresh = useRefreshSubscriptions()
+  return useMutation({
+    mutationFn: (v: { id: string; status: 'APPROVED' | 'REJECTED' }) =>
+      api<PlatformSubscription>(`${BASE}/subscriptions/${v.id}/status`, {
+        method: 'PATCH',
+        body: { status: v.status },
+        schema: platformSubscriptionSchema,
+      }),
+    onSuccess: refresh,
+  })
+}
+
+/** Marks a subscription paid or unpaid. */
+export function useSetSubscriptionPayment() {
+  const refresh = useRefreshSubscriptions()
+  return useMutation({
+    mutationFn: (v: { id: string; paymentStatus: 'PAID' | 'UNPAID' }) =>
+      api<PlatformSubscription>(`${BASE}/subscriptions/${v.id}/payment`, {
+        method: 'PATCH',
+        body: { paymentStatus: v.paymentStatus },
+        schema: platformSubscriptionSchema,
+      }),
+    onSuccess: refresh,
+  })
+}
+
+/** Each plan's prices and user limit. */
+export const useSubscriptionCosts = () =>
+  useQuery({
+    queryKey: platformKeys.costs,
+    queryFn: () => api<SubscriptionCost[]>(`${BASE}/subscription-costs`, { schema: z.array(subscriptionCostSchema) }),
+  })
+
+/** Adds, edits or deletes a plan's prices; the plan list companies see refreshes too. */
+export function useSubscriptionCostMutations() {
+  const qc = useQueryClient()
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: platformKeys.costs })
+    void qc.invalidateQueries({ queryKey: ['subscriptions'] })
+  }
+  const create = useMutation({
+    mutationFn: (body: SubscriptionCostBody) =>
+      api<SubscriptionCost>(`${BASE}/subscription-costs`, { method: 'POST', body, schema: subscriptionCostSchema }),
+    onSuccess: refresh,
+  })
+  const update = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: SubscriptionCostBody }) =>
+      api(`${BASE}/subscription-costs/${id}`, { method: 'PUT', body }),
+    onSuccess: refresh,
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => api(`${BASE}/subscription-costs/${id}`, { method: 'DELETE' }),
+    onSuccess: refresh,
+  })
+  return { create, update, remove }
 }
 
 // #endregion

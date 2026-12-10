@@ -7,7 +7,8 @@
  * ------------------------------------------------------------------------
  *   1. {@link loginRequest}: sends email + password; the reply has tokens, or says a code was emailed
  *   2. {@link verifyTwoFactorRequest}: sends email + the emailed code; the reply has the tokens
- *   3. {@link companyUsersRequest}: reads the company's users, to find the signed-in user's name and role
+ *   3. {@link meRequest}: the signed-in user's own details (name, role, company, 2FA, platform admin), for anyone;
+ *      {@link companyUsersRequest} is the older fallback (the users list, needs USER_MANAGEMENT:READ)
  *   4. {@link logoutRequest}: ends the session on the server; {@link logoutAllRequest} ends every session of the user
  *   5. {@link forgotPasswordRequest}: emails a 6-digit reset code (5 minutes)
  *   6. {@link resetPasswordRequest}: sets the new password with that code; {@link activateAccountRequest} is the
@@ -56,6 +57,26 @@ export const logoutRequest = () => api('/api/v1/auth/logout', { method: 'POST' }
 
 /** Ends every session of this user, on every device (this one included). */
 export const logoutAllRequest = () => api('/api/v1/auth/logout-all', { method: 'POST' })
+
+/** What GET /auth/me returns; every field may be missing, so an older server reply still parses. */
+export const meResponseSchema = z.object({
+  id: z.string().nullish(),
+  firstName: z.string().nullish(),
+  middleName: z.string().nullish(),
+  lastName: z.string().nullish(),
+  email: z.string().nullish(),
+  phoneNumber: z.string().nullish(),
+  roleName: z.string().nullish(),
+  companyId: z.string().nullish(),
+  companyBusinessName: z.string().nullish(),
+  twoFaEnabled: z.boolean().nullish(),
+  platformAdmin: z.boolean().nullish(),
+})
+/** The signed-in user's own details. */
+export type MeResponse = z.infer<typeof meResponseSchema>
+
+/** The signed-in user's own details; any signed-in user may call it (no special permission). */
+export const meRequest = () => api<MeResponse>('/api/v1/auth/me', { schema: meResponseSchema })
 
 /** The signed-in user's company users (needs USER_MANAGEMENT:READ). */
 export const companyUsersRequest = () =>

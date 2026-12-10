@@ -11,21 +11,30 @@
  *      confirm dialog ({@link Pending}), which sends the change (useSetCompanyStatus / useSetUserActive)
  *      and shows a toast with the result ({@link notifySuccess} / {@link notifyInfo} / {@link notifyError})
  *   4. {@link Field}: one label + value in the profile card
+ *   5. {@link CompanyFileRow}: the logo (as a picture) and the certificate, each with "View", which opens the
+ *      preview window (DocumentViewer: Open in new tab / Download) to check them
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ActionIcon, Alert, Badge, Button, Group, Menu, Modal, Text } from '@mantine/core'
 import { AppIcon } from '../../components/appIcon'
+import { DocumentViewer } from '../../components/documentViewer'
 import { notifyError, notifyInfo, notifySuccess } from '../../utils/notify'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
 import { CustomTable, type CustomTableColumn } from '../../components/customTable/customTable'
 import { useAuth } from '../../auth/authContext'
-import { usePlatformCompany, usePlatformCompanyUsers, useSetCompanyStatus, useSetUserActive } from '../../api/platform'
+import {
+  usePlatformCompany,
+  usePlatformCompanyFile,
+  usePlatformCompanyUsers,
+  useSetCompanyStatus,
+  useSetUserActive,
+} from '../../api/platform'
 import type { UserResponse } from '../../api/schemas'
 import { ApprovalDialog, type ApprovalChoice } from './platformCompanies'
 import {
@@ -43,6 +52,63 @@ import {
 
 const CARD = 'rounded-md bg-white shadow-card'
 const CRUMBS = [{ label: 'Home', to: '/' }, { label: 'Platform' }, { label: 'Companies', to: '/platform/companies' }]
+
+/** The file extension for a downloaded file's type, so the preview and the download get a sensible name. */
+const EXT: Record<string, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
+
+/**
+ * One of a company's stored files: what it is, a small picture for the logo, and "View", which opens the preview
+ * window. Also used in the Change Requests details to check the current certificate.
+ */
+export function CompanyFileRow({
+  companyId,
+  companyName,
+  kind,
+}: {
+  companyId: string
+  companyName: string
+  kind: 'logo' | 'certificate'
+}) {
+  const { data: blob, isLoading, error } = usePlatformCompanyFile(companyId, kind)
+  const [open, setOpen] = useState(false)
+  const label = kind === 'logo' ? 'Company logo' : 'Registration certificate'
+  // the downloaded file, named after the company, for the preview window
+  const file = useMemo(
+    () => (blob ? new File([blob], `${companyName} ${kind}.${EXT[blob.type] ?? 'file'}`, { type: blob.type }) : null),
+    [blob, companyName, kind],
+  )
+  // a small picture for the logo
+  const thumb = useMemo(() => (kind === 'logo' && file ? URL.createObjectURL(file) : null), [file, kind])
+  // the picture's temporary link is freed when the file changes or the row goes away
+  useEffect(() => () => {
+    if (thumb) URL.revokeObjectURL(thumb)
+  }, [thumb])
+
+  return (
+    <div className="flex items-center gap-3 rounded-md border border-gray-200 px-3 py-2.5">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gray-100 text-gray-500">
+        {thumb ? (
+          <img src={thumb} alt={label} className="h-full w-full object-contain" />
+        ) : (
+          <AppIcon name={kind === 'logo' ? 'building-2' : 'file-check'} size={17} />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium text-gray-800">{label}</div>
+        <div className="text-xs text-gray-500">
+          {isLoading ? 'Loading…' : error ? 'Could not be loaded' : file ? 'On file' : 'Not uploaded'}
+        </div>
+      </div>
+      <Button size="xs" variant="default" disabled={!file} loading={isLoading} onClick={() => setOpen(true)}>
+        View
+      </Button>
+      <DocumentViewer
+        document={open && file ? { title: `${label} · ${companyName}`, fileName: file.name, file } : null}
+        onClose={() => setOpen(false)}
+      />
+    </div>
+  )
+}
 
 /** What the confirm dialog is about to do. */
 type Pending = { kind: 'company'; enable: boolean } | { kind: 'user'; user: UserResponse }
@@ -269,6 +335,16 @@ export function PlatformCompanyDetailPage() {
               <Field label="District" value={company.district} />
               <Field label="Registered" value={formatDate(company.createdAt)} />
               <Field label="Email verified" value={formatDate(company.emailVerifiedAt)} />
+            </div>
+            {/* the files the company uploaded, to check them */}
+            <Text fw={600} size="sm" mt="lg" mb="xs">
+              Documents
+            </Text>
+            <div className="space-y-2">
+              <CompanyFileRow companyId={company.id} companyName={company.companyBusinessName} kind="logo" />
+              {company.businessType !== 'INDIVIDUAL' && (
+                <CompanyFileRow companyId={company.id} companyName={company.companyBusinessName} kind="certificate" />
+              )}
             </div>
           </div>
 

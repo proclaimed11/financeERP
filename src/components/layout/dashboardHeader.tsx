@@ -60,6 +60,7 @@ const PLAN_PILL: Record<'green' | 'yellow' | 'red', string> = {
 /**
  * The signed-in user's company and its plan, just before the bell. Click for the details card.
  * Real data: GET /api/v1/companies/profile and /api/v1/subscriptions/current (each hidden when not allowed).
+ * A user who may not open the company profile still sees the company name (from /auth/me), without the card.
  */
 function CompanyName() {
   const { user } = useAuth()
@@ -67,7 +68,16 @@ function CompanyName() {
   const isCompanyUser = !!user && !user.isPlatformAdmin
   const { data: company } = useMyCompany(isCompanyUser)
   const { data: plan } = useCurrentSubscription(isCompanyUser)
-  if (!company) return null
+  if (!company) {
+    return isCompanyUser && user.companyName ? (
+      <span
+        title={user.companyName}
+        className="mr-3 hidden max-w-[22rem] truncate px-2 text-[13px] font-semibold leading-5 text-slate-800 md:block"
+      >
+        {user.companyName}
+      </span>
+    ) : null
+  }
 
   const status = plan ? planStatusOf(plan) : null
   const planName = plan ? (PLAN_LABEL[plan.subscriptionName] ?? plan.subscriptionName) : null

@@ -108,6 +108,8 @@ export const navSections: NavSection[] = [
     items: [
       { key: 'platform-overview', label: 'Overview', icon: 'gauge', path: '/platform', area: 'platform' },
       { key: 'platform-companies', label: 'Companies', icon: 'building-2', path: '/platform/companies', area: 'platform' },
+      { key: 'platform-change-requests', label: 'Change Requests', icon: 'file-check', path: '/platform/change-requests', area: 'platform' },
+      { key: 'platform-subscriptions', label: 'Subscriptions', icon: 'credit-card', path: '/platform/subscriptions', area: 'platform' },
       { key: 'platform-admins', label: 'Platform Admins', icon: 'shield', path: '/platform/admins', area: 'platform' },
     ],
   },
