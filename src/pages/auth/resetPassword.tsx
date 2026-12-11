@@ -5,10 +5,12 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link ResetPassword}: email, the 6-digit code, the new password twice
- *   2. {@link resetPasswordRequest}: the backend checks the code and saves the new password
- *   3. {@link fieldFor}: a refusal from the backend is shown under the field it is about
- *   4. On success: "Go to sign in"
+ *   1. {@link ResetPassword}: step 1, email and the 6-digit code
+ *   2. {@link verifyResetCodeRequest}: "Check code" makes sure the code is right before asking for a password
+ *      (the code is not used up yet)
+ *   3. Step 2: the new password twice; {@link resetPasswordRequest} uses the code and saves the password
+ *   4. {@link fieldFor}: a refusal from the backend is shown under the field it is about
+ *   5. On success: "Go to sign in"
  */
 
 // ==========================================================================================
@@ -17,11 +19,12 @@
 
 import { AppIcon } from '../../components/appIcon'
 import { useState, type FormEvent } from 'react'
+import { z } from 'zod'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Alert, Button, PasswordInput, Text, TextInput } from '@mantine/core'
 import { AuthLayout } from './authLayout'
 import { MIN_PASSWORD, resetPasswordSchema, type ResetPasswordInput } from '../../api/schemas'
-import { resetPasswordRequest } from '../../api/auth'
+import { resetPasswordRequest, verifyResetCodeRequest } from '../../api/auth'
 import { validateForm, type FieldErrors } from '../../utils/zodErrors'
 
 // #region Helpers
@@ -30,6 +33,12 @@ import { validateForm, type FieldErrors } from '../../utils/zodErrors'
 type LocationState = { email?: string } | null
 /** One message per field. */
 type Errors = FieldErrors<ResetPasswordInput>
+
+/** Step 1 rule: the email and a 6-digit code. */
+const codeStepSchema = z.object({
+  email: z.string().trim().min(1, 'Enter your email address').email('Enter a valid email address'),
+  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+})
 
 /** Which field a backend message is about; the order matters ("No pending password reset..." also says password). */
 function fieldFor(message: string): keyof Errors | null {
@@ -58,12 +67,38 @@ export function ResetPassword() {
   const [formError, setFormError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState<string | null>(null)
+  // true once the code was checked: the password fields show
+  const [checked, setChecked] = useState(false)
 
   const clear = (key: keyof Errors) => {
     setErrors((e) => ({ ...e, [key]: undefined }))
     setFormError(null)
   }
 
+  /** Step 1: checks the email and code with the server before asking for a password. */
+  const checkCode = async (e: FormEvent) => {
+    e.preventDefault()
+    setFormError(null)
+    const result = validateForm<{ email: string; code: string }>(codeStepSchema, { email, code })
+    if (result.errors) return setErrors(result.errors)
+    setErrors({})
+    setLoading(true)
+    try {
+      await verifyResetCodeRequest(result.data.email, result.data.code)
+      setEmail(result.data.email)
+      setChecked(true)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'The code could not be checked. Please try again.'
+      const field = fieldFor(message)
+      if (field === 'email') setErrors({ email: message })
+      else if (field) setErrors({ code: message })
+      else setFormError(message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  /** Step 2: checks the new password, then saves it with the code. */
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setFormError(null)
@@ -87,6 +122,8 @@ export function ResetPassword() {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not reset the password. Please try again.'
       const field = fieldFor(message)
+      // a code that expired meanwhile: back to step 1 to fix it
+      if (field === 'code' || field === 'email') setChecked(false)
       if (field) setErrors({ [field]: message })
       else setFormError(message)
     } finally {
@@ -107,7 +144,9 @@ export function ResetPassword() {
           <Text size="sm" c="dimmed" mt={4}>
             {done
               ? 'You can now sign in with your new password.'
-              : 'Enter the code from your email and choose a new password.'}
+              : checked
+                ? 'Code accepted. Now choose a new password.'
+                : 'Enter the code we emailed you.'}
           </Text>
         </div>
 
@@ -121,65 +160,89 @@ export function ResetPassword() {
             </Button>
           </div>
         ) : (
-          <form onSubmit={submit} noValidate className="space-y-4">
-            <TextInput
-              label="Email"
-              placeholder="you@company.com"
-              type="email"
-              autoComplete="email"
-              leftSection={<AppIcon name="mail" />}
-              value={email}
-              onChange={(e) => {
-                setEmail(e.currentTarget.value)
-                clear('email')
-              }}
-              error={errors.email}
-            />
+          <form onSubmit={(e) => void (checked ? submit(e) : checkCode(e))} noValidate className="space-y-4">
+            {checked ? (
+              <div className="flex items-center justify-between rounded-md bg-brand-subtle/50 px-3 py-2 text-xs">
+                <span className="flex items-center gap-1.5 text-gray-700">
+                  <AppIcon name="circle-check" size={14} />
+                  Code checked for {email}
+                </span>
+                <button type="button" className="text-brand-dark hover:underline" onClick={() => setChecked(false)}>
+                  Change
+                </button>
+              </div>
+            ) : (
+              <>
+                <TextInput
+                  label="Email"
+                  placeholder="you@company.com"
+                  type="email"
+                  autoComplete="email"
+                  leftSection={<AppIcon name="mail" />}
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.currentTarget.value)
+                    clear('email')
+                  }}
+                  error={errors.email}
+                />
 
-            <TextInput
-              label="6-digit code"
-              description="Expires 5 minutes after it was sent and works once"
-              placeholder="000000"
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              maxLength={6}
-              autoFocus={!!state?.email}
-              styles={{ input: { letterSpacing: 8, textAlign: 'center', fontSize: 18 } }}
-              value={code}
-              onChange={(e) => {
-                setCode(e.currentTarget.value.replace(/\D/g, ''))
-                clear('code')
-              }}
-              error={errors.code}
-            />
+                <TextInput
+                  label="6-digit code"
+                  description="Expires 5 minutes after it was sent and works once"
+                  placeholder="000000"
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoFocus={!!state?.email}
+                  styles={{
+                    input: {
+                      letterSpacing: 8,
+                      textAlign: 'center',
+                      fontSize: 18,
+                    },
+                  }}
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.currentTarget.value.replace(/\D/g, ''))
+                    clear('code')
+                  }}
+                  error={errors.code}
+                />
+              </>
+            )}
 
-            <PasswordInput
-              label="New password"
-              description={`At least ${MIN_PASSWORD} characters`}
-              placeholder="New password"
-              autoComplete="new-password"
-              leftSection={<AppIcon name="lock-keyhole" />}
-              value={password}
-              onChange={(e) => {
-                setPassword(e.currentTarget.value)
-                clear('newPassword')
-                clear('confirm')
-              }}
-              error={errors.newPassword}
-            />
+            {checked && (
+              <>
+                <PasswordInput
+                  label="New password"
+                  description={`At least ${MIN_PASSWORD} characters`}
+                  placeholder="New password"
+                  autoComplete="new-password"
+                  leftSection={<AppIcon name="lock-keyhole" />}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.currentTarget.value)
+                    clear('newPassword')
+                    clear('confirm')
+                  }}
+                  error={errors.newPassword}
+                />
 
-            <PasswordInput
-              label="Confirm new password"
-              placeholder="Repeat the new password"
-              autoComplete="new-password"
-              leftSection={<AppIcon name="lock-keyhole" />}
-              value={confirm}
-              onChange={(e) => {
-                setConfirm(e.currentTarget.value)
-                clear('confirm')
-              }}
-              error={errors.confirm}
-            />
+                <PasswordInput
+                  label="Confirm new password"
+                  placeholder="Repeat the new password"
+                  autoComplete="new-password"
+                  leftSection={<AppIcon name="lock-keyhole" />}
+                  value={confirm}
+                  onChange={(e) => {
+                    setConfirm(e.currentTarget.value)
+                    clear('confirm')
+                  }}
+                  error={errors.confirm}
+                />
+              </>
+            )}
 
             {formError && (
               <Text size="xs" c="red">
@@ -188,16 +251,13 @@ export function ResetPassword() {
             )}
 
             <Button type="submit" fullWidth loading={loading}>
-              Reset password
+              {checked ? 'Reset password' : 'Check code'}
             </Button>
           </form>
         )}
 
         <div className="mt-5 flex items-center justify-between text-xs">
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-1 text-brand-dark no-underline hover:underline"
-          >
+          <Link to="/login" className="inline-flex items-center gap-1 text-brand-dark no-underline hover:underline">
             <AppIcon name="arrow-left" size={12} />
             Back to sign in
           </Link>

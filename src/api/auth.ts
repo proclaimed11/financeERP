@@ -11,11 +11,14 @@
  *      {@link companyUsersRequest} is the older fallback (the users list, needs USER_MANAGEMENT:READ)
  *   4. {@link logoutRequest}: ends the session on the server; {@link logoutAllRequest} ends every session of the user
  *   5. {@link forgotPasswordRequest}: emails a 6-digit reset code (5 minutes)
- *   6. {@link resetPasswordRequest}: sets the new password with that code; {@link activateAccountRequest} is the
+ *   6. {@link verifyResetCodeRequest}: checks the reset code first (it is not used up), then
+ *      {@link resetPasswordRequest}: sets the new password with that code; {@link activateAccountRequest} is the
  *      same call, used by invited users (their invitation code is a reset code)
  *   7. {@link changePasswordRequest}: a signed-in user changes their password (needs the current one)
  *   8. Two-factor on/off: {@link requestEnableTwoFactorRequest} emails a code, {@link enableTwoFactorRequest} turns
  *      it on with that code, {@link disableTwoFactorRequest} turns it off with the current password
+ *   9. Locked account (3 wrong passwords): {@link requestUnlockCodeRequest} emails an unlock code,
+ *      {@link verifyUnlockCodeRequest} unlocks with it; then the user signs in again
  */
 
 // ==========================================================================================
@@ -87,6 +90,33 @@ export const forgotPasswordRequest = (email: string) =>
   api('/api/v1/auth/forgot-password', {
     method: 'POST',
     body: { email },
+    schema: messageResponseSchema.partial(),
+    public: true,
+  })
+
+/** Checks a reset code without using it up (reset-password uses it). */
+export const verifyResetCodeRequest = (email: string, otp: string) =>
+  api('/api/v1/auth/verify-reset-otp', {
+    method: 'POST',
+    body: { email, otp },
+    schema: messageResponseSchema.partial(),
+    public: true,
+  })
+
+/** Emails an unlock code to a locked account (same reply whether or not the account is locked). */
+export const requestUnlockCodeRequest = (email: string) =>
+  api('/api/v1/auth/request-lockout-otp', {
+    method: 'POST',
+    body: { email },
+    schema: messageResponseSchema.partial(),
+    public: true,
+  })
+
+/** Unlocks the account with the emailed code; the user then signs in with their password. */
+export const verifyUnlockCodeRequest = (email: string, otp: string) =>
+  api('/api/v1/auth/verify-lockout-otp', {
+    method: 'POST',
+    body: { email, otp },
     schema: messageResponseSchema.partial(),
     public: true,
   })

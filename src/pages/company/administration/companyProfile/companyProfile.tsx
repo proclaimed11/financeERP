@@ -25,6 +25,7 @@
  *      {@link RequestNotice} ({@link InternalReviewDialog}); then the platform admin. On approval the account is
  *      switched off and everyone is signed out
  *   9. After a save or an upload a toast pops up at the top right ({@link notifySuccess} / {@link notifyError})
+ *  10. {@link RequestNotice} also has "Show approval history" ({@link ApprovalHistory}): each step and its comment
  */
 
 // ==========================================================================================
@@ -48,6 +49,7 @@ import {
   type UpdateCompanyBody,
 } from '../../../../api/companies'
 import type { ChangeRequest } from '../../../../api/platform'
+import { ApprovalHistory } from '../../../platform/platformChangeRequests'
 import { CURRENCIES, UPLOADS, fileProblem, isPhone } from './companyProfileData'
 import { usePageAccess } from '../../../auth/usePageAccess'
 import { PlanCard } from './planCard'
@@ -205,6 +207,20 @@ const STAGE_LABEL: Record<string, string> = { MANAGER: "your company's Manager",
 function RequestNotice({ pending, latest, canEdit }: { pending: ChangeRequest | null; latest: ChangeRequest | null; canEdit: boolean }) {
   const { user } = useAuth()
   const [decision, setDecision] = useState<'APPROVE' | 'REJECT' | null>(null)
+  const [showHistory, setShowHistory] = useState(false)
+  /** "Show approval history" and the timeline under it. */
+  const history = (r: ChangeRequest) => (
+    <>
+      <button type="button" className="mt-2 cursor-pointer text-xs text-brand-dark hover:underline" onClick={() => setShowHistory((v) => !v)}>
+        {showHistory ? 'Hide approval history' : 'Show approval history'}
+      </button>
+      {showHistory && (
+        <div className="mt-3 rounded-md bg-white/70 p-3">
+          <ApprovalHistory request={r} viewer="company" />
+        </div>
+      )}
+    </>
+  )
   const about = (r: ChangeRequest) => REQUEST_LABEL[r.changeType ?? ''] ?? 'company'
   const when = (iso?: string | null) => (iso ? dayjs(iso).format('MMM D, YYYY') : '')
   if (pending) {
@@ -222,6 +238,7 @@ function RequestNotice({ pending, latest, canEdit }: { pending: ChangeRequest | 
               : ' If you approve, it goes to the platform team for the final decision.'
             : ' The details below show what is saved now; you can send another change once this one is decided.'}
         </Text>
+        {history(pending)}
         {myTurn && (
           <div className="mt-3 flex gap-2">
             <Button size="xs" color="red" variant="light" onClick={() => setDecision('REJECT')}>
@@ -250,6 +267,7 @@ function RequestNotice({ pending, latest, canEdit }: { pending: ChangeRequest | 
           {latest.reviewedAt ? ` (${when(latest.reviewedAt)})` : ''}
           {latest.rejectionReason ? `: ${latest.rejectionReason}` : '.'}
         </Text>
+        {history(latest)}
       </Alert>
     )
   }

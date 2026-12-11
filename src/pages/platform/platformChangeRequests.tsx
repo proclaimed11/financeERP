@@ -13,7 +13,9 @@
  *      ({@link useReviewChangeRequest}). On approval the server applies the change and emails the company
  *   4. {@link NewCertificateRow}: for a new certificate (or a switch to Company) the attached file can be viewed
  *      before deciding ({@link useChangeRequestCertificate}); it shows "Not available yet" until the backend adds it
- *   5. Only requests at the platform stage can be decided ({@link canDecide}); account deletion goes through the
+ *   5. {@link ApprovalHistory}: who asked, each step's decision and comment, and who it waits for now (also used on
+ *      the company's Company Profile); step comments need the backend's "reviews" list (BACKEND_ISSUES item 3)
+ *   6. Only requests at the platform stage can be decided ({@link canDecide}); account deletion goes through the
  *      company's own Manager / Admin first
  */
 
@@ -23,7 +25,7 @@
 
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ActionIcon, Alert, Badge, Button, Drawer, Group, Menu, Modal, Skeleton, Text, Textarea } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Button, Drawer, Group, Menu, Modal, Skeleton, Text, Textarea, Timeline } from '@mantine/core'
 import { AppIcon } from '../../components/appIcon'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
 import { CustomTabs } from '../../components/customTabs'
@@ -194,6 +196,85 @@ function NewCertificateRow({ request: r }: { request: ChangeRequest }) {
 
 // #endregion
 
+// #region Approval history
+
+/** Each step's name, as the platform admin or the company sees it. */
+const STEP_NAME: Record<'platform' | 'company', Record<string, string>> = {
+  platform: { MANAGER: "Company's manager", ADMIN: "Company's admin", PLATFORM: 'Platform (you)' },
+  company: { MANAGER: 'Manager', ADMIN: 'Admin', PLATFORM: 'Platform team' },
+}
+
+/** One line of the history. */
+type HistoryItem = { key: string; title: string; who?: string | null; reason?: string | null; at?: string | null; color: string; icon: string }
+
+/** The request as a list of steps: asked, each decision (from "reviews", or the last decision when it is missing), waiting. */
+function historyOf(r: ChangeRequest, viewer: 'platform' | 'company'): HistoryItem[] {
+  const step = (s?: string | null) => STEP_NAME[viewer][s ?? 'PLATFORM'] ?? s ?? 'Platform'
+  const items: HistoryItem[] = [
+    { key: 'asked', title: 'Requested', who: r.requestedByName, at: r.createdAt, color: 'blue', icon: 'send' },
+  ]
+  if (r.reviews?.length) {
+    r.reviews.forEach((v, i) => {
+      const ok = v.action === 'APPROVE'
+      items.push({
+        key: `review-${i}`,
+        title: `${step(v.stage)}: ${ok ? 'approved' : 'rejected'}`,
+        who: v.reviewerName,
+        reason: v.reason,
+        at: v.at,
+        color: ok ? 'green' : 'red',
+        icon: ok ? 'circle-check' : 'circle-x',
+      })
+    })
+  } else if (r.status === 'APPROVED' || r.status === 'REJECTED') {
+    // the backend only gives the last decision today
+    const ok = r.status === 'APPROVED'
+    items.push({
+      key: 'last',
+      title: ok ? 'Approved' : 'Rejected',
+      who: r.reviewedByName,
+      reason: r.rejectionReason,
+      at: r.reviewedAt,
+      color: ok ? 'green' : 'red',
+      icon: ok ? 'circle-check' : 'circle-x',
+    })
+  }
+  if (r.status === 'PENDING') {
+    items.push({ key: 'waiting', title: `Waiting for ${step(r.approvalStage).toLowerCase()}`, color: 'yellow', icon: 'hourglass' })
+  }
+  return items
+}
+
+/** The request's steps as a timeline: who asked, each decision with its comment, and who it waits for now. */
+export function ApprovalHistory({ request, viewer }: { request: ChangeRequest; viewer: 'platform' | 'company' }) {
+  const items = historyOf(request, viewer)
+  return (
+    <div>
+      <Timeline bulletSize={22} lineWidth={2} active={items.length - 1}>
+        {items.map((it) => (
+          <Timeline.Item key={it.key} color={it.color} bullet={<AppIcon name={it.icon} size={12} />} title={<Text size="sm" fw={500}>{it.title}</Text>}>
+            <Text size="xs" c="dimmed">
+              {[it.who, it.at ? formatDate(it.at) : null].filter(Boolean).join(' · ') || ' '}
+            </Text>
+            {it.reason && (
+              <Text size="xs" mt={4} className="rounded bg-gray-50 px-2 py-1 italic text-gray-700">
+                “{it.reason}”
+              </Text>
+            )}
+          </Timeline.Item>
+        ))}
+      </Timeline>
+      {!request.reviews && request.changeType === 'ACCOUNT_DELETION' && (
+        <Text size="xs" c="dimmed" mt="xs">
+          Earlier steps and their comments are not shown yet: the system does not send them.
+        </Text>
+      )}
+    </div>
+  )
+}
+
+// #endregion
+
 // #region Proposed change
 
 /** What would change if approved: current value next to the new one, or a plain explanation. */
@@ -307,9 +388,13 @@ function RequestDrawerBody({
         <Field label="Requested by" value={r.requestedByName ?? ''} />
         <Field label="Requested on" value={formatDate(r.createdAt)} />
         {r.status === 'PENDING' && <Field label="Waiting for" value={STAGE[r.approvalStage ?? 'PLATFORM'] ?? '—'} />}
-        {r.status !== 'PENDING' && <Field label="Decided by" value={r.reviewedByName ?? ''} />}
-        {r.status !== 'PENDING' && <Field label="Decided on" value={formatDate(r.reviewedAt)} />}
-        {r.status === 'REJECTED' && <Field label="Reason" value={r.rejectionReason ?? ''} />}
+      </div>
+
+      <div>
+        <Text size="sm" fw={600} mb={8}>
+          Approval history
+        </Text>
+        <ApprovalHistory request={r} viewer="platform" />
       </div>
 
       <div>

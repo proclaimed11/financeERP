@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  LOGIN: the sign-in page (email + password)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link Login}: checks the form, then calls onLogin (the auth context signs in with the backend)
+ *   2. A refusal is shown under the form; when the account is locked ({@link isLocked}) it also offers
+ *      "Unlock my account", which opens the Account locked page with the email filled in
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../components/appIcon'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -6,13 +22,25 @@ import { AuthLayout } from './authLayout'
 import { loginSchema } from '../../api/schemas'
 import { validateForm, type FieldErrors } from '../../utils/zodErrors'
 
+// #region Helpers
+
+/** True when the backend says the account is locked or still needs its unlock code. */
+const isLocked = (message: string) => /locked|verification required/i.test(message)
+
+// #endregion
+
+// #region Page
+
+/** What the page needs from outside. */
 type LoginProps = {
   /** called with the entered email and password, throw an Error to show a message */
   onLogin?: (email: string, password: string) => Promise<void> | void
 }
 
+/** The form's values. */
 type Values = { email: string; password: string }
 
+/** The sign-in page. */
 export function Login({ onLogin }: LoginProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -93,6 +121,14 @@ export function Login({ onLogin }: LoginProps) {
         {error && (
           <Text size="xs" c="red">
             {error}
+            {isLocked(error) && (
+              <>
+                {' '}
+                <Link to="/account-locked" state={{ email: email.trim() }} className="font-medium text-brand-dark hover:underline">
+                  Unlock my account
+                </Link>
+              </>
+            )}
           </Text>
         )}
 
@@ -119,3 +155,5 @@ export function Login({ onLogin }: LoginProps) {
     </AuthLayout>
   )
 }
+
+// #endregion

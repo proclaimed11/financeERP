@@ -1,22 +1,52 @@
+/**
+ * ==========================================================================================
+ *  ACCOUNT LOCKED: unlocks an account after too many wrong passwords, with a code sent by email
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link AccountLocked}: the email (filled in when coming from the sign-in page)
+ *   2. {@link requestUnlockCodeRequest}: "Send unlock code" emails a 6-digit code (resend after 60 seconds)
+ *   3. {@link verifyUnlockCodeRequest}: "Unlock my account" sends the code; the account is unlocked
+ *   4. Done: "Go to sign in" (the password is still needed)
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../components/appIcon'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Alert, Button, Text, TextInput } from '@mantine/core'
 import { z } from 'zod'
 import { AuthLayout } from './authLayout'
 import { validateForm } from '../../utils/zodErrors'
+import { requestUnlockCodeRequest, verifyUnlockCodeRequest } from '../../api/auth'
 
-// UI ONLY: nothing is sent to a server yet.
-// Later: "Send unlock code" -> POST /api/v1/auth/request-lockout-otp,
-// "Unlock my account" -> POST /api/v1/auth/verify-lockout-otp
+// #region Rules
 
+/** What the sign-in page passes along: the email. */
 type LocationState = { email?: string } | null
 
+/** Seconds before another code can be sent (server rule). */
+const RESEND_WAIT = 60
+
+/** Step 1 rule: a valid email. */
 const emailSchema = z.object({
   email: z.string().trim().min(1, 'Enter your email address').email('Enter a valid email address'),
 })
+/** Step 2 rule: a 6-digit code. */
 const codeSchema = z.object({ otp: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') })
 
+/** A server error in words. */
+const messageOf = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback)
+
+// #endregion
+
+// #region Page
+
+/** The Account locked page: email -> unlock code -> unlocked. */
 export function AccountLocked() {
   const navigate = useNavigate()
   const state = useLocation().state as LocationState
@@ -26,33 +56,67 @@ export function AccountLocked() {
   const [email, setEmail] = useState(state?.email ?? '')
   const [otp, setOtp] = useState('')
   const [error, setError] = useState<string>()
+  const [loading, setLoading] = useState(false)
+  const [wait, setWait] = useState(0)
+  const [done, setDone] = useState('')
 
+  // counts the resend wait down once a second
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = setTimeout(() => setWait((w) => w - 1), 1000)
+    return () => clearTimeout(t)
+  }, [wait])
+
+  /** Asks the server to email an unlock code (step 1, and "Send a new code"). */
+  const requestCode = async (address: string) => {
+    setLoading(true)
+    try {
+      await requestUnlockCodeRequest(address)
+      setStep('code')
+      setOtp('')
+      setWait(RESEND_WAIT)
+    } catch (err) {
+      setError(messageOf(err, 'The code could not be sent. Please try again.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  /** Step 1: checks the email, then sends the code. */
   const sendCode = (e: FormEvent) => {
     e.preventDefault()
     const result = validateForm<{ email: string }>(emailSchema, { email })
     if (result.errors) return setError(result.errors.email)
     setError(undefined)
     setEmail(result.data.email)
-    // later: request the unlock code here
-    setStep('code')
+    void requestCode(result.data.email)
   }
 
-  const unlock = (e: FormEvent) => {
+  /** Step 2: checks the code, then unlocks the account. */
+  const unlock = async (e: FormEvent) => {
     e.preventDefault()
     const result = validateForm<{ otp: string }>(codeSchema, { otp })
     if (result.errors) return setError(result.errors.otp)
     setError(undefined)
-    // later: verify the unlock code here
-    setStep('done')
+    setLoading(true)
+    try {
+      const res = await verifyUnlockCodeRequest(email, result.data.otp)
+      setDone(res?.message ?? 'Account verified. You may now sign in with your password.')
+      setStep('done')
+    } catch (err) {
+      setError(messageOf(err, 'The code could not be checked. Please try again.'))
+    } finally {
+      setLoading(false)
+    }
   }
 
   const header = {
     email: {
       icon: 'lock-keyhole',
       title: 'Your account is locked',
-      text: 'Too many wrong passwords. It unlocks by itself after 30 minutes, or right now with a code sent to your email.',
+      text: 'Too many wrong passwords. Unlock it now with a code sent to your email.',
     },
-    code: { icon: 'mail', title: 'Enter the unlock code', text: `We sent a 6-digit code to ${email}.` },
+    code: { icon: 'mail', title: 'Enter the unlock code', text: `If ${email} is locked, a 6-digit code is on its way to it.` },
     done: { icon: 'circle-check', title: 'Account unlocked', text: 'You can now sign in with your password.' },
   }[step]
 
@@ -87,14 +151,14 @@ export function AccountLocked() {
               }}
               error={error}
             />
-            <Button type="submit" fullWidth>
+            <Button type="submit" fullWidth loading={loading}>
               Send unlock code
             </Button>
           </form>
         )}
 
         {step === 'code' && (
-          <form onSubmit={unlock} noValidate className="space-y-4">
+          <form onSubmit={(e) => void unlock(e)} noValidate className="space-y-4">
             <TextInput
               label="6-digit code"
               description="Expires 5 minutes after it was sent"
@@ -111,20 +175,30 @@ export function AccountLocked() {
               }}
               error={error}
             />
-            <Button type="submit" fullWidth>
+            <Button type="submit" fullWidth loading={loading}>
               Unlock my account
             </Button>
-            <div className="text-center text-xs">
+            <div className="flex justify-between text-xs">
               <button
                 type="button"
-                className="text-brand-dark hover:underline"
+                className="text-gray-500 hover:underline"
                 onClick={() => {
-                  setOtp('')
                   setError(undefined)
                   setStep('email')
                 }}
               >
-                Send a new code
+                Use another email
+              </button>
+              <button
+                type="button"
+                className="text-brand-dark hover:underline disabled:cursor-default disabled:text-gray-400 disabled:no-underline"
+                disabled={wait > 0 || loading}
+                onClick={() => {
+                  setError(undefined)
+                  void requestCode(email)
+                }}
+              >
+                {wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}
               </button>
             </div>
           </form>
@@ -133,7 +207,7 @@ export function AccountLocked() {
         {step === 'done' && (
           <div className="space-y-4">
             <Alert color="green" variant="light" icon={<AppIcon name="circle-check" />}>
-              <Text size="sm">Account verified. Sign in again with your password.</Text>
+              <Text size="sm">{done}</Text>
             </Alert>
             <Button fullWidth onClick={() => navigate('/login', { replace: true })}>
               Go to sign in
@@ -156,3 +230,5 @@ export function AccountLocked() {
     </AuthLayout>
   )
 }
+
+// #endregion
