@@ -1,10 +1,26 @@
+/**
+ * ==========================================================================================
+ *  COLLATERAL & GUARANTORS: the assets and guarantors securing loans (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link SecuritiesPage}: lists collateral and guarantors in two tabs
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Opening an asset or guarantor shows its details in the drawer
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { CustomTabs } from '../../../components/customTabs'
 import { DocumentViewer, type ViewableDocument } from '../../../components/documentViewer'
@@ -77,7 +93,7 @@ const TAB_EMPTY: Record<TabKey, string> = {
   guarantors: 'No guarantors have been recorded yet',
 }
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -104,7 +120,9 @@ function StatusBadge({ status }: { status: AssetStatus }) {
   )
 }
 
-/* ---------- collateral drawer ---------- */
+// #endregion
+
+// #region Collateral drawer
 
 type AssetDrawerProps = {
   row: AssetView
@@ -241,7 +259,9 @@ function AssetDrawerBody({
   )
 }
 
-/* ---------- guarantor drawer ---------- */
+// #endregion
+
+// #region Guarantor drawer
 
 type GuarantorDrawerProps = {
   row: GuarantorView
@@ -348,7 +368,9 @@ function GuarantorDrawerBody({ row: g, canEdit, onVerify, onRelease, onOpenAppli
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function SecuritiesPage() {
   const navigate = useNavigate()
@@ -415,13 +437,11 @@ export function SecuritiesPage() {
   const overLimit = guarantors.filter((g) => g.overLimit)
   const liabilitiesToRelease = guarantors.reduce((s, g) => s + g.releasable, 0)
 
-  // here `color` is the icon color
-  const stats = [
-    { label: 'Assets Held', value: held.length, icon: 'shield', color: '#45bdfc' },
-    { label: 'Value Held', value: formatTzs(held.reduce((s, r) => s + r.value, 0)), icon: 'banknote', color: '#8e44ad' },
-    { label: 'Can Be Released', value: releasable.length, icon: 'undo-2', color: '#e08a1e' },
-    { label: 'Not Verified', value: notVerified.length, icon: 'triangle-alert', color: '#0077b5' },
-    { label: 'Guarantors Over Limit', value: overLimit.length, icon: 'user-round', color: '#ef4444' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'Value held', value: held.reduce((s, r) => s + r.value, 0), money: true },
+    { label: 'Not verified', value: notVerified.length, tone: 'pending' },
+    { label: 'Guarantors over limit', value: overLimit.length, tone: 'bad' },
   ]
 
   // /collateral-guarantors?asset=3-1 or ?guarantor=joseph-massawe opens that drawer
@@ -781,14 +801,8 @@ export function SecuritiesPage() {
           </Alert>
         )}
 
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
 
-        {/* row 2: table in a plain card */}
+        {/* the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -801,6 +815,7 @@ export function SecuritiesPage() {
                 { value: 'guarantors', label: `Guarantors (${guarantors.length})` },
               ]}
             />
+            <TableTotals items={totals} />
             <Text size="xs" c="dimmed">
               {tab === 'assets'
                 ? 'Release an asset once its loan is repaid'
@@ -926,3 +941,5 @@ export function SecuritiesPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

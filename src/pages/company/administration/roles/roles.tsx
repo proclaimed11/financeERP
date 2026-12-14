@@ -7,7 +7,7 @@
  * ------------------------------------------------------------------------
  *   1. {@link RolesPage}: loads the roles with their permissions ({@link useRoleList}) and the users
  *      ({@link useCompanyUsers}) to count who has each role
- *   2. Stat widgets and a table; clicking a row opens {@link RoleDrawerBody} (permissions and members)
+ *   2. A table with the key figure above it (users without a role); clicking a row opens {@link RoleDrawerBody} (permissions and members)
  *   3. New / Edit: {@link RoleDialog} saves the name, description and permissions ({@link useRoleMutations})
  *   4. Safety: Admin cannot be renamed or deleted; a role with users, or used by an approval level, cannot be
  *      deleted ({@link deleteBlockReason})
@@ -25,7 +25,7 @@ import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/c
 import { notifyError, notifyInfo, notifySuccess } from '../../../../utils/notify'
 import { AppIcon } from '../../../../components/appIcon'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../../components/customTable/customTable'
 import { PageState } from '../../../../components/pageState'
 import { ContractConfirmDialog } from '../../loans/contractDialogs'
@@ -264,14 +264,9 @@ export function RolesPage() {
   }))
 
   const withoutRole = users.filter((u) => !u.roleId).length
-  const custom = rows.filter((r) => !r.system).length
 
-  // `color` is the icon colour
-  const stats = [
-    { label: 'Total Roles', value: rows.length, icon: 'key-round', color: '#45bdfc' },
-    { label: 'Custom Roles', value: custom, icon: 'pencil', color: '#8e44ad' },
-    { label: 'Users Without A Role', value: withoutRole, icon: 'users', color: '#e08a1e' },
-  ]
+  // the key figure inside the table card (it replaces the stat cards)
+  const totals: TableTotal[] = [{ label: 'Users without a role', value: withoutRole, tone: 'bad' }]
 
   // /roles?role=<id> opens the drawer for that role
   const roleParam = params.get('role')
@@ -406,18 +401,12 @@ export function RolesPage() {
     >
       <PageState loading={loading} error={error} onRetry={refetch}>
         <div className="space-y-4">
-          {/* row 1: key numbers */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {stats.map((s) => (
-              <StatWidget key={s.label} {...s} />
-            ))}
-          </div>
-
-          {/* row 2: table in a plain card */}
+          {/* the table in a plain card; the key figures sit at its top */}
           <div className={`${CARD} p-4`}>
             <Text size="xs" c="dimmed" mb="sm">
               Admin is the built-in role and can always open everything. A role that users still have cannot be deleted.
             </Text>
+            <TableTotals items={totals} />
 
             <CustomTable<Row>
               size="md"

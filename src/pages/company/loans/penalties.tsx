@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  PENALTIES: penalties charged on late loans, and grace periods (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link PenaltiesPage}: lists penalties by tab (charged, to be charged, grace periods)
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Penalties are charged and grace periods added in the dialogs
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
@@ -15,7 +31,7 @@ import {
 } from '@mantine/core'
 import { AppIcon } from '../../../components/appIcon'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { CustomTabs } from '../../../components/customTabs'
 import { formatTzs } from '../../../utils/format'
@@ -95,7 +111,7 @@ function effectOf(g: GraceRow) {
   return { text: `${g.overdueDays} days late`, sub: `Past the ${g.graceDays}-day grace period` }
 }
 
-/* ---------- add a grace period ---------- */
+// #region Add a grace period
 
 type GraceInput = { loanId: number; graceDays: number; reason: string }
 
@@ -238,7 +254,9 @@ function GraceDialog({ opened, loans, activeLoanIds, onClose, onSubmit }: GraceD
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function PenaltiesPage() {
   const navigate = useNavigate()
@@ -310,13 +328,10 @@ export function PenaltiesPage() {
   const stillUnpaid = views.reduce((s, v) => s + v.outstandingPenalty, 0)
   const openLoans = views.filter((v) => v.state !== 'CLOSED')
 
-  // here `color` is the icon color
-  const stats = [
-    { label: 'Penalties Charged', value: charged.length, icon: 'triangle-alert', color: '#ef4444' },
-    { label: 'Total Charged', value: formatTzs(totalCharged), icon: 'banknote', color: '#e08a1e' },
-    { label: 'Still Unpaid', value: formatTzs(stillUnpaid), icon: 'clock', color: '#8e44ad' },
-    { label: 'Loans To Charge', value: due.length, icon: 'hourglass', color: '#0077b5' },
-    { label: 'Active Grace Periods', value: activeGrace.length, icon: 'calendar-check', color: 'var(--app-brand)' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'Total charged', value: totalCharged, money: true, tone: 'bad' },
+    { label: 'Still unpaid', value: stillUnpaid, money: true, tone: 'bad' },
   ]
 
   /* ---------- actions ---------- */
@@ -633,14 +648,8 @@ export function PenaltiesPage() {
           </Alert>
         )}
 
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
 
-        {/* row 2: table in a plain card */}
+        {/* the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -654,6 +663,7 @@ export function PenaltiesPage() {
                 { value: 'grace', label: `Grace periods (${activeGrace.length} active)` },
               ]}
             />
+            <TableTotals items={totals} />
             <Text size="xs" c="dimmed">
               Penalties are charged every day at 06:30 UTC
             </Text>
@@ -754,3 +764,5 @@ export function PenaltiesPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

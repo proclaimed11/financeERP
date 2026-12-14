@@ -1,10 +1,26 @@
+/**
+ * ==========================================================================================
+ *  COLLECTION CASES: follow-up of overdue loans (calls, promises to pay) (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link CollectionCasesPage}: lists the open, closed and needed cases in tabs
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Opening a case shows its actions; new actions are added in the dialogs
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { CustomTabs } from '../../../components/customTabs'
 import { formatTzs } from '../../../utils/format'
@@ -85,7 +101,7 @@ const statusOptions = (Object.keys(CASE_STATUS) as CaseStatus[]).map((s) => ({
 
 const ago = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`)
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -166,7 +182,9 @@ function nextStep(r: CaseRow): string {
   return 'Log every call, SMS or visit so the history stays complete.'
 }
 
-/* ---------- case drawer ---------- */
+// #endregion
+
+// #region Case drawer
 
 type DrawerProps = {
   row: CaseRow
@@ -312,7 +330,9 @@ function CaseDrawerBody({ row: r, onLog, onClose, onEscalate, onOpenLoan, onOpen
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function CollectionCasesPage() {
   const navigate = useNavigate()
@@ -374,13 +394,11 @@ export function CollectionCasesPage() {
   const nplOpen = openRows.filter((r) => r.loan.isNpl)
   const underCollection = openRows.reduce((s, r) => s + r.pastDue, 0)
 
-  // here `color` is the icon color
-  const stats = [
-    { label: 'Open Cases', value: openRows.length, icon: 'phone', color: '#45bdfc' },
-    { label: 'Overdue Without A Case', value: needs.length, icon: 'triangle-alert', color: '#ef4444' },
-    { label: 'Past Due Under Collection', value: formatTzs(underCollection), icon: 'banknote', color: '#8e44ad' },
-    { label: 'Promised To Pay', value: promised.length, icon: 'hand-coins', color: 'var(--app-brand)' },
-    { label: `No Contact In ${STALE_AFTER_DAYS} Days`, value: stale.length, icon: 'clock', color: '#e08a1e' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'Past due under collection', value: underCollection, money: true, tone: 'bad' },
+    { label: 'Promised to pay', value: promised.length, tone: 'pending' },
+    { label: `No contact in ${STALE_AFTER_DAYS} days`, value: stale.length, tone: 'bad' },
   ]
 
   const tabData: Record<'open' | 'closed' | 'all', CaseRow[]> = { open: openRows, closed: closedRows, all: rows }
@@ -730,14 +748,8 @@ export function CollectionCasesPage() {
           </Alert>
         )}
 
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
 
-        {/* row 2: table in a plain card */}
+        {/* the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -752,6 +764,7 @@ export function CollectionCasesPage() {
                 { value: 'all', label: `All (${rows.length})` },
               ]}
             />
+            <TableTotals items={totals} />
             <Text size="xs" c="dimmed">
               Loans are classified every day at 07:00 UTC
             </Text>
@@ -846,3 +859,5 @@ export function CollectionCasesPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

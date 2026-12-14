@@ -1,10 +1,26 @@
+/**
+ * ==========================================================================================
+ *  CONTRACTS: the contract pipeline from approved application to loan (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link ContractsPage}: loads the approved applications and their contracts
+ *   2. The pipeline stages are the table's tabs, each with its count (they replace the stage cards)
+ *   3. Each stage has one main action (generate, review and send, upload signed copy, create loan)
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { CustomTabs } from '../../../components/customTabs'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { formatTzs } from '../../../utils/format'
 import { ContractConfirmDialog, SignedContractDialog } from './contractDialogs'
@@ -27,7 +43,7 @@ const LATE_AFTER_DAYS = 7
 
 const CARD = 'rounded-md bg-white shadow-card'
 
-/* ---------- stages ---------- */
+// #region Stages
 
 type Stage = 'READY' | 'GENERATED' | 'SENT' | 'SIGNED' | 'LOAN'
 type DialogKind = 'generate' | 'review' | 'upload' | 'loan'
@@ -60,7 +76,9 @@ function stageOf(a: LoanApplication): Stage | null {
   return c.status === 'SIGNED' ? 'SIGNED' : c.status === 'SENT' ? 'SENT' : 'GENERATED'
 }
 
-/* ---------- time helpers ---------- */
+// #endregion
+
+// #region Time helpers
 
 const today = () => dayjs().format('YYYY-MM-DD')
 const daysSince = (date: string) => dayjs().diff(dayjs(date), 'day')
@@ -110,7 +128,9 @@ function timelineDate(a: LoanApplication, stage: Stage): string | null {
   return sinceOf(c, stage)
 }
 
-/* ---------- small pieces ---------- */
+// #endregion
+
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -153,7 +173,9 @@ function Dots({ stage }: { stage: Stage }) {
   )
 }
 
-/* ---------- review drawer ---------- */
+// #endregion
+
+// #region Review drawer
 
 type DrawerBodyProps = {
   application: LoanApplication
@@ -384,7 +406,9 @@ function DrawerBody({ application: a, canAct, onAct, onPreview, onOpenApplicatio
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 type Notice = { text: string; next?: { label: string; kind: DialogKind; id: number } } | null
 type DialogState = { kind: DialogKind; id: number } | null
@@ -734,33 +758,18 @@ export function ContractsPage() {
           </Alert>
         )}
 
-        {/* the pipeline: counts and filters in one, click a card to filter the table */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {STAGES.map((s) => (
-            <div key={s.key} className={`rounded-md transition ${filter === s.key ? 'ring-2 ring-brand' : ''}`}>
-              <StatWidget
-                value={counts[s.key]}
-                label={s.label}
-                icon={s.icon}
-                color={s.color}
-              />
-            </div>
-          ))}
-        </div>
-
-        {/* the table */}
+        {/* the table; the pipeline stages are its tabs (they replace the stage cards), each with its count */}
         <div className={`${CARD} p-4`}>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <Text size="sm" fw={600}>
-              {filter === 'ALL' ? 'All contracts' : STAGE[filter].label}
-              <span className="ml-2 font-normal text-gray-400">{visible.length}</span>
-            </Text>
-            {filter !== 'ALL' && (
-              <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setFilter('ALL')}>
-                Show all stages
-              </Button>
-            )}
-          </div>
+          <CustomTabs
+            ariaLabel="Contract stages"
+            className="mb-3 w-fit max-w-full p-0"
+            value={filter}
+            onChange={(value) => setFilter(value as Stage | 'ALL')}
+            tabs={[
+              { value: 'ALL', label: `All (${items.length})` },
+              ...STAGES.map((st) => ({ value: st.key, label: `${st.label} (${counts[st.key]})` })),
+            ]}
+          />
 
           <CustomTable<Row>
             size="md"
@@ -854,3 +863,5 @@ export function ContractsPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

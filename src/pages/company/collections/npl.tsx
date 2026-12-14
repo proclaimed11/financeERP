@@ -1,10 +1,26 @@
+/**
+ * ==========================================================================================
+ *  NPL & WRITE-OFFS: loans at risk by class, and the loans written off (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link NplPage}: the class cards summarise the portfolio and filter the table
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Written-off loans have their own tab; a write-off opens in the drawer
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Popover, Switch, Text } from '@mantine/core'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { CustomTabs } from '../../../components/customTabs'
 import { formatTzs } from '../../../utils/format'
@@ -77,7 +93,7 @@ const followUpFor = (loanId: number): FollowUp => {
   return 'NONE'
 }
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -138,7 +154,9 @@ function ClassCard({ cls, count, amount, selected, onClick }: ClassCardProps) {
   )
 }
 
-/* ---------- written-off drawer ---------- */
+// #endregion
+
+// #region Written-off drawer
 
 type DrawerProps = {
   entry: WriteOffEntry
@@ -223,7 +241,9 @@ function WriteOffDrawerBody({ entry: e, onOpenLoan, onOpenBorrower }: DrawerProp
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function NplPage() {
   const navigate = useNavigate()
@@ -278,12 +298,11 @@ export function NplPage() {
     return classFilter === 'RISK' ? r.classification !== 'CURRENT' : r.classification === classFilter
   })
 
-  // here `color` is the icon color
-  const stats = [
-    { label: 'NPL Loans', value: nplRows.length, icon: 'triangle-alert', color: '#ef4444' },
-    { label: 'NPL Outstanding', value: formatTzs(nplOutstanding), icon: 'banknote', color: '#8e44ad' },
-    { label: 'NPL Ratio', value: `${nplRatio.toFixed(1)}%`, icon: 'scale', color: '#e08a1e' },
-    { label: 'NPL Without A Case', value: noCase.length, icon: 'phone', color: '#0077b5' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'NPL outstanding', value: nplOutstanding, money: true, tone: 'bad' },
+    { label: 'NPL ratio', value: `${nplRatio.toFixed(1)}%`, tone: 'bad' },
+    { label: 'NPL without a case', value: noCase.length, tone: 'bad' },
   ]
 
   // /npl?writeoff=1 opens the drawer for write-off 1
@@ -621,14 +640,8 @@ export function NplPage() {
           </Alert>
         )}
 
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
 
-        {/* row 2: the classes, they summarise the portfolio and filter the table */}
+        {/* row 1: the classes, they summarise the portfolio and filter the table */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {classTotals.map((c) => (
             <ClassCard
@@ -642,7 +655,7 @@ export function NplPage() {
           ))}
         </div>
 
-        {/* row 3: table in a plain card */}
+        {/* the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -658,6 +671,7 @@ export function NplPage() {
 
             {tab === 'loans' ? (
               <div className="flex flex-wrap items-center gap-3">
+                <TableTotals items={totals} />
                 <Switch
                   size="xs"
                   label="NPL only (90+ days)"
@@ -754,3 +768,5 @@ export function NplPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

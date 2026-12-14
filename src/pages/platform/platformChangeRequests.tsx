@@ -14,7 +14,7 @@
  *   4. {@link NewCertificateRow}: for a new certificate (or a switch to Company) the attached file can be viewed
  *      before deciding ({@link useChangeRequestCertificate}); it shows "Not available yet" until the backend adds it
  *   5. {@link ApprovalHistory}: who asked, each step's decision and comment, and who it waits for now (also used on
- *      the company's Company Profile); step comments need the backend's "reviews" list (BACKEND_ISSUES item 3)
+ *      the company's Company Profile); step comments need the backend's "reviews" list (BACKEND_ISSUES item 2)
  *   6. Only requests at the platform stage can be decided ({@link canDecide}); account deletion goes through the
  *      company's own Manager / Admin first
  */

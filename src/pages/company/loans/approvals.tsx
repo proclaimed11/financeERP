@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  LOAN APPROVALS: loan applications waiting for each approval level (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link ApprovalsPage}: lists the applications by tab (awaiting, needs my decision, decided, all)
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Opening one shows the review drawer to approve or reject it
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -6,7 +22,7 @@ import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Modal, Skeleton, Text, 
 import { useQuery } from '@tanstack/react-query'
 import { notifications } from '@mantine/notifications'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { CustomTabs } from '../../../components/customTabs'
 import { PageState } from '../../../components/pageState'
@@ -40,7 +56,7 @@ const LATE_AFTER_DAYS = 7
 
 const CARD = 'rounded-md bg-white shadow-card'
 
-/* ---------- one application, seen from the approval stage ---------- */
+// #region One application, seen from the approval stage
 
 type LevelRow = {
   levelId: number
@@ -176,7 +192,9 @@ const TAB_EMPTY: Record<TabKey, string> = {
   all: 'No applications in the approval stage',
 }
 
-/* ---------- small pieces ---------- */
+// #endregion
+
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -275,7 +293,9 @@ function LevelBar({ r }: { r: Row }) {
   )
 }
 
-/* ---------- decision drawer ---------- */
+// #endregion
+
+// #region Decision drawer
 
 type DrawerProps = {
   row: Row | null
@@ -588,7 +608,9 @@ function ReviewDrawer({ row, onClose, onDecide }: DrawerProps) {
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function ApprovalsPage() {
   const { user } = useAuth()
@@ -622,13 +644,11 @@ export function ApprovalsPage() {
 
   const tabData: Record<TabKey, Row[]> = { awaiting, mine, decided, all: queue }
 
-  // here `color` is the icon color
-  const stats = [
-    { label: 'Awaiting Approval', value: awaiting.length, icon: 'hourglass', color: '#e08a1e' },
-    { label: 'Needs My Decision', value: mine.length, icon: 'gavel', color: '#8e44ad' },
-    { label: `Waiting Over ${LATE_AFTER_DAYS} Days`, value: awaiting.filter((r) => waitingDays(r) > LATE_AFTER_DAYS).length, icon: 'clock', color: '#0077b5' },
-    { label: 'Approved', value: rows.filter((r) => r.approved).length, icon: 'circle-check', color: 'var(--app-brand)' },
-    { label: 'Rejected', value: rows.filter((r) => r.rejected).length, icon: 'circle-x', color: '#ef4444' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: `Waiting over ${LATE_AFTER_DAYS} days`, value: awaiting.filter((r) => waitingDays(r) > LATE_AFTER_DAYS).length, tone: 'bad' },
+    { label: 'Approved', value: rows.filter((r) => r.approved).length, tone: 'good' },
+    { label: 'Rejected', value: rows.filter((r) => r.rejected).length, tone: 'bad' },
   ]
 
   // /loan-approvals?review=3 opens the review drawer for application 3
@@ -791,27 +811,24 @@ export function ApprovalsPage() {
         }}
       >
         <div className="space-y-4">
-          {/* row 1: key numbers */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            {stats.map((s) => (
-              <StatWidget key={s.label} {...s} />
-            ))}
-          </div>
 
-          {/* row 2: table in a plain card */}
+          {/* the table in a plain card; the key figures sit beside the tabs */}
           <div className={`${CARD} p-4`}>
-            <CustomTabs
-              ariaLabel="Approval filters"
-              className="mb-3 w-fit p-0"
-              value={tab}
-              onChange={(value) => setTab(value as TabKey)}
-              tabs={[
-                { value: 'awaiting', label: `Awaiting decision (${awaiting.length})` },
-                { value: 'mine', label: `Needs my decision (${mine.length})` },
-                { value: 'decided', label: `Decided (${decided.length})` },
-                { value: 'all', label: `All (${queue.length})` },
-              ]}
-            />
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <CustomTabs
+                ariaLabel="Approval filters"
+                className="w-fit p-0"
+                value={tab}
+                onChange={(value) => setTab(value as TabKey)}
+                tabs={[
+                  { value: 'awaiting', label: `Awaiting decision (${awaiting.length})` },
+                  { value: 'mine', label: `Needs my decision (${mine.length})` },
+                  { value: 'decided', label: `Decided (${decided.length})` },
+                  { value: 'all', label: `All (${queue.length})` },
+                ]}
+              />
+              <TableTotals items={totals} />
+            </div>
 
             <CustomTable<Row>
               size="md"
@@ -838,3 +855,5 @@ export function ApprovalsPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

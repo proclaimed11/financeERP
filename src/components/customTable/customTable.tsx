@@ -8,7 +8,8 @@
  *   1. {@link CustomTable}: a page passes its rows, columns and which columns can be filtered
  *   2. {@link FilterButton}: the filter bar beside the search box, one button per filter ("Status: All")
  *   3. {@link CustomTable}: the rows are searched, filtered, sorted and split into pages
- *   4. {@link downloadCsv} / {@link printTable}: export or print what is showing (or what is selected)
+ *   4. {@link downloadCsv} / {@link printTable}: export or print what is showing (or what is selected), from two
+ *      small icon buttons joined into one control (Export CSV menu, Print)
  *   5. {@link useRefreshing}: while any save / create / delete runs, and until the lists it changed have loaded
  *      again, the rows turn into grey placeholder bars (skeleton); also while the page passes loading
  */
@@ -955,64 +956,64 @@ export function CustomTable<T extends object>({
           <Group gap="xs">
             {toolbarRight}
 
-            {exportCsv && (
-              <Menu position="bottom-end" shadow="md" width={240}>
-                <Menu.Target>
-                  <Button
-                    // the compact size: shorter, with less padding and smaller icons
-                    size="compact-sm"
-                    variant="default"
-                    disabled={records.length === 0}
-                    leftSection={<AppIcon name="download" size={14} />}
-                    rightSection={<AppIcon name="chevron-down" size={12} />}
-                  >
-                    Export
-                  </Button>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Label>Export as CSV</Menu.Label>
-                  {selectCheckbox && selectedRecords.length > 0 && (
-                    <Menu.Item
-                      leftSection={<AppIcon name="square-check" />}
-                      onClick={() =>
-                        downloadCsv(selectedRecords, columns, `${exportFileName}-selected-${stamp}.csv`)
-                      }
-                    >
-                      Selected rows ({selectedRecords.length})
-                    </Menu.Item>
-                  )}
-                  <Menu.Item
-                    leftSection={<AppIcon name="table" />}
-                    onClick={() => downloadCsv(records, columns, `${exportFileName}-${stamp}.csv`)}
-                  >
-                    All matching rows ({records.length})
-                  </Menu.Item>
-                  {pagination && (
-                    <Menu.Item
-                      leftSection={<AppIcon name="file" />}
-                      onClick={() =>
-                        downloadCsv(pageRecords, columns, `${exportFileName}-page-${page}-${stamp}.csv`)
-                      }
-                    >
-                      Current page ({pageRecords.length})
-                    </Menu.Item>
-                  )}
-                </Menu.Dropdown>
-              </Menu>
-            )}
+            {/* export and print: two small icon buttons joined into one control, each with a tooltip */}
+            {(exportCsv || print) && (
+              <ActionIcon.Group>
+                {exportCsv && (
+                  <Menu position="bottom-end" shadow="md" width={240}>
+                    <Menu.Target>
+                      <Tooltip label="Export CSV" withArrow>
+                        <ActionIcon variant="default" size={30} aria-label="Export CSV" disabled={records.length === 0}>
+                          <AppIcon name="file-down" strokeWidth={1.5} />
+                        </ActionIcon>
+                      </Tooltip>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <Menu.Label>Export as CSV</Menu.Label>
+                      {selectCheckbox && selectedRecords.length > 0 && (
+                        <Menu.Item
+                          leftSection={<AppIcon name="square-check" />}
+                          onClick={() =>
+                            downloadCsv(selectedRecords, columns, `${exportFileName}-selected-${stamp}.csv`)
+                          }
+                        >
+                          Selected rows ({selectedRecords.length})
+                        </Menu.Item>
+                      )}
+                      <Menu.Item
+                        leftSection={<AppIcon name="table" />}
+                        onClick={() => downloadCsv(records, columns, `${exportFileName}-${stamp}.csv`)}
+                      >
+                        All matching rows ({records.length})
+                      </Menu.Item>
+                      {pagination && (
+                        <Menu.Item
+                          leftSection={<AppIcon name="file" />}
+                          onClick={() =>
+                            downloadCsv(pageRecords, columns, `${exportFileName}-page-${page}-${stamp}.csv`)
+                          }
+                        >
+                          Current page ({pageRecords.length})
+                        </Menu.Item>
+                      )}
+                    </Menu.Dropdown>
+                  </Menu>
+                )}
 
-            {print && (
-              <Tooltip label={printLabel} withArrow>
-                <ActionIcon
-                  variant="default"
-                  size={30}
-                  aria-label={printLabel}
-                  disabled={printTargets.length === 0}
-                  onClick={() => printTable(printTargets, columns, printTitle, dateFormat)}
-                >
-                  <AppIcon name="printer" />
-                </ActionIcon>
-              </Tooltip>
+                {print && (
+                  <Tooltip label={printLabel} withArrow>
+                    <ActionIcon
+                      variant="default"
+                      size={30}
+                      aria-label={printLabel}
+                      disabled={printTargets.length === 0}
+                      onClick={() => printTable(printTargets, columns, printTitle, dateFormat)}
+                    >
+                      <AppIcon name="printer" strokeWidth={1.5} />
+                    </ActionIcon>
+                  </Tooltip>
+                )}
+              </ActionIcon.Group>
             )}
           </Group>
         </Group>

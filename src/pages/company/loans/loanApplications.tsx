@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  LOAN APPLICATIONS: every loan application and its status (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link LoanApplications}: loads the applications and lists them in one table
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Clicking a row opens the application; selected drafts can be deleted
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useState } from 'react'
 import { AppIcon } from '../../../components/appIcon'
 import { Alert, Badge, Button, Text } from '@mantine/core'
@@ -7,7 +23,7 @@ import { useUserNames } from '../../../api/users'
 import { deleteLoanApplication, useLoanApplications, useLoanDrafts, type LoanDraft } from '../../../api/loanApplications'
 import { useNavigate } from 'react-router-dom'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { formatTzs } from '../../../utils/format'
 import {
@@ -79,13 +95,11 @@ export function LoanApplications() {
     ),
   )
   const count = (test: (s: ApplicationStatus) => boolean) => applications.filter((a) => test(a.status)).length
-  // here `color` is the icon color
-  const stats = [
-    { label: 'Total Applications', value: applications.length, icon: 'file-text', color: '#45bdfc' },
-    { label: 'Drafts', value: count((s) => s === 'DRAFT'), icon: 'pen-line', color: '#868e96' },
-    { label: 'In Review', value: count((s) => ['SUBMITTED', 'CREDIT_APPROVED', 'PENDING_APPROVAL'].includes(s)), icon: 'hourglass', color: '#e08a1e' },
-    { label: 'Approved', value: count((s) => s !== 'REJECTED' && RANK[s] >= 3), icon: 'circle-check', color: 'var(--app-brand)' },
-    { label: 'Rejected', value: count((s) => s === 'REJECTED'), icon: 'circle-x', color: '#ef4444' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'In review', value: count((s) => ['SUBMITTED', 'CREDIT_APPROVED', 'PENDING_APPROVAL'].includes(s)), tone: 'pending' },
+    { label: 'Approved', value: count((s) => s !== 'REJECTED' && RANK[s] >= 3), tone: 'good' },
+    { label: 'Rejected', value: count((s) => s === 'REJECTED'), tone: 'bad' },
   ]
 
   // Delete selected: DELETE /api/loan-applications/{id} for each one
@@ -240,15 +254,9 @@ export function LoanApplications() {
       )}
 
 
-      {/* row 1: key numbers */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        {stats.map((s) => (
-          <StatWidget key={s.label} {...s} />
-        ))}
-      </div>
 
-      {/* row 2: table in a plain card */}
-      <div className="mt-4 rounded-md bg-white p-4 shadow-card">
+      {/* the table in a plain card; the key figures sit beside the tabs */}
+      <div className="rounded-md bg-white p-4 shadow-card">
         {listQuery.error && (
           <Alert color="red" variant="light" icon={<AppIcon name="circle-x" />} mb="md">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -264,6 +272,9 @@ export function LoanApplications() {
             <Text size="sm">{deleteError}</Text>
           </Alert>
         )}
+        <div className="mb-3">
+          <TableTotals items={totals} />
+        </div>
         <CustomTable<LoanApplication>
           size="md"
           loading={listQuery.isLoading}

@@ -1,10 +1,26 @@
+/**
+ * ==========================================================================================
+ *  RECOVERY CASES: recovery of loans past collection (settlements, write-offs) (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link RecoveryCasesPage}: lists the open and closed recovery cases in tabs
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Opening a case shows its actions; new actions are added in the dialogs
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { CustomTabs } from '../../../components/customTabs'
 import { formatTzs } from '../../../utils/format'
@@ -75,7 +91,7 @@ const statusOptions = (Object.keys(RECOVERY_STATUS) as RecoveryStatus[]).map((s)
 
 const ago = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`)
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -164,7 +180,9 @@ function nextStep(r: RecoveryRow): string {
   return 'Log every legal step so the history stays complete. If the loan cannot be recovered, it can be written off.'
 }
 
-/* ---------- case drawer ---------- */
+// #endregion
+
+// #region Case drawer
 
 type DrawerProps = {
   row: RecoveryRow
@@ -329,7 +347,9 @@ function CaseDrawerBody({
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function RecoveryCasesPage() {
   const navigate = useNavigate()
@@ -412,15 +432,12 @@ const viewDocument = (a: RecoveryAction) => {
     .flatMap((r) => r.actions)
     .filter((a) => a.type === 'NEGOTIATED_SETTLEMENT')
     .reduce((s, a) => s + a.amount, 0)
-  const writtenOff = Object.values(writeOffs).reduce((s, w) => s + w.amount, 0)
 
-  // here `color` is the icon color
-  const stats = [
-    { label: 'Open Recovery Cases', value: openRows.length, icon: 'undo-2', color: '#e08a1e' },
-    { label: 'Amount Under Recovery', value: formatTzs(underRecovery), icon: 'banknote', color: '#8e44ad' },
-    { label: 'Settlements Discussed', value: formatTzs(settlements), icon: 'hand-coins', color: 'var(--app-brand)' },
-    { label: `No Action In ${RECOVERY_STALE_AFTER_DAYS} Days`, value: stale.length, icon: 'clock', color: '#0077b5' },
-    { label: 'Written Off This Session', value: formatTzs(writtenOff), icon: 'triangle-alert', color: '#ef4444' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'Amount under recovery', value: underRecovery, money: true, tone: 'bad' },
+    { label: 'Settlements discussed', value: settlements, money: true, tone: 'pending' },
+    { label: `No action in ${RECOVERY_STALE_AFTER_DAYS} days`, value: stale.length, tone: 'bad' },
   ]
 
   const tabData: Record<TabKey, RecoveryRow[]> = { open: openRows, closed: closedRows, all: rows }
@@ -754,14 +771,8 @@ const viewDocument = (a: RecoveryAction) => {
           </Alert>
         )}
 
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
 
-        {/* row 2: table in a plain card */}
+        {/* the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -775,6 +786,7 @@ const viewDocument = (a: RecoveryAction) => {
                 { value: 'all', label: `All (${rows.length})` },
               ]}
             />
+            <TableTotals items={totals} />
             <Text size="xs" c="dimmed">
               Loans are classified every day at 07:00 UTC
             </Text>
@@ -846,3 +858,5 @@ const viewDocument = (a: RecoveryAction) => {
     </DashboardLayout>
   )
 }
+
+// #endregion

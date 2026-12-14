@@ -6,7 +6,7 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link UsersPage}: loads the users and roles ({@link useCompanyUsers}, {@link useCompanyRoles})
- *   2. Stat widgets and a table with All / Active / Inactive tabs; clicking a row opens {@link UserDrawerBody}
+ *   2. A table with All / Active / Inactive tabs and the key figures beside them (invites pending); clicking a row opens {@link UserDrawerBody}
  *   3. New user: {@link UserDialog} sends an invitation email; the user sets their own password
  *   4. Edit: saves the details, then the role if it changed; Activate / Deactivate; Resend invitation
  *      (for users who have not set their password yet)
@@ -25,7 +25,7 @@ import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/c
 import { notifyError, notifyInfo, notifySuccess } from '../../../../utils/notify'
 import { AppIcon } from '../../../../components/appIcon'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../../components/tableTotals'
 import { PageState } from '../../../../components/pageState'
 import { CustomTable, type CustomTableColumn } from '../../../../components/customTable/customTable'
 import { CustomTabs } from '../../../../components/customTabs'
@@ -240,13 +240,8 @@ export function UsersPage() {
   const pending = users.filter((u) => !u.verified)
   const tabData: Record<TabKey, CompanyUser[]> = { all: users, active, inactive }
 
-  // `color` is the icon colour
-  const stats = [
-    { label: 'Total Users', value: users.length, icon: 'users', color: '#45bdfc' },
-    { label: 'Active Users', value: active.length, icon: 'circle-check', color: 'var(--app-brand)' },
-    { label: 'Inactive Users', value: inactive.length, icon: 'circle-x', color: '#ef4444' },
-    { label: 'Invites Pending', value: pending.length, icon: 'mail', color: '#f59e0b' },
-  ]
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [{ label: 'Invites pending', value: pending.length, tone: 'pending' }]
 
   const isMe = (u: CompanyUser) => !!me && (u.id === me.userId || u.email.toLowerCase() === me.email.toLowerCase())
   const activeAdmins = active.filter((u) => u.role === 'Admin')
@@ -439,16 +434,9 @@ export function UsersPage() {
     >
       <PageState loading={loading} error={loadError ? messageOf(loadError, 'Could not load the users.') : null} onRetry={retry}>
         <div className="space-y-4">
-          {/* row 1: key numbers */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {stats.map((s) => (
-              <StatWidget key={s.label} {...s} />
-            ))}
-          </div>
-
-          {/* row 2: table in a plain card */}
+          {/* the table in a plain card; the key figures sit beside the tabs */}
           <div className={`${CARD} p-4`}>
-            <div className="mb-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <CustomTabs
                 ariaLabel="User filters"
                 className="w-fit p-0"
@@ -460,6 +448,7 @@ export function UsersPage() {
                   { value: 'inactive', label: `Inactive (${inactive.length})` },
                 ]}
               />
+              <TableTotals items={totals} />
             </div>
 
             <CustomTable<CompanyUser>

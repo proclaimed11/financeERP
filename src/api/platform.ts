@@ -21,7 +21,7 @@
  *      {@link useSetSubscriptionPayment} marks it paid / unpaid
  *  12. {@link useSubscriptionCosts} / {@link useSubscriptionCostMutations}: each plan's prices and user limit
  *  13. {@link useChangeRequestCertificate}: the NEW certificate attached to a change request, to check it before
- *      approving (the backend has not added this address yet: see docs/BACKEND_ISSUES.md item 2)
+ *      approving (the backend has not added this address yet: see docs/BACKEND_ISSUES.md item 1)
  */
 
 // ==========================================================================================
@@ -75,7 +75,7 @@ export const changeRequestSchema = z.object({
   /** the proposed change as JSON text (company details edit, role change, approval chain); null otherwise */
   payload: z.string().nullish(),
   createdAt: z.string().nullish(),
-  /** every decision so far, oldest first (asked of the backend: docs/BACKEND_ISSUES.md item 3; missing today) */
+  /** every decision so far, oldest first (asked of the backend: docs/BACKEND_ISSUES.md item 2; missing today) */
   reviews: z
     .array(
       z.object({

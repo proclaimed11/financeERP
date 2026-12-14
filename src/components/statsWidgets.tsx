@@ -8,7 +8,8 @@
  *   1. {@link StatWidget}: a page passes a label, value, icon and colour (plus an optional change or hint)
  *   2. {@link shorten} / {@link sizeFor}: numbers up to 999,999,999 show in full; from 1 billion they are
  *      shortened (1.25B, 3T); long ones shrink to fit
- *   3. The tile shows a header band with the label and change, then the icon, value and a short note
+ *   3. The tile shows a header band with the label and change (a solid arrowhead, {@link ArrowTip}), then the
+ *      icon, value and a short note
  */
 
 // ==========================================================================================
@@ -76,6 +77,15 @@ const sizeFor = (text: string) =>
 // #endregion
 
 // #region Widget
+
+/** The change direction as a small solid arrowhead (▲ up, ▼ down), in the change's colour. */
+function ArrowTip({ up }: { up: boolean }) {
+  return (
+    <svg width="8" height="7" viewBox="0 0 8 7" aria-hidden="true" className={up ? '' : 'rotate-180'}>
+      <path d="M4 0.5 L7.6 6.5 H0.4 Z" fill="currentColor" />
+    </svg>
+  )
+}
 
 /** One stat tile. */
 export function StatWidget({
@@ -153,7 +163,7 @@ export function StatWidget({
                   {flat ? (
                     <span aria-hidden="true">–</span>
                   ) : (
-                    <AppIcon name={up ? 'chevron-up' : 'chevron-down'} size={12} strokeWidth={2.5} />
+                    <ArrowTip up={up} />
                   )}
                   {formatChange(change)}
                   <span className="sr-only">{flat ? 'no change' : up ? 'increase' : 'decrease'}</span>

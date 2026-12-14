@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  PAYMENTS: loan repayments received (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link PaymentsPage}: lists the payments by tab (all, today, this month)
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Opening a payment shows its receipt; reminders can be sent from the page
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
@@ -15,7 +31,7 @@ import {
 } from '@mantine/core'
 import { AppIcon } from '../../../components/appIcon'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { CustomTabs } from '../../../components/customTabs'
 import { formatTzs } from '../../../utils/format'
@@ -72,7 +88,7 @@ const appliedTo = (p: LoanPayment) => {
   return nos.length > 2 ? `#${nos[0]}–#${nos[nos.length - 1]}` : nos.map((x) => `#${x}`).join(', ')
 }
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -115,7 +131,9 @@ function SplitBar({ r }: { r: Row }) {
   )
 }
 
-/* ---------- receipt drawer ---------- */
+// #endregion
+
+// #region Receipt drawer
 
 type BodyProps = {
   row: Row
@@ -287,7 +305,9 @@ function ReceiptBody({ row: r, loan, onPay, onOpenLoan, onSchedule }: BodyProps)
   )
 }
 
-/* ---------- repayment reminders ---------- */
+// #endregion
+
+// #region Repayment reminders
 
 // the same rule as POST /api/repayment-reminders/send: installments due within the window, or already overdue
 function reminderPlan(views: LoanView[], windowDays: number) {
@@ -380,7 +400,9 @@ function ReminderDialog({ opened, views, onClose, onSent }: ReminderProps) {
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function PaymentsPage() {
   const navigate = useNavigate()
@@ -433,20 +455,13 @@ export function PaymentsPage() {
 
   const sum = (list: Row[]) => list.reduce((s, r) => s + r.amount, 0)
 
-  // collection efficiency: what was collected on installments that have fallen due, against what was due
-  const fallenDue = views.flatMap((v) => v.installments.filter((s) => !dayjs(s.dueDate).isAfter(dayjs(), 'day')))
-  const expected = fallenDue.reduce((t, s) => t + s.principalDue + s.interestDue + s.penaltyDue, 0)
-  const collected = fallenDue.reduce((t, s) => t + s.paid, 0)
-  const efficiency = expected > 0 ? Math.round((collected / expected) * 100) : 0
   const pastDue = views.reduce((t, v) => t + v.overdueAmount, 0)
 
-  // here `color` is the icon color
-  const stats = [
-    { label: 'Collected Today', value: formatTzs(sum(todayRows)), icon: 'banknote', color: '#45bdfc' },
-    { label: 'Collected This Month', value: formatTzs(sum(monthRows)), icon: 'calendar-check', color: 'var(--app-brand)' },
-    { label: 'Payments This Month', value: monthRows.length, icon: 'credit-card', color: '#8e44ad' },
-    { label: 'Past Due To Collect', value: formatTzs(pastDue), icon: 'clock', color: '#e08a1e' },
-    { label: 'Collection Efficiency', value: `${efficiency}%`, icon: 'hand-coins', color: '#0077b5' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'Collected today', value: sum(todayRows), money: true, tone: 'good' },
+    { label: 'Collected this month', value: sum(monthRows), money: true, tone: 'good' },
+    { label: 'Past due', value: pastDue, money: true, tone: 'bad' },
   ]
 
   // /payments?view=101 opens the receipt for payment 101
@@ -662,14 +677,8 @@ export function PaymentsPage() {
           </Alert>
         )}
 
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
 
-        {/* row 2: table in a plain card */}
+        {/* the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -683,6 +692,7 @@ export function PaymentsPage() {
                 { value: 'month', label: `This month (${monthRows.length})` },
               ]}
             />
+            <TableTotals items={totals} />
             <Text size="xs" c="dimmed">
               Total shown {formatTzs(sum(tabData[tab]))}
             </Text>
@@ -816,3 +826,5 @@ export function PaymentsPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

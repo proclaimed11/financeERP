@@ -21,7 +21,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { CustomTabs } from '../../../components/customTabs'
 import { formatTzs } from '../../../utils/format'
@@ -285,7 +285,6 @@ export function GlTransactionsPage() {
   const totalDebit = allEntries.filter((e) => e.entryType === 'DEBIT').reduce((s, e) => s + e.amount, 0)
   const totalCredit = allEntries.filter((e) => e.entryType === 'CREDIT').reduce((s, e) => s + e.amount, 0)
   const balanced = totalDebit === totalCredit
-  const thisMonth = all.filter((t) => dayjs(t.date).isSame(dayjs(), 'month'))
 
   const typeTotals = GL_TYPES.map((type) => {
     const list = all.filter((t) => t.transactionType === type)
@@ -299,11 +298,10 @@ export function GlTransactionsPage() {
   const pending = Object.values(SAMPLE_DISBURSEMENTS).filter((d) => d.glStatus === 'PENDING')
 
   // here `color` is the icon color
-  const stats = [
-    { label: 'Transactions Posted', value: all.length, icon: 'book', color: '#45bdfc' },
-    { label: 'Posted This Month', value: thisMonth.length, icon: 'calendar-check', color: '#0077b5' },
-    { label: 'Total Posted', value: formatTzs(totalDebit), icon: 'banknote', color: '#8e44ad' },
-    { label: 'Trial Balance', value: balanced ? 'Balanced' : 'Not balanced', icon: 'scale', color: balanced ? 'var(--app-brand)' : '#ef4444' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'Total posted', value: totalDebit, money: true },
+    { label: 'Trial balance', value: balanced ? 'Balanced' : 'Not balanced', tone: balanced ? 'good' : 'bad' },
   ]
 
   const pickType = (t: GlTransactionType) => setTypeFilter((current) => (current === t ? 'ALL' : t))
@@ -514,14 +512,7 @@ export function GlTransactionsPage() {
           </Alert>
         )}
 
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
-
-        {/* row 2: the transaction types, they summarise the ledger and filter the table */}
+        {/* row 1: the transaction types, they summarise the ledger and filter the table */}
         {tab === 'transactions' && (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {typeTotals.map((t) => (
@@ -537,7 +528,7 @@ export function GlTransactionsPage() {
           </div>
         )}
 
-        {/* row 3: table in a plain card */}
+        {/* row 2: the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -550,6 +541,7 @@ export function GlTransactionsPage() {
                 { value: 'trial', label: `Trial balance (${trialRows.length})` },
               ]}
             />
+            <TableTotals items={totals} />
 
             {tab === 'transactions' && (typeFilter !== 'ALL' || accountFilter) && (
               <Button size="compact-xs" variant="subtle" color="gray" onClick={clearFilters}>

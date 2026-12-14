@@ -21,7 +21,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../../components/customTable/customTable'
 import { CustomTabs } from '../../../../components/customTabs'
 import { applicants } from '../../applicants/applicantsData'
@@ -180,11 +180,10 @@ export function NotificationsPage() {
   const codes = rows.filter((r) => ['OTP', 'PASSWORD_RESET', 'TWO_FACTOR'].includes(r.eventType))
 
   // here `color` is the icon color
-  const stats = [
-    { label: 'Total Notifications', value: rows.length, icon: 'bell', color: '#45bdfc' },
-    { label: 'Unread', value: unread.length, icon: 'mail', color: '#e08a1e' },
-    { label: 'Reminders Sent', value: reminders.length, icon: 'calendar-days', color: '#8e44ad' },
-    { label: 'Codes Sent', value: codes.length, icon: 'shield', color: '#0077b5' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'Reminders sent', value: reminders.length },
+    { label: 'Codes sent', value: codes.length },
   ]
 
   // /notifications?view=3 opens the drawer for notification 3
@@ -347,14 +346,7 @@ export function NotificationsPage() {
           </Alert>
         )}
 
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
-
-        {/* row 2: table in a plain card */}
+        {/* the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -368,9 +360,7 @@ export function NotificationsPage() {
                 { value: 'read', label: `Read (${read.length})` },
               ]}
             />
-            <Text size="xs" c="dimmed">
-              Reminders go out daily at 06:00 UTC
-            </Text>
+            <TableTotals items={totals} />
           </div>
 
           <CustomTable<Row>

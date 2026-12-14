@@ -1,5 +1,24 @@
+/**
+ * ==========================================================================================
+ *  CUSTOM TABS: the row of pill tabs above a table (e.g. "All (12) · Active (10)")
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. A page passes its tabs ({@link CustomTabItem}), the selected value and onChange
+ *   2. {@link CustomTabs}: draws one slim pill per tab (3px top / bottom padding); the selected one is highlighted
+ *   3. On narrow screens the row scrolls sideways (mouse wheel too) instead of wrapping
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from './appIcon'
 
+// #region Tabs
+
+/** One tab: its value, label, and an optional count or icon. */
 export type CustomTabItem = {
   value: string
   label: string
@@ -7,6 +26,7 @@ export type CustomTabItem = {
   icon?: string
 }
 
+/** What a page passes to the tabs. */
 type CustomTabsProps = {
   tabs: CustomTabItem[]
   value: string
@@ -17,6 +37,7 @@ type CustomTabsProps = {
   fill?: boolean
 }
 
+/** The tab row. */
 export function CustomTabs({
   tabs,
   value,
@@ -57,7 +78,7 @@ export function CustomTabs({
               onClick={() => onChange(tab.value)}
               // every tab has a 1px border so switching tabs never shifts the size:
               // active = a very faint theme-colour line, inactive = a faint grey line
-              className={`flex ${fill ? 'min-w-0 flex-1' : 'w-max flex-none'} items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-3 py-1.5 text-center text-xs font-medium leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+              className={`flex ${fill ? 'min-w-0 flex-1' : 'w-max flex-none'} items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-3 py-[3px] text-center text-xs font-medium leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                 selected
                   ? 'border-[color-mix(in_srgb,var(--app-brand)_25%,transparent)] bg-white text-brand shadow-xs'
                   : 'border-gray-200/70 bg-gray-50/60 text-gray-500 hover:bg-gray-100/70 hover:text-gray-800'
@@ -85,3 +106,5 @@ export function CustomTabs({
     </div>
   )
 }
+
+// #endregion

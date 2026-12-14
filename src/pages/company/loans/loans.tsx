@@ -1,10 +1,26 @@
+/**
+ * ==========================================================================================
+ *  LOANS: every loan and its repayment state (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link LoansPage}: lists the loans by tab (active, overdue, non-performing, closed, written off, all)
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Clicking a row opens the loan
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Badge, Menu, Progress, Text } from '@mantine/core'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import { CustomTabs } from '../../../components/customTabs'
 import { PageState } from '../../../components/pageState'
@@ -90,13 +106,10 @@ export function LoansPage() {
   const tabData: Record<TabKey, Row[]> = { active, overdue, npl, closed, written, all: rows }
   const balanceRow = rows.find((r) => r.id === balanceId) ?? null
 
-  // here `color` is the icon color
-  const stats = [
-    { label: 'Active Loans', value: active.length, icon: 'hand-coins', color: '#45bdfc' },
-    { label: 'Overdue', value: overdue.length, icon: 'clock', color: '#e08a1e' },
-    { label: 'Non-performing', value: npl.length, icon: 'triangle-alert', color: '#ef4444' },
-    { label: 'Total Outstanding', value: formatTzs(outstanding), miniLabel: 'TZS', icon: 'banknote', color: '#8e44ad' },
-    { label: 'Collected This Month', value: formatTzs(collected), miniLabel: 'TZS', icon: 'circle-check', color: 'var(--app-brand)' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'Outstanding', value: outstanding, money: true },
+    { label: 'Collected this month', value: collected, money: true, tone: 'good' },
   ]
 
   const columns: CustomTableColumn<Row>[] = [
@@ -263,14 +276,8 @@ export function LoansPage() {
       breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Loans' }, { label: 'Active loans' }]}
     >
       <div className="space-y-4">
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
 
-        {/* row 2: table in a plain card */}
+        {/* the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -287,6 +294,7 @@ export function LoansPage() {
                 { value: 'all', label: `All (${rows.length})` },
               ]}
             />
+            <TableTotals items={totals} />
             <Text size="xs" c="dimmed">
               Outstanding {formatTzs(outstanding)} · Past due {formatTzs(overdue.reduce((s, r) => s + r.overdueAmount, 0))}
             </Text>

@@ -1,3 +1,19 @@
+/**
+ * ==========================================================================================
+ *  APPROVAL HIERARCHY: the chains of roles that must approve a request, level by level
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link ApprovalHierarchyPage}: loads the hierarchies and their levels
+ *   2. The hierarchies card lists them with the key figures (levels without an approver, approvers available)
+ *   3. Picking one shows its chain; levels can be added, edited, ordered or removed in the dialogs
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../../components/appIcon'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -16,7 +32,7 @@ import {
   useServerLevels,
 } from '../../../../api/approvalHierarchy'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../../components/tableTotals'
 import { ContractConfirmDialog } from '../../loans/contractDialogs'
 import { HierarchyDialog, LevelDialog, type LevelInput } from './approvalHierarchyDialogs'
 import {
@@ -44,7 +60,7 @@ type DialogState =
   | { kind: 'level-edit' | 'level-delete'; id: number }
   | null
 
-/* ---------- small pieces ---------- */
+// #region Small pieces
 
 function SectionTitle({ children }: { children: string }) {
   return (
@@ -92,7 +108,9 @@ function HierarchyBadges({ h }: { h: ApprovalHierarchy }) {
   )
 }
 
-/* ---------- page ---------- */
+// #endregion
+
+// #region Page
 
 export function ApprovalHierarchyPage() {
   const navigate = useNavigate()
@@ -155,16 +173,10 @@ export function ApprovalHierarchyPage() {
   const approvers = new Set(defaultChain.flatMap((l) => activeUsersWithRole(l.requiredRole).map((u) => u.id))).size
 
   // here `color` is the icon color
-  const stats = [
-    { label: 'Hierarchies', value: hierarchies.length, icon: 'network', color: '#45bdfc' },
-    {
-      label: 'Levels In Default Chain',
-      value: defaultChain.length,
-      icon: 'square-check',
-      color: 'var(--app-brand)',
-    },
-    { label: 'Approvers Available', value: approvers, icon: 'users', color: '#8e44ad' },
-    { label: 'Levels Without Approver', value: uncovered.length, icon: 'triangle-alert', color: uncovered.length > 0 ? '#ef4444' : '#0077b5' },
+  // the key figures inside the hierarchies card (they replace the stat cards)
+  const totals: TableTotal[] = [
+    { label: 'Levels without approver', value: uncovered.length, tone: 'bad' },
+    { label: 'Approvers available', value: approvers, tone: 'good' },
   ]
 
   // our own rules, the API does not enforce them
@@ -496,13 +508,6 @@ export function ApprovalHierarchyPage() {
           </Alert>
         )}
 
-        {/* row 1: key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((s) => (
-            <StatWidget key={s.label} {...s} />
-          ))}
-        </div>
-
         {/* row 2: nothing to list yet (loading, failed or empty) */}
         {hierarchies.length === 0 && (
           <div className={`${CARD} p-5`}>
@@ -531,6 +536,7 @@ export function ApprovalHierarchyPage() {
             {/* hierarchy list */}
             <div className={`${CARD} p-4`}>
               <SectionTitle>Hierarchies</SectionTitle>
+              <TableTotals items={totals} />
               <ul className="mt-2 space-y-2">
                 {hierarchies.map((h) => {
                   const active = levelsOf(h.id).filter((l) => l.isActive).length
@@ -874,3 +880,5 @@ export function ApprovalHierarchyPage() {
     </DashboardLayout>
   )
 }
+
+// #endregion

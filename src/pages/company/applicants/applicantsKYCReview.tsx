@@ -1,10 +1,26 @@
+/**
+ * ==========================================================================================
+ *  KYC REVIEW: applicants waiting for a KYC decision (hidden lending page)
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link KycReview}: loads the applicants whose KYC is pending, longest waiting first
+ *   2. the key figures sit inside the table card beside the tabs ({@link TableTotals}): red for bad, green for good, amber for pending
+ *   3. Clicking a row opens the applicant to decide
+ */
+
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
+
 import { AppIcon } from '../../../components/appIcon'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { Badge, Button, Text } from '@mantine/core'
 import { DashboardLayout } from '../../../components/layout/dashboardLayout'
-import { StatWidget } from '../../../components/statsWidgets'
+import { TableTotals, type TableTotal } from '../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../components/customTable/customTable'
 import type { Applicant } from './applicantsData'
 import { PageState } from '../../../components/pageState'
@@ -64,9 +80,10 @@ export function KycReview() {
     }
   })
 
-  const stats = [
-    { label: 'Awaiting review', value: rows.length, icon: 'contact-round', color: '#e08a1e' },
-    { label: 'Waiting over 7 days', value: rows.filter((r) => r.waiting > 7).length, icon: 'clock', color: '#ef4444' },
+  // the key figures beside the tabs (they replace the stat cards); counts the tabs already show are left out
+  const totals: TableTotal[] = [
+    { label: 'Awaiting review', value: rows.length, tone: 'pending' },
+    { label: 'Waiting over 7 days', value: rows.filter((r) => r.waiting > 7).length, tone: 'bad' },
   ]
 
   const columns: CustomTableColumn<Row>[] = [
@@ -164,13 +181,11 @@ export function KycReview() {
     >
 
       <PageState loading={isLoading} error={error?.message ?? null} onRetry={() => void refetch()}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {stats.map((s) => (
-          <StatWidget key={s.label} {...s} />
-        ))}
-      </div>
 
-      <div className="mt-4 rounded-md bg-white p-4 shadow-card">
+      <div className="rounded-md bg-white p-4 shadow-card">
+        <div className="mb-3">
+          <TableTotals items={totals} />
+        </div>
         <CustomTable<Row>
           size="md"
           data={rows}
