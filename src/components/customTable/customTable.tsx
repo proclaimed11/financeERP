@@ -12,6 +12,8 @@
  *      small icon buttons joined into one control (Export CSV menu, Print)
  *   5. {@link useRefreshing}: while any save / create / delete runs, and until the lists it changed have loaded
  *      again, the rows turn into grey placeholder bars (skeleton); also while the page passes loading
+ *   6. Ticked rows (selectCheckbox) get a selection bar: Clear, the page's own buttons (selectionActions, e.g.
+ *      Approve / Reject many at once) and Delete; isRowSelectable says which rows can be ticked
  */
 
 // ==========================================================================================
@@ -100,6 +102,10 @@ export type CustomTableProps<T extends object> = {
   selectCheckbox?: boolean
   /** shows the Delete button in the selection bar, you update your own data here */
   onDelete?: (rows: T[]) => void
+  /** a page's own buttons in the selection bar (e.g. Approve / Reject); clear() empties the selection */
+  selectionActions?: (rows: T[], clear: () => void) => ReactNode
+  /** which rows can be ticked (default: all) */
+  isRowSelectable?: (row: T) => boolean
   confirmModal?: boolean
   confirmHeading?: string | false
   confirmBody?: string | false
@@ -469,6 +475,8 @@ export function CustomTable<T extends object>({
 
   selectCheckbox = false,
   onDelete,
+  selectionActions,
+  isRowSelectable,
   confirmModal = true,
   confirmHeading,
   confirmBody,
@@ -872,7 +880,11 @@ export function CustomTable<T extends object>({
   }))
 
   const selectionProps = selectCheckbox && !showSkeleton
-    ? { selectedRecords, onSelectedRecordsChange: setSelectedRecords }
+    ? {
+        selectedRecords,
+        onSelectedRecordsChange: setSelectedRecords,
+        ...(isRowSelectable ? { isRecordSelectable: (row: T) => isRowSelectable(row) } : {}),
+      }
     : {}
 
   // cast to the "pagination on" shape so DataTable's props union type-checks;
@@ -1044,6 +1056,12 @@ export function CustomTable<T extends object>({
             >
               Clear selection
             </Button>
+            {selectionActions && (
+              <>
+                <div aria-hidden className="h-4 w-px bg-gray-300" />
+                {selectionActions(selectedRecords, () => setSelectedRecords([]))}
+              </>
+            )}
             {onDelete && (
               <>
                 {/* thin divider so Delete sits apart from Clear selection */}

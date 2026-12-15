@@ -5,7 +5,8 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link UsersPage}: loads the users and roles ({@link useCompanyUsers}, {@link useCompanyRoles})
+ *   1. {@link UsersPage}: loads the users and roles ({@link useCompanyUsers}, {@link useCompanyRoles}); when the company
+ *      has branches, each role and user shows its branch ({@link useBranchName}), with a Branch column and filter
  *   2. A table with All / Active / Inactive tabs and the key figures beside them (invites pending); clicking a row opens {@link UserDrawerBody}
  *   3. New user: {@link UserDialog} sends an invitation email; the user sets their own password
  *   4. Edit: saves the details, then the role if it changed; Activate / Deactivate; Resend invitation
@@ -33,7 +34,8 @@ import { ContractConfirmDialog } from '../../loans/contractDialogs'
 import { initials } from '../../applicants/applicantsData'
 import { useAuth } from '../../../../auth/authContext'
 import { toCompanyUser, useCompanyRoles, useCompanyUserMutations, useCompanyUsers } from '../../../../api/users'
-import { UserDialog, type UserInput } from './userDialogs'
+import { useBranchName } from '../../../../api/branches'
+import { UserDialog, type RoleChoice, type UserInput } from './userDialogs'
 import { roleStyle, type CompanyUser } from './usersData'
 import { usePageAccess } from '../../../auth/usePageAccess'
 import { Can } from '../../../auth/requirePermission'
@@ -178,6 +180,7 @@ function UserDrawerBody({ user: u, blocked, onEdit, onStatus, onResend }: Drawer
         <Field label="Phone" value={u.phone} />
         <Field label="Location" value={place} />
         <Field label="Approval level" value={u.role ? roleStyle(u.role).level : ''} />
+        {u.branchId && <Field label="Branch" value={u.branch} />}
         <Field label="Created" value={dateText(u.created)} />
       </div>
 
@@ -231,8 +234,16 @@ export function UsersPage() {
   const [dialogError, setDialogError] = useState<string | null>(null)
   const { canCreate, canEdit } = usePageAccess('administration', 'users')
 
-  const roles = useMemo(() => (rolesQuery.data ?? []).map((r) => ({ id: r.id, name: r.roleName })), [rolesQuery.data])
-  const roleOptions = roles.map((r) => ({ value: r.name, label: r.name }))
+  const hasBranches = (rolesQuery.data ?? []).some((r) => !!r.branchId)
+  const branchName = useBranchName(hasBranches)
+  const roles: RoleChoice[] = (rolesQuery.data ?? []).map((r) => ({
+    id: r.id,
+    name: r.roleName,
+    branchId: r.branchId ?? null,
+    branch: branchName(r.branchId),
+  }))
+  const roleOptions = [...new Set(roles.map((r) => r.name))].map((n) => ({ value: n, label: n }))
+  const branchOptions = [...new Set(roles.map((r) => r.branch))].map((b) => ({ value: b, label: b }))
   const users = useMemo(() => (usersQuery.data ?? []).map(toCompanyUser), [usersQuery.data])
 
   const active = users.filter((u) => u.active)
@@ -357,6 +368,10 @@ export function UsersPage() {
       render: (u) => <RoleBadge role={u.role} />,
       exportValue: (u) => u.role ?? 'No role',
     },
+    // only when the company has branches: head office or the branch the user works in
+    ...(hasBranches
+      ? [{ accessor: 'branch', header: 'Branch', exportValue: (u: CompanyUser) => u.branch } as CustomTableColumn<CompanyUser>]
+      : []),
     { accessor: 'position', header: 'Position', exportValue: (u) => u.position || '—' },
     { accessor: 'created', header: 'Created', type: 'date' },
     {
@@ -458,7 +473,7 @@ export function UsersPage() {
               searchInput
               searchPlaceholder="Search name, email or position"
               searchKeys={['name', 'email', 'position']}
-              filters={{ role: roleOptions, created: 'date' }}
+              filters={hasBranches ? { role: roleOptions, branch: branchOptions, created: 'date' } : { role: roleOptions, created: 'date' }}
               defaultSort={{ accessor: 'name', direction: 'asc' }}
               noRecordText={TAB_EMPTY[tab]}
               onRowClick={(row) => openView(row.id)}

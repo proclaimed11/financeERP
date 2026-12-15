@@ -21,8 +21,9 @@
  *      sent along when becoming a Company); it also waits for the platform admin
  *  11. {@link useCompanyProfileMutations}.requestEmail / .verifyEmail: changes the company email in two steps, a
  *      6-digit code is emailed to the NEW address and typed back; it applies at once (no platform approval)
- *  12. {@link useCompanyProfileMutations}.requestDelete asks to close the account; for a Company it is approved inside
- *      the company first (Manager, then Admin: .review), then by the platform admin
+ *  12. {@link useCompanyProfileMutations}.requestDeactivate asks to switch the account off (never deleted; the platform
+ *      admin can switch it back on); for a Company it is approved inside the company first (Manager, then Admin:
+ *      .review), then by the platform admin
  */
 
 // ==========================================================================================
@@ -236,10 +237,10 @@ export function useCompanyProfileMutations() {
     onSuccess: () => void refresh(),
   })
 
-  // asks to close the account; nothing is switched off until every step approves
-  const requestDelete = useMutation({
+  // asks to switch the account off; nothing changes until every step approves
+  const requestDeactivate = useMutation({
     mutationFn: () =>
-      api('/api/v1/companies/profile/delete-request', { method: 'POST', schema: messageResponseSchema.partial() }),
+      api('/api/v1/companies/profile/deactivate-request', { method: 'POST', schema: messageResponseSchema.partial() }),
     onSuccess: () => void refresh(),
   })
 
@@ -254,7 +255,7 @@ export function useCompanyProfileMutations() {
     onSuccess: () => void refresh(),
   })
 
-  return { update, upload, changeType, requestEmail, verifyEmail, requestDelete, review }
+  return { update, upload, changeType, requestEmail, verifyEmail, requestDeactivate, review }
 }
 
 // #endregion

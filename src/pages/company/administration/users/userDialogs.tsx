@@ -7,7 +7,9 @@
  * ------------------------------------------------------------------------
  *   1. {@link UserDialog} / {@link UserForm}: opens empty (New user) or filled in from the chosen user (Edit)
  *   2. {@link findErrors}: checks the names, email, phone and role before anything is sent
- *   3. {@link UserInput}: what the form hands back to the Users page, which calls the API
+ *   3. {@link roleChoices}: the Role picker lists head-office roles, then each branch's roles under its own heading;
+ *      a branch role reads "Admin — Dar es Salaam Branch" so it is never mixed up with head office's Admin
+ *   4. {@link UserInput}: what the form hands back to the Users page, which calls the API
  */
 
 // ==========================================================================================
@@ -18,6 +20,7 @@ import { useState } from 'react'
 import { Alert, Button, Modal, Select, SimpleGrid, Text, TextInput } from '@mantine/core'
 import { AppIcon } from '../../../../components/appIcon'
 import { roleStyle, type CompanyUser } from './usersData'
+import { HEAD_OFFICE } from '../../../../api/branches'
 
 // #region Shapes and checks
 
@@ -68,6 +71,22 @@ const EMPTY = {
   district: '',
 }
 
+/** A role the user can be given, with the branch it belongs to (branchId null = head office). */
+export type RoleChoice = { id: string; name: string; branchId: string | null; branch: string }
+
+/** The Role picker's list: flat without branches; else head office first, then one group per branch. */
+function roleChoices(roles: RoleChoice[]) {
+  if (!roles.some((r) => r.branchId)) return roles.map((r) => ({ value: r.id, label: r.name }))
+  const groups = new Map<string, RoleChoice[]>([[HEAD_OFFICE, []]])
+  for (const r of roles) groups.set(r.branch, [...(groups.get(r.branch) ?? []), r])
+  return [...groups]
+    .filter(([, items]) => items.length > 0)
+    .map(([group, items]) => ({
+      group,
+      items: items.map((r) => ({ value: r.id, label: r.branchId ? `${r.name} — ${r.branch}` : r.name })),
+    }))
+}
+
 // #endregion
 
 // #region New / edit user
@@ -77,8 +96,8 @@ type UserDialogProps = {
   opened: boolean
   /** null means a new user is being invited */
   user: CompanyUser | null
-  /** the roles from GET /api/v1/roles */
-  roles: { id: string; name: string }[]
+  /** the roles from GET /api/v1/roles, each with its branch */
+  roles: RoleChoice[]
   saving?: boolean
   /** a message from the API, shown inside the dialog */
   serverError?: string | null
@@ -142,7 +161,16 @@ function UserForm({ user, roles, saving = false, serverError, onClose, onSubmit 
     onSubmit({ ...trimmed, roleId })
   }
 
-  const roleName = roles.find((r) => r.id === roleId)?.name ?? null
+  const chosen = roles.find((r) => r.id === roleId) ?? null
+  const hasBranches = roles.some((r) => !!r.branchId)
+  // with branches, the line under the picker says where the user will work
+  const roleHint = !chosen
+    ? 'The role decides what this user can do'
+    : !hasBranches
+      ? roleStyle(chosen.name).level
+      : chosen.branchId
+        ? `Branch user: works only in ${chosen.branch}`
+        : 'Head Branch: works across all branches'
 
   return (
     <div className="space-y-4">
@@ -159,10 +187,11 @@ function UserForm({ user, roles, saving = false, serverError, onClose, onSubmit 
         <Select
           label="Role"
           withAsterisk
-          description={roleName ? roleStyle(roleName).level : 'The role decides what this user can do'}
+          description={roleHint}
           placeholder="Select role"
           size="sm"
-          data={roles.map((r) => ({ value: r.id, label: r.name }))}
+          data={roleChoices(roles)}
+          maxDropdownHeight={300}
           allowDeselect={false}
           value={roleId}
           onChange={(v) => {

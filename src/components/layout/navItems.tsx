@@ -40,8 +40,12 @@ export type NavSection = { label: string; group: string; icon?: string; items: N
 /** Every sidebar section, top to bottom. */
 export const navSections: NavSection[] = [
   {
-    label: 'Main', group: 'Overview',
-    items: [{ key: 'dashboard', label: 'Dashboard', icon: 'monitor', path: '/' }],
+    label: 'Main', group: 'Overview', icon: 'layout-dashboard',
+    items: [
+      // Head Branch of a Company only (rolesProvider.tsx); first, as the master view
+      { key: 'branch-overview', label: 'Branch Overview', icon: 'network', path: '/branch-overview', area: 'administration', page: 'branch-overview' },
+      { key: 'dashboard', label: 'Finance Overview', icon: 'monitor', path: '/' },
+    ],
   },
   {
     label: 'General Ledger', group: 'Accounting', icon: 'book',
@@ -90,8 +94,12 @@ export const navSections: NavSection[] = [
     label: 'Administration', group: 'System', icon: 'settings',
     items: [
       { key: 'users', label: 'Users', icon: 'circle-user-round', path: '/users', area: 'administration', page: 'users' },
+      // deciders (Head Branch Admin / Manager), and branch users who sent a request (rolesProvider.tsx)
+      { key: 'requests', label: 'Requests', icon: 'hourglass', path: '/requests', area: 'administration', page: 'requests' },
       { key: 'roles', label: 'Roles', icon: 'key-round', path: '/roles', area: 'administration', page: 'roles' },
       { key: 'approval-hierarchy', label: 'Approval Hierarchy', icon: 'network', path: '/approval-hierarchy', area: 'administration', page: 'approval-hierarchy' },
+      // Companies only: hidden for Individual accounts (rolesProvider.tsx)
+      { key: 'branches', label: 'Branches', icon: 'map-pin', path: '/branches', area: 'administration', page: 'branches' },
       { key: 'company-profile', label: 'Company Profile', icon: 'building-2', path: '/company-profile', area: 'administration', page: 'company-profile' },
       { key: 'subscription', label: 'Subscription', icon: 'credit-card', path: '/subscription', area: 'administration', page: 'subscription' },
       { key: 'security', label: 'Security Settings', icon: 'lock-keyhole', path: '/security', area: 'administration', page: 'security' },

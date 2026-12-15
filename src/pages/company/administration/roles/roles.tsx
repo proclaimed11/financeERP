@@ -8,10 +8,15 @@
  *   1. {@link RolesPage}: loads the roles with their permissions ({@link useRoleList}) and the users
  *      ({@link useCompanyUsers}) to count who has each role
  *   2. A table with the key figure above it (users without a role); clicking a row opens {@link RoleDrawerBody} (permissions and members)
- *   3. New / Edit: {@link RoleDialog} saves the name, description and permissions ({@link useRoleMutations})
- *   4. Safety: Admin cannot be renamed or deleted; a role with users, or used by an approval level, cannot be
+ *      With branches, All / Head Branch / Branches tabs ({@link BranchTab}) and a Branch column and filter show where
+ *      each role belongs; a new role made here belongs to head office
+ *   3. New / Edit: {@link RoleDialog} saves the name, description and permissions ({@link useRoleMutations}); a
+ *      branch user's New role is sent as a request to Head Branch instead
+ *   4. {@link RoleRequests}: the branches' new-role requests waiting for approval ({@link useRoleRequests}), 10 per page; a Head
+ *      Branch Admin approves (the role is created in that branch) or rejects them in {@link RequestDecisionDialog}
+ *   5. Safety: Admin cannot be renamed or deleted; a role with users, or used by an approval level, cannot be
  *      deleted ({@link deleteBlockReason})
- *   5. After each action a toast pops up at the top right ({@link notifySuccess} / {@link notifyError})
+ *   6. After each action a toast pops up at the top right ({@link notifySuccess} / {@link notifyError})
  */
 
 // ==========================================================================================
@@ -21,15 +26,20 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
-import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Text } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Modal, Pagination, Text, Textarea } from '@mantine/core'
+import { useAuth } from '../../../../auth/authContext'
+import { ADMIN_ROLE } from './rolesContext'
 import { notifyError, notifyInfo, notifySuccess } from '../../../../utils/notify'
 import { AppIcon } from '../../../../components/appIcon'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
 import { TableTotals, type TableTotal } from '../../../../components/tableTotals'
 import { CustomTable, type CustomTableColumn } from '../../../../components/customTable/customTable'
+import { CustomTabs } from '../../../../components/customTabs'
 import { PageState } from '../../../../components/pageState'
 import { ContractConfirmDialog } from '../../loans/contractDialogs'
-import { useRoleList, useRoleMutations } from '../../../../api/roles'
+import { roleRequestInfo, useRoleList, useRoleMutations, useRoleRequests } from '../../../../api/roles'
+import type { ChangeRequest } from '../../../../api/platform'
+import { HEAD_OFFICE } from '../../../../api/branches'
 import { useRoleUsage } from '../../../../api/approvalHierarchy'
 import { toCompanyUser, useCompanyUsers } from '../../../../api/users'
 import { usePageAccess } from '../../../auth/usePageAccess'
@@ -47,6 +57,9 @@ type DialogState = { kind: 'create' } | { kind: 'edit' | 'delete'; id: string } 
 
 /** A role with its counts. usedBy: the approval levels that ask for this role by name. */
 type Row = Role & { userCount: number; permissionCount: number; areaCount: number; usedBy: string[] }
+
+/** The table tabs when the company has branches. */
+type BranchTab = 'all' | 'head' | 'branches'
 
 /** The permission groups a role touches, each with its actions in column order. */
 function grouped(permissions: string[]): { page: string; actions: string[] }[] {
@@ -208,6 +221,7 @@ function RoleDrawerBody({ row: r, members, canEdit, canDelete, onEdit, onDelete 
       <div>
         <SectionTitle>Role details</SectionTitle>
         <Field label="Role name" value={r.name} />
+        {r.branchId && <Field label="Branch" value={r.branch} />}
         <Field label="Approval levels" value={r.usedBy.length > 0 ? r.usedBy.join(', ') : 'None'} />
       </div>
 
@@ -235,6 +249,133 @@ function RoleDrawerBody({ row: r, members, canEdit, canDelete, onEdit, onDelete 
 
 // #endregion
 
+// #region Branch role requests
+
+/** A decision being made on one request. */
+export type Decision = { request: ChangeRequest; action: 'APPROVE' | 'REJECT' } | null
+
+/** Confirms approving or rejecting a new-role request, with an optional reason. Reject has a red button. */
+export function RequestDecisionDialog({ decision, branchOf, onClose }: { decision: Decision; branchOf: (id: string | null) => string; onClose: () => void }) {
+  const { review } = useRoleRequests()
+  const [reason, setReason] = useState('')
+  const reject = decision?.action === 'REJECT'
+  const info = decision ? roleRequestInfo(decision.request) : null
+
+  /** Sends the decision, then a toast. */
+  const send = () => {
+    if (!decision || !info) return
+    review.mutate(
+      { id: decision.request.id, action: decision.action, reason: reason.trim() || undefined },
+      {
+        onSuccess: () => {
+          if (reject) notifyInfo(`The request for ${info.roleName} was rejected.`, 'Request rejected')
+          else notifySuccess(`${info.roleName} was created in ${branchOf(info.branchId)}.`, 'Role approved')
+          setReason('')
+          onClose()
+        },
+        onError: (err) => notifyError(err instanceof Error ? err.message : 'The decision could not be saved.'),
+      },
+    )
+  }
+
+  return (
+    <Modal opened={!!decision} onClose={onClose} title={reject ? 'Reject role request' : 'Approve role request'} centered size="sm">
+      <div className="space-y-3">
+        <Text size="sm">
+          {reject
+            ? `Reject ${info?.roleName ?? 'this role'} for ${branchOf(info?.branchId ?? null)}? Nothing is created.`
+            : `Approve ${info?.roleName ?? 'this role'} for ${branchOf(info?.branchId ?? null)}? The role is created in that branch; its permissions are then set by editing it.`}
+        </Text>
+        <Textarea
+          label="Reason (optional)"
+          placeholder={reject ? 'Why it is rejected' : 'A note for the branch'}
+          autosize
+          minRows={2}
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.currentTarget.value)}
+        />
+        <div className="flex justify-end gap-2 pt-1">
+          <Button size="xs" variant="default" onClick={onClose} disabled={review.isPending}>
+            Cancel
+          </Button>
+          <Button size="xs" color={reject ? 'red' : undefined} loading={review.isPending} onClick={send}>
+            {reject ? 'Reject' : 'Approve'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/** How many role requests the Roles page card shows per page. */
+const REQUESTS_PER_PAGE = 10
+
+/** The new-role requests from branches as a list card (Roles page); only a Head Branch Admin gets Approve / Reject. */
+export function RoleRequests({ canDecide, branchOf }: { canDecide: boolean; branchOf: (id: string | null) => string }) {
+  const { pending } = useRoleRequests()
+  const [decision, setDecision] = useState<Decision>(null)
+  const [page, setPage] = useState(1)
+  if (pending.length === 0) return null
+
+  // 10 per page, so 100 requests never make the page endless
+  const pages = Math.ceil(pending.length / REQUESTS_PER_PAGE)
+  const current = Math.min(page, pages)
+  const shown = pending.slice((current - 1) * REQUESTS_PER_PAGE, current * REQUESTS_PER_PAGE)
+
+  return (
+    <div className={`${CARD} p-4`}>
+      <div className="mb-3 flex items-center gap-2">
+        <AppIcon name="hourglass" size={15} className="text-amber-500" />
+        <Text size="sm" fw={600}>
+          New role requests from branches ({pending.length})
+        </Text>
+      </div>
+      <ul className="divide-y divide-gray-100">
+        {shown.map((r) => {
+          const info = roleRequestInfo(r)
+          return (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5">
+              <div className="min-w-0 flex-1 basis-60">
+                <Text size="sm" fw={500} className="truncate">
+                  {info.roleName} <span className="font-normal text-brand">· {branchOf(info.branchId)}</span>
+                </Text>
+                <Text size="xs" c="dimmed" className="truncate" title={info.description || undefined}>
+                  {info.description ? `${info.description} · ` : ''}
+                  Asked{r.requestedByName ? ` by ${r.requestedByName}` : ''}
+                  {r.createdAt ? ` on ${dayjs(r.createdAt).format('DD MMM YYYY')}` : ''}
+                </Text>
+              </div>
+              {canDecide ? (
+                <div className="flex shrink-0 gap-2">
+                  <Button size="xs" color="red" variant="light" onClick={() => setDecision({ request: r, action: 'REJECT' })}>
+                    Reject
+                  </Button>
+                  <Button size="xs" onClick={() => setDecision({ request: r, action: 'APPROVE' })}>
+                    Approve
+                  </Button>
+                </div>
+              ) : (
+                <Badge variant="light" color="yellow" radius="sm" size="sm" className="shrink-0">
+                  Waiting for Head Branch
+                </Badge>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {pages > 1 && (
+        <div className="mt-3 flex justify-end">
+          <Pagination size="sm" total={pages} value={current} onChange={setPage} />
+        </div>
+      )}
+      <RequestDecisionDialog key={decision?.request.id ?? 'none'} decision={decision} branchOf={branchOf} onClose={() => setDecision(null)} />
+    </div>
+  )
+}
+
+// #endregion
+
 // #region Page
 
 /** The Roles page. */
@@ -248,6 +389,11 @@ export function RolesPage() {
   const { usage } = useRoleUsage()
 
   const [dialog, setDialog] = useState<DialogState>(null)
+  const [tab, setTab] = useState<BranchTab>('all')
+  const { user } = useAuth()
+  // a branch user's new role waits for Head Branch; only a Head Branch Admin decides on such requests
+  const branchUser = !!user?.branchId
+  const headAdmin = !branchUser && user?.role === ADMIN_ROLE
   const { canCreate, canEdit, canDelete } = usePageAccess('administration', 'roles')
 
 
@@ -265,6 +411,13 @@ export function RolesPage() {
 
   const withoutRole = users.filter((u) => !u.roleId).length
 
+  // branches: tabs, a Branch column and a Branch filter (hidden for a company without branches)
+  const hasBranches = rows.some((r) => !!r.branchId)
+  const headRows = rows.filter((r) => !r.branchId)
+  const branchRows = rows.filter((r) => !!r.branchId)
+  const tabRows: Record<BranchTab, Row[]> = { all: rows, head: headRows, branches: branchRows }
+  const branchOptions = [...new Set(rows.map((r) => r.branch))].map((b) => ({ value: b, label: b }))
+
   // the key figure inside the table card (it replaces the stat cards)
   const totals: TableTotal[] = [{ label: 'Users without a role', value: withoutRole, tone: 'bad' }]
 
@@ -275,13 +428,21 @@ export function RolesPage() {
   const closeView = () => setParams({}, { replace: true })
 
   const dialogRow = dialog && dialog.kind !== 'create' ? rows.find((r) => r.id === dialog.id) : undefined
+  // role names only have to be unique inside one branch (each branch has its own Admin, Manager, Accountant)
+  const nameScope = dialogRow?.branchId ?? user?.branchId ?? null
+  /** A branch's name for its id, from the roles already loaded; Head Branch for none. */
+  const branchOf = (id: string | null) => (!id ? HEAD_OFFICE : (rows.find((r) => r.branchId === id)?.branch ?? id))
 
   /** New role: create it with its permissions; Edit: save the name, description and permissions. */
   const save = async (input: RoleInput) => {
     try {
       if (dialog?.kind === 'create') {
-        await create.mutateAsync(input)
-        notifySuccess(`Role ${input.name} was created.`, 'Role created')
+        const result = await create.mutateAsync(input)
+        if (result === 'requested') {
+          notifyInfo(`${input.name} was sent to Head Branch for approval.`, 'Request sent')
+        } else {
+          notifySuccess(`Role ${input.name} was created.`, 'Role created')
+        }
       } else if (dialogRow) {
         await update.mutateAsync({
           ...input,
@@ -324,6 +485,7 @@ export function RolesPage() {
   const columns: CustomTableColumn<Row>[] = [
     // one value per cell (tables.md): the name, type, counts and description each have their own column
     { accessor: 'name', header: 'Role', exportValue: (r) => r.name },
+    ...(hasBranches ? [{ accessor: 'branch', header: 'Branch', exportValue: (r: Row) => r.branch } as CustomTableColumn<Row>] : []),
     {
       accessor: 'system',
       header: 'Type',
@@ -401,22 +563,38 @@ export function RolesPage() {
     >
       <PageState loading={loading} error={error} onRetry={refetch}>
         <div className="space-y-4">
+          <RoleRequests canDecide={headAdmin} branchOf={branchOf} />
           {/* the table in a plain card; the key figures sit at its top */}
           <div className={`${CARD} p-4`}>
             <Text size="xs" c="dimmed" mb="sm">
               Admin is the built-in role and can always open everything. A role that users still have cannot be deleted.
             </Text>
-            <TableTotals items={totals} />
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              {hasBranches && (
+                <CustomTabs
+                  ariaLabel="Role filters"
+                  className="w-fit p-0"
+                  value={tab}
+                  onChange={(value) => setTab(value as BranchTab)}
+                  tabs={[
+                    { value: 'all', label: `All (${rows.length})` },
+                    { value: 'head', label: `Head Branch (${headRows.length})` },
+                    { value: 'branches', label: `Branches (${branchRows.length})` },
+                  ]}
+                />
+              )}
+              <TableTotals items={totals} />
+            </div>
 
             <CustomTable<Row>
               size="md"
-              data={rows}
+              data={hasBranches ? tabRows[tab] : rows}
               columns={columns}
               searchInput
               searchPlaceholder="Search role"
               searchKeys={['name', 'description']}
-              filters={{ created: 'date' }}
-              defaultSort={{ accessor: 'name', direction: 'asc' }}
+              filters={hasBranches ? { branch: branchOptions, created: 'date' } : { created: 'date' }}
+              defaultSort={{ accessor: hasBranches ? 'branch' : 'name', direction: 'asc' }}
               noRecordText="No roles yet"
               onRowClick={(row) => openView(row.id)}
               exportCsv
@@ -445,7 +623,8 @@ export function RolesPage() {
       <RoleDialog
         opened={dialog?.kind === 'create' || dialog?.kind === 'edit'}
         role={dialog?.kind === 'edit' ? (dialogRow ?? null) : null}
-        existingNames={roles.map((r) => r.name)}
+        existingNames={roles.filter((r) => r.branchId === nameScope).map((r) => r.name)}
+        requestOnly={branchUser}
         catalogue={catalogue}
         nameLockedReason={dialog?.kind === 'edit' && dialogRow ? nameLockReason(dialogRow) : null}
         onClose={() => setDialog(null)}

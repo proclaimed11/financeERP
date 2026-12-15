@@ -7,7 +7,7 @@
  * ------------------------------------------------------------------------
  *   1. {@link useCompanyUsers}: reads the company's users (GET /api/v1/users)
  *   2. {@link useCompanyRoles}: reads the roles a user can be given (GET /api/v1/roles)
- *   3. {@link toCompanyUser}: turns one server user into what the Users page shows
+ *   3. {@link toCompanyUser}: turns one server user into what the Users page shows (with its branch, or Head Branch)
  *   4. {@link useCompanyUserMutations}: invite, edit, change role, activate / deactivate, resend the invitation
  *   5. Demo section ({@link useApiUsers}, {@link toUser}, {@link useUserNames}): number-id sample users still
  *      used by the demo pages (audit, loans, applicants, roles, approval hierarchy) until they move to the real API
@@ -28,6 +28,7 @@ import {
   type RoleResponse,
   type UserResponse,
 } from './schemas'
+import { HEAD_OFFICE } from './branches'
 import type { CompanyUser, User } from '../pages/company/administration/users/usersData'
 import { formatUserName } from '../utils/userName'
 
@@ -69,6 +70,8 @@ export function toCompanyUser(u: UserResponse): CompanyUser {
     district: u.district ?? '',
     roleId: u.roleId ?? null,
     role: u.roleName ?? null,
+    branchId: u.branchId ?? null,
+    branch: u.branchId ? (u.branchName ?? u.branchId) : HEAD_OFFICE,
     active: u.active ?? true,
     verified: u.verified ?? false,
     created: u.createdAt ? u.createdAt.slice(0, 10) : '',

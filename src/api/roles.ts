@@ -7,8 +7,15 @@
  * ------------------------------------------------------------------------
  *   1. {@link usePermissionCatalogue}: every permission there is (GET /api/v1/permissions), each with its id
  *   2. {@link useRoleList}: the roles ({@link useCompanyRoles}) with what each may do (GET /roles/{id}/permissions)
- *   3. {@link useRoleMutations}: create, edit (name, description, permissions) and delete a role
- *   4. {@link useMyPermissions}: the signed-in user's own permissions, read again so a role change shows
+ *      and the branch each belongs to ({@link useBranchName})
+ *   3. {@link useRoleMutations}: create, edit (name, description, permissions) and delete a role. A branch user's new
+ *      role is not made at once: the reply is a request ({@link CreateResult} "requested") for Head Branch to approve
+ *   4. {@link useRoleRequests}: the branches' new-role requests waiting for a Head Branch Admin ({@link roleRequestInfo}
+ *      reads the asked-for name and branch); approve creates the role in that branch, reject closes it.
+ *      {@link reviewManyRequests} decides many at once, one after another, and reports which failed
+ *   5. {@link isRequestDecider} / {@link sentBy}: who may decide requests (Head Branch Admin or Manager, the backend's
+ *      default approval chain) and which requests a person sent (the Requests page and its menu item)
+ *   6. {@link useMyPermissions}: the signed-in user's own permissions, read again so a role change shows
  */
 
 // ==========================================================================================
@@ -18,8 +25,10 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { api } from './client'
-import { roleResponseSchema } from './schemas'
 import { useCompanyRoles } from './users'
+import { useBranchName } from './branches'
+import { useMyChangeRequests } from './companies'
+import { changeRequestSchema, type ChangeRequest } from './platform'
 import { ADMIN_ROLE } from '../pages/company/administration/roles/rolesContext'
 import type { Role } from '../pages/company/administration/roles/rolesData'
 
@@ -67,6 +76,7 @@ export const usePermissionCatalogue = () =>
 export function useRoleList() {
   const rolesQuery = useCompanyRoles()
   const apiRoles = rolesQuery.data ?? []
+  const branchName = useBranchName(apiRoles.some((r) => !!r.branchId))
 
   const grantQueries = useQueries({
     queries: apiRoles.map((r) => ({
@@ -83,6 +93,8 @@ export function useRoleList() {
     system: !!r.systemRole || r.roleName === ADMIN_ROLE,
     permissions: (grantQueries[i]?.data ?? []).map(authorityOf),
     created: r.createdAt ? r.createdAt.slice(0, 10) : '',
+    branchId: r.branchId ?? null,
+    branch: branchName(r.branchId),
   }))
 
   const err = rolesQuery.error ?? grantQueries.find((q) => q.error)?.error ?? null
@@ -114,6 +126,12 @@ export const useMyPermissions = (enabled: boolean) =>
 /** What the role form sends: the name, the description and the chosen "PAGE:ACTION" permissions. */
 type RoleBody = { name: string; description: string; permissions: string[] }
 
+/** After New role: "created" (Head Branch), or "requested" (a branch user: waits for Head Branch approval). */
+export type CreateResult = 'created' | 'requested'
+
+/** The reply of POST /roles: a role (created), or a change request (changeType set: waiting for approval). */
+const createReplySchema = z.object({ id: z.string(), changeType: z.string().nullish() })
+
 /** Create, edit and delete; each refreshes the role list afterwards. */
 export function useRoleMutations() {
   const client = useQueryClient()
@@ -133,16 +151,22 @@ export function useRoleMutations() {
   const savePermissions = (id: string, authorities: string[]) =>
     api(`/api/v1/roles/${id}/permissions`, { method: 'PUT', body: { permissionIds: idsFor(authorities) } })
 
+  // a branch user gets a request back: no role yet, so no permissions are saved (they are set after approval)
   const create = useMutation({
-    mutationFn: async ({ name, description, permissions }: RoleBody) => {
-      const role = await api('/api/v1/roles', {
+    mutationFn: async ({ name, description, permissions }: RoleBody): Promise<CreateResult> => {
+      const reply = await api('/api/v1/roles', {
         method: 'POST',
         body: { roleName: name, description },
-        schema: roleResponseSchema,
+        schema: createReplySchema,
       })
-      await savePermissions(role.id, permissions)
+      if (reply.changeType) return 'requested'
+      await savePermissions(reply.id, permissions)
+      return 'created'
     },
-    onSuccess: refresh,
+    onSuccess: () => {
+      refresh()
+      void client.invalidateQueries({ queryKey: REQUESTS_KEY })
+    },
   })
 
   // a built-in role keeps its permissions: only its description is sent
@@ -163,6 +187,109 @@ export function useRoleMutations() {
   })
 
   return { create, update, remove, catalogue: catalogue.data ?? [], catalogueReady: !!catalogue.data }
+}
+
+// #endregion
+
+// #region Branch role requests
+
+/** The company's change requests cache key (shared with Company Profile). */
+const REQUESTS_KEY = ['companies', 'profile', 'change-requests']
+
+/** Roles that decide requests: the backend's default approval chain is Manager, then Admin. */
+const DECIDER_ROLES = ['admin', 'manager']
+
+/** True for a Head Branch Admin or Manager: they decide requests (a branch user never does). */
+export const isRequestDecider = (role: string | null | undefined, branchUser: boolean) =>
+  !branchUser && DECIDER_ROLES.includes((role ?? '').trim().toLowerCase())
+
+/** Lower-case, single spaces: so "Jane  Doe" and "jane doe" match. */
+const plain = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase()
+
+/**
+ * True when this person sent the request. The backend gives only the sender's name (no id), so the name is compared,
+ * with and without the middle name.
+ */
+export function sentBy(r: ChangeRequest, who: { name: string; firstName: string; middleName: string; lastName: string }) {
+  const sender = plain(r.requestedByName ?? '')
+  if (!sender) return false
+  const names = [who.name, `${who.firstName} ${who.lastName}`, `${who.firstName} ${who.middleName} ${who.lastName}`]
+  return names.some((n) => plain(n) === sender)
+}
+
+/** What a new-role request asks for, read from its payload (a JSON text). */
+export function roleRequestInfo(r: ChangeRequest): { roleName: string; description: string; branchId: string | null } {
+  try {
+    const p = JSON.parse(r.payload ?? '{}') as Record<string, unknown>
+    const text = (v: unknown) => (typeof v === 'string' ? v : '')
+    return { roleName: text(p.roleName) || 'New role', description: text(p.description), branchId: text(p.branchId) || null }
+  } catch {
+    return { roleName: 'New role', description: '', branchId: null }
+  }
+}
+
+/** The result of deciding many requests: which worked and which failed (with the server's reason). */
+export type ManyResult = { done: string[]; failed: { id: string; message: string }[] }
+
+/**
+ * Approves or rejects many requests, one after another (the backend decides one per call), calling onProgress after
+ * each; the lists refresh once at the end, not after every request.
+ */
+export async function reviewManyRequests(
+  ids: string[],
+  action: 'APPROVE' | 'REJECT',
+  reason: string | undefined,
+  onProgress: (finished: number) => void,
+): Promise<ManyResult> {
+  const result: ManyResult = { done: [], failed: [] }
+  for (const [i, id] of ids.entries()) {
+    try {
+      await api(`/api/v1/companies/profile/change-requests/${id}/review`, {
+        method: 'POST',
+        body: { action, reason },
+        schema: changeRequestSchema,
+      })
+      result.done.push(id)
+    } catch (err) {
+      result.failed.push({ id, message: err instanceof Error ? err.message : 'Could not be saved' })
+    }
+    onProgress(i + 1)
+  }
+  return result
+}
+
+/** The branches' new-role requests still waiting, and approve / reject for a Head Branch Admin. */
+export function useRoleRequests() {
+  const client = useQueryClient()
+  const { data = [], isLoading } = useMyChangeRequests()
+  // newest first, so a capped preview shows the latest ones
+  const pending = data
+    .filter((r) => r.changeType === 'ROLE_UPDATE' && r.status === 'PENDING')
+    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+
+  // approving makes the role, so the role lists refresh too
+  const review = useMutation({
+    mutationFn: ({ id, action, reason }: { id: string; action: 'APPROVE' | 'REJECT'; reason?: string }) =>
+      api<ChangeRequest>(`/api/v1/companies/profile/change-requests/${id}/review`, {
+        method: 'POST',
+        body: { action, reason },
+        schema: changeRequestSchema,
+      }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: REQUESTS_KEY })
+      void client.invalidateQueries({ queryKey: KEYS.roles })
+      void client.invalidateQueries({ queryKey: KEYS.rolePermissions })
+    },
+  })
+
+  /** After many decisions: the requests and role lists load again, once. */
+  const refreshAll = () => {
+    void client.invalidateQueries({ queryKey: REQUESTS_KEY })
+    void client.invalidateQueries({ queryKey: KEYS.roles })
+    void client.invalidateQueries({ queryKey: KEYS.rolePermissions })
+  }
+
+  return { pending, loading: isLoading, review, refreshAll }
 }
 
 // #endregion

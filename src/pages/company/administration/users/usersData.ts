@@ -32,6 +32,10 @@ export type CompanyUser = {
   district: string
   roleId: string | null
   role: string | null
+  /** the branch of the user's role; null = head office */
+  branchId: string | null
+  /** the branch name, or "Head Branch" */
+  branch: string
   active: boolean
   /** false = invited, but has not set a password yet */
   verified: boolean

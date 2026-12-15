@@ -90,7 +90,11 @@ const companySchema = z.object({
   businessType: z.enum(['COMPANY', 'INDIVIDUAL']),
   companyBusinessName: z.string().trim().min(1, 'Enter the business name'),
   companyEmail: email('company email'),
-  tinNumber: z.string().trim().min(1, 'Enter the TIN number'),
+  tinNumber: z
+    .string()
+    .trim()
+    .min(1, 'Enter the TIN number')
+    .regex(/^\d{9}$/, 'TIN number must be exactly 9 digits'),
   companyPhoneNumber: z.string().trim(),
   applicantName: z.string().trim(),
   applicantNidaNumber: z
@@ -464,7 +468,14 @@ export function Register() {
             <TextInput label="Business name" withAsterisk placeholder="Test Finance Co" autoFocus {...companyField('companyBusinessName')} />
             <TextInput label="Company email" withAsterisk type="email" placeholder="company@example.com" description="The verification code is sent here" leftSection={<AppIcon name="mail" />} {...companyField('companyEmail')} />
             <SimpleGrid cols={2} spacing="sm">
-              <TextInput label="TIN number" withAsterisk placeholder="123456789" {...companyField('tinNumber')} />
+              <TextInput
+                label="TIN number"
+                withAsterisk
+                placeholder="123456789"
+                maxLength={9}
+                inputMode="numeric"
+                {...companyField('tinNumber')}
+              />
               <TextInput label="Company phone" placeholder="+255700000000" {...companyField('companyPhoneNumber')} />
               <TextInput label="Applicant name" placeholder="Jane Doe" {...companyField('applicantName')} />
               <TextInput

@@ -12,11 +12,11 @@
  *   3. Approve / Reject open {@link ReviewDialog} (optional reason); it sends the decision
  *      ({@link useReviewChangeRequest}). On approval the server applies the change and emails the company
  *   4. {@link NewCertificateRow}: for a new certificate (or a switch to Company) the attached file can be viewed
- *      before deciding ({@link useChangeRequestCertificate}); it shows "Not available yet" until the backend adds it
+ *      before deciding ({@link useChangeRequestCertificate})
  *   5. {@link ApprovalHistory}: who asked, each step's decision and comment, and who it waits for now (also used on
- *      the company's Company Profile); step comments need the backend's "reviews" list (BACKEND_ISSUES item 2)
- *   6. Only requests at the platform stage can be decided ({@link canDecide}); account deletion goes through the
- *      company's own Manager / Admin first
+ *      the company's Company Profile), read from the request's "reviews" list
+ *   6. Only requests at the platform stage can be decided ({@link canDecide}); account deactivation goes through
+ *      the company's own Manager / Admin first
  */
 
 // ==========================================================================================
@@ -36,6 +36,7 @@ import {
   usePlatformCompany,
   useChangeRequestCertificate,
   useReviewChangeRequest,
+  isDeactivation,
   type ChangeRequest,
 } from '../../api/platform'
 import { BUSINESS_TYPE_LABEL, formatDate, labelOf } from './platformData'
@@ -54,7 +55,8 @@ const TYPE: Record<string, { label: string; color: string; icon: string }> = {
   PROFILE_UPDATE: { label: 'Company details', color: 'blue', icon: 'building-2' },
   CERTIFICATE: { label: 'New certificate', color: 'violet', icon: 'file-check' },
   BUSINESS_TYPE: { label: 'Business type', color: 'cyan', icon: 'arrow-left-right' },
-  ACCOUNT_DELETION: { label: 'Delete account', color: 'red', icon: 'trash' },
+  ACCOUNT_DEACTIVATION: { label: 'Deactivate account', color: 'red', icon: 'lock-keyhole' },
+  ACCOUNT_DELETION: { label: 'Deactivate account', color: 'red', icon: 'lock-keyhole' },
   ROLE_UPDATE: { label: 'Role change', color: 'gray', icon: 'key-round' },
   APPROVAL_HIERARCHY: { label: 'Approval chain', color: 'gray', icon: 'network' },
 }
@@ -172,7 +174,7 @@ function NewCertificateRow({ request: r }: { request: ChangeRequest }) {
     () => (blob ? new File([blob], `${company} new certificate.${EXT[blob.type] ?? 'file'}`, { type: blob.type }) : null),
     [blob, company],
   )
-  const status = isLoading ? 'Loading…' : error ? 'Not available yet (waiting for the backend)' : file ? 'Attached' : 'No file attached'
+  const status = isLoading ? 'Loading…' : error ? 'Could not load the file' : file ? 'Attached' : 'No file attached'
 
   return (
     <div className="flex items-center gap-3 rounded-md border border-brand/30 bg-brand-subtle/40 px-3 py-2.5">
@@ -264,11 +266,6 @@ export function ApprovalHistory({ request, viewer }: { request: ChangeRequest; v
           </Timeline.Item>
         ))}
       </Timeline>
-      {!request.reviews && request.changeType === 'ACCOUNT_DELETION' && (
-        <Text size="xs" c="dimmed" mt="xs">
-          Earlier steps and their comments are not shown yet: the system does not send them.
-        </Text>
-      )}
     </div>
   )
 }
@@ -336,12 +333,12 @@ function ProposedChange({ request: r }: { request: ChangeRequest }) {
     )
   }
 
-  if (r.changeType === 'ACCOUNT_DELETION') {
+  if (isDeactivation(r.changeType)) {
     return (
       <Alert color="red" variant="light" icon={<AppIcon name="triangle-alert" />}>
         <Text size="sm">
           Approving switches the company off and signs all of its users out straight away. Nobody there can sign in
-          after that.
+          until it is switched back on. Nothing is deleted.
         </Text>
       </Alert>
     )
@@ -415,7 +412,7 @@ function RequestDrawerBody({
             </Button>
             <Button
               size="xs"
-              color={r.changeType === 'ACCOUNT_DELETION' ? 'red' : undefined}
+              color={isDeactivation(r.changeType) ? 'red' : undefined}
               onClick={() => onDecide({ request: r, status: 'APPROVED' })}
             >
               Approve
@@ -431,12 +428,12 @@ function RequestDrawerBody({
 
 // #region Approve / reject dialog
 
-/** Confirms a decision (with an optional reason) and sends it. Reject and "approve deletion" have a red button. */
+/** Confirms a decision (with an optional reason) and sends it. Reject and "approve deactivation" have a red button. */
 function ReviewDialog({ decision, onClose }: { decision: Decision | null; onClose: () => void }) {
   const review = useReviewChangeRequest()
   const [reason, setReason] = useState('')
   const reject = decision?.status === 'REJECTED'
-  const deletion = decision?.request.changeType === 'ACCOUNT_DELETION'
+  const deactivation = isDeactivation(decision?.request.changeType)
   const what = typeOf(decision?.request.changeType).label.toLowerCase()
   const company = decision?.request.companyName ?? 'the company'
 
@@ -465,8 +462,8 @@ function ReviewDialog({ decision, onClose }: { decision: Decision | null; onClos
       <Text size="sm">
         {reject
           ? `Reject the ${what} request from ${company}? Nothing changes, and the company is told why.`
-          : deletion
-            ? `Approve deleting ${company}? The company is switched off and all of its users are signed out at once.`
+          : deactivation
+            ? `Approve deactivating ${company}? The company is switched off and all of its users are signed out at once.`
             : `Approve the ${what} request from ${company}? The change is applied straight away and the company is emailed.`}
       </Text>
       <Textarea
@@ -488,8 +485,8 @@ function ReviewDialog({ decision, onClose }: { decision: Decision | null; onClos
         <Button size="xs" variant="default" onClick={close} disabled={review.isPending}>
           Cancel
         </Button>
-        <Button size="xs" color={reject || deletion ? 'red' : undefined} loading={review.isPending} onClick={() => void confirm()}>
-          {reject ? 'Reject' : deletion ? 'Approve and delete' : 'Approve'}
+        <Button size="xs" color={reject || deactivation ? 'red' : undefined} loading={review.isPending} onClick={() => void confirm()}>
+          {reject ? 'Reject' : deactivation ? 'Approve and deactivate' : 'Approve'}
         </Button>
       </Group>
     </Modal>

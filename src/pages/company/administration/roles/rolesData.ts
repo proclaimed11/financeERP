@@ -58,6 +58,10 @@ export type Role = {
   system: boolean
   permissions: string[]
   created: string
+  /** the branch it belongs to; null = head office */
+  branchId: string | null
+  /** the branch name, or "Head Branch" */
+  branch: string
 }
 
 /** The app's action words, mapped to the backend's. */

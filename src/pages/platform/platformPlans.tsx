@@ -1,15 +1,15 @@
 /**
  * ==========================================================================================
- *  PLATFORM PLANS: each subscription plan's prices and user limit (kept apart from the plan-change approvals)
+ *  PLATFORM PLANS: each subscription plan's prices, user limit and branch limit (kept apart from the plan-change approvals)
  * ==========================================================================================
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link PlatformPlansPage}: the page; {@link PlanPrices} lists each plan's monthly / quarterly / annual price
- *      and user limit ({@link useSubscriptionCosts})
+ *      and its user and branch limits ({@link useSubscriptionCosts}); new limits apply to every company on the plan
  *   2. "Add plan prices" ({@link PriceDialog}) adds prices for a plan that has none. It is always shown, but off
  *      when every plan (Default, Basic, Pro) already has prices; the backend knows only these 3 plans
- *   3. Edit prices opens the same dialog; Delete asks first in {@link ContractConfirmDialog}; a plan a company is on
+ *   3. Edit opens the same dialog; Delete asks first in {@link ContractConfirmDialog}; a plan a company is on
  *      cannot be deleted ({@link useSubscriptionCostMutations})
  *   4. The Default plan ({@link isDefault}) is locked: no Edit or Delete, it is the free plan every company starts on
  */
@@ -48,7 +48,7 @@ const money = (n?: number | null) => (!n ? 'Free' : formatTzs(n))
 /** True for the Default plan: every new company starts on it, so it cannot be edited or deleted. */
 const isDefault = (c: SubscriptionCost) => c.planName === 'DEFAULT'
 
-/** A user limit, "Unlimited" when there is none. */
+/** A user or branch limit, "Unlimited" when there is none. */
 const users = (n?: number | null) => (n === null || n === undefined ? 'Unlimited' : String(n))
 
 /** The ⋮ menu button that opens a row's actions. */
@@ -74,7 +74,7 @@ function RowMenu({ label, children }: { label: string; children: React.ReactNode
 /** What the price dialog is doing: adding a plan's prices, or editing one plan's. */
 type PriceEdit = { mode: 'add'; plans: string[] } | { mode: 'edit'; cost: SubscriptionCost }
 
-/** Adds or edits one plan's prices and user limit (empty limit = unlimited). */
+/** Adds or edits one plan's prices and limits (empty limit = unlimited). */
 function PriceDialog({ edit, onClose }: { edit: PriceEdit | null; onClose: () => void }) {
   const { create, update } = useSubscriptionCostMutations()
   const start = edit?.mode === 'edit' ? edit.cost : null
@@ -83,6 +83,7 @@ function PriceDialog({ edit, onClose }: { edit: PriceEdit | null; onClose: () =>
   const [quarterly, setQuarterly] = useState<number | string>(start?.quarterlyCost ?? 0)
   const [annual, setAnnual] = useState<number | string>(start?.annualCost ?? 0)
   const [limit, setLimit] = useState<number | string>(start?.maxCompanyUsers ?? '')
+  const [branches, setBranches] = useState<number | string>(start?.maxBranches ?? '')
   const saving = create.isPending || update.isPending
   const error = create.error ?? update.error
   const ready = edit?.mode === 'edit' || !!plan
@@ -95,6 +96,7 @@ function PriceDialog({ edit, onClose }: { edit: PriceEdit | null; onClose: () =>
       quarterlyCost: Number(quarterly) || 0,
       annualCost: Number(annual) || 0,
       maxCompanyUsers: limit === '' ? null : Number(limit),
+      maxBranches: branches === '' ? null : Number(branches),
     }
     try {
       if (edit.mode === 'edit') await update.mutateAsync({ id: edit.cost.id, body })
@@ -135,6 +137,19 @@ function PriceDialog({ edit, onClose }: { edit: PriceEdit | null; onClose: () =>
           value={limit}
           onChange={setLimit}
         />
+        <NumberInput
+          label="Branches allowed"
+          description="Leave empty for unlimited"
+          min={0}
+          allowDecimal={false}
+          value={branches}
+          onChange={setBranches}
+        />
+        {edit?.mode === 'edit' && (
+          <Text size="xs" c="dimmed">
+            New limits apply at once to every company already on this plan.
+          </Text>
+        )}
         {error && (
           <Alert color="red" variant="light" icon={<AppIcon name="triangle-alert" />}>
             <Text size="sm">{error instanceof Error ? error.message : 'The prices could not be saved.'}</Text>
@@ -169,6 +184,7 @@ function PlanPrices({ onDelete }: { onDelete: (cost: SubscriptionCost) => void }
     { accessor: 'quarterlyCost', header: 'Quarterly', exportValue: (c) => money(c.quarterlyCost) },
     { accessor: 'annualCost', header: 'Annual', exportValue: (c) => money(c.annualCost) },
     { accessor: 'maxCompanyUsers', header: 'Users allowed', exportValue: (c) => users(c.maxCompanyUsers) },
+    { accessor: 'maxBranches', header: 'Branches allowed', exportValue: (c) => users(c.maxBranches) },
     {
       accessor: 'id',
       header: 'Actions',
@@ -185,7 +201,7 @@ function PlanPrices({ onDelete }: { onDelete: (cost: SubscriptionCost) => void }
         ) : (
           <RowMenu label="Plan price actions">
             <Menu.Item leftSection={<AppIcon name="pencil" />} onClick={() => setEdit({ mode: 'edit', cost: c })}>
-              Edit prices
+              Edit
             </Menu.Item>
             <Menu.Item color="red" leftSection={<AppIcon name="trash" />} onClick={() => onDelete(c)}>
               Delete

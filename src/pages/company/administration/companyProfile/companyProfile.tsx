@@ -5,7 +5,8 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link CompanyProfilePage}: loads the signed-in user's company ({@link useMyCompany})
+ *   1. {@link CompanyProfilePage}: loads the signed-in user's company ({@link useMyCompany}); a branch user only views it
+ *      ("managed by Head Branch"), and branches' new-role requests are left to the Roles page
  *   2. {@link DetailsForm}: name, phone, country, region, district and currency; checked, then SENT FOR APPROVAL:
  *      the change applies only after the platform admin approves it; {@link RequestNotice} says what is waiting
  *      (or why the last change was rejected), and no new change can be sent while one is waiting
@@ -20,10 +21,10 @@
  *   7. {@link UploadRow}: shows the logo (as a picture) and the certificate ("View" opens it), downloaded with
  *      {@link useCompanyFile} and {@link useFileUrl}; uploads a new logo (PNG/JPG/WebP) or certificate (PDF/PNG/JPG),
  *      2 MB each; a new certificate waits for the platform admin's approval
- *   8. {@link DeleteAccountCard}: "Delete company account" with a typed confirmation sends a delete request
- *      ({@link useCompanyProfileMutations}.requestDelete). For a Company the Manager, then the Admin approve it in
+ *   8. {@link DeactivateAccountCard}: "Deactivate company account" with a typed confirmation sends a deactivation
+ *      request ({@link useCompanyProfileMutations}.requestDeactivate). For a Company the Manager, then the Admin approve it in
  *      {@link RequestNotice} ({@link InternalReviewDialog}); then the platform admin. On approval the account is
- *      switched off and everyone is signed out
+ *      switched off and everyone is signed out; it is never deleted, the platform admin can switch it back on
  *   9. After a save or an upload a toast pops up at the top right ({@link notifySuccess} / {@link notifyError})
  *  10. {@link RequestNotice} also has "Show approval history" ({@link ApprovalHistory}): each step and its comment
  */
@@ -48,7 +49,7 @@ import {
   type CompanyProfile,
   type UpdateCompanyBody,
 } from '../../../../api/companies'
-import type { ChangeRequest } from '../../../../api/platform'
+import { isDeactivation, type ChangeRequest } from '../../../../api/platform'
 import { ApprovalHistory } from '../../../platform/platformChangeRequests'
 import { CURRENCIES, UPLOADS, fileProblem, isPhone } from './companyProfileData'
 import { usePageAccess } from '../../../auth/usePageAccess'
@@ -119,8 +120,11 @@ const statusColor = (value?: string | null) =>
 export function CompanyProfilePage() {
   const { data: company, isLoading, error } = useMyCompany()
   const { canEdit, canDelete } = usePageAccess('administration', 'company-profile')
-  // the newest request decides the notice: one waiting, or the last one rejected (with the reason)
-  const { data: requests } = useMyChangeRequests(!!company)
+  const { user } = useAuth()
+  // the newest request decides the notice: one waiting, or the last one rejected (with the reason).
+  // A branch's new-role request is decided on the Roles page, so it never shows or blocks anything here
+  const { data: all } = useMyChangeRequests(!!company)
+  const requests = all?.filter((r) => r.changeType !== 'ROLE_UPDATE')
   const pending = requests?.find((r) => r.status === 'PENDING') ?? null
   const latest = requests?.[0] ?? null
 
@@ -148,13 +152,17 @@ export function CompanyProfilePage() {
             <div className="space-y-4">
               {!canEdit && (
                 <Alert color="gray" variant="light" icon={<AppIcon name="lock-keyhole" />}>
-                  <Text size="sm">Your role can view these details but not change them.</Text>
+                  <Text size="sm">
+                    {user?.branchId
+                      ? 'These details are managed by Head Branch. You can view them but not change them.'
+                      : 'Your role can view these details but not change them.'}
+                  </Text>
                 </Alert>
               )}
               <RequestNotice pending={pending} latest={latest} canEdit={canEdit} />
               {/* rebuilt when another company is loaded, so the form always starts from the saved details */}
               <DetailsForm key={company.id} company={company} canEdit={canEdit} waiting={!!pending} />
-              {canDelete && <DeleteAccountCard company={company} waiting={!!pending} />}
+              {canDelete && <DeactivateAccountCard company={company} waiting={!!pending} />}
             </div>
             <div className="space-y-4">
               <PlanCard />
@@ -191,7 +199,8 @@ const REQUEST_LABEL: Record<string, string> = {
   PROFILE_UPDATE: 'company details',
   CERTIFICATE: 'registration certificate',
   BUSINESS_TYPE: 'business type',
-  ACCOUNT_DELETION: 'account deletion',
+  ACCOUNT_DEACTIVATION: 'account deactivation',
+  ACCOUNT_DELETION: 'account deactivation',
   ROLE_UPDATE: 'roles',
   APPROVAL_HIERARCHY: 'approval chain',
 }
@@ -244,7 +253,7 @@ function RequestNotice({ pending, latest, canEdit }: { pending: ChangeRequest | 
             <Button size="xs" color="red" variant="light" onClick={() => setDecision('REJECT')}>
               Reject
             </Button>
-            <Button size="xs" color={pending.changeType === 'ACCOUNT_DELETION' ? 'red' : undefined} onClick={() => setDecision('APPROVE')}>
+            <Button size="xs" color={isDeactivation(pending.changeType) ? 'red' : undefined} onClick={() => setDecision('APPROVE')}>
               Approve
             </Button>
           </div>
@@ -289,7 +298,7 @@ function InternalReviewDialog({
   const { review } = useCompanyProfileMutations()
   const [reason, setReason] = useState('')
   const reject = action === 'REJECT'
-  const deletion = request.changeType === 'ACCOUNT_DELETION'
+  const deactivation = isDeactivation(request.changeType)
 
   /** Sends the decision, then a toast. */
   const send = () => {
@@ -311,8 +320,8 @@ function InternalReviewDialog({
       <Text size="sm">
         {reject
           ? `Reject the ${what} request? It is closed and nothing changes.`
-          : deletion
-            ? 'Approve closing the company account? If every step approves, the account is switched off and everyone is signed out.'
+          : deactivation
+            ? 'Approve deactivating the company account? If every step approves, the account is switched off and everyone is signed out.'
             : `Approve the ${what} request? It moves to the next step.`}
       </Text>
       <Textarea
@@ -329,8 +338,8 @@ function InternalReviewDialog({
         <Button size="xs" variant="default" onClick={onClose} disabled={review.isPending}>
           Cancel
         </Button>
-        <Button size="xs" color={reject || deletion ? 'red' : undefined} loading={review.isPending} onClick={send}>
-          {reject ? 'Reject' : deletion ? 'Approve closing' : 'Approve'}
+        <Button size="xs" color={reject || deactivation ? 'red' : undefined} loading={review.isPending} onClick={send}>
+          {reject ? 'Reject' : deactivation ? 'Approve deactivation' : 'Approve'}
         </Button>
       </div>
     </Modal>
@@ -770,22 +779,22 @@ function BusinessTypeDialog({ company, opened, onClose }: { company: CompanyProf
 
 // #endregion
 
-// #region Delete account
+// #region Deactivate account
 
-/** The "danger zone": asks to close the company account, confirmed by typing the company's name. */
-function DeleteAccountCard({ company, waiting }: { company: CompanyProfile; waiting: boolean }) {
-  const { requestDelete } = useCompanyProfileMutations()
+/** The "danger zone": asks to switch the company account off, confirmed by typing the company's name. */
+function DeactivateAccountCard({ company, waiting }: { company: CompanyProfile; waiting: boolean }) {
+  const { requestDeactivate } = useCompanyProfileMutations()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const name = company.companyBusinessName
   const matches = typed.trim() === name.trim()
   const individual = company.businessType === 'INDIVIDUAL'
 
-  /** Sends the delete request, then a toast. */
+  /** Sends the deactivation request, then a toast. */
   const send = () =>
-    requestDelete.mutate(undefined, {
+    requestDeactivate.mutate(undefined, {
       onSuccess: (res) => {
-        notifySuccess(res?.message ?? 'Your request to close the account was sent for approval.', 'Request sent')
+        notifySuccess(res?.message ?? 'Your request to deactivate the account was sent for approval.', 'Request sent')
         setOpen(false)
       },
       onError: (err) => notifyError(err instanceof Error ? err.message : 'The request could not be sent.'),
@@ -794,17 +803,18 @@ function DeleteAccountCard({ company, waiting }: { company: CompanyProfile; wait
   return (
     <div className="rounded-md border border-red-200 bg-white p-5 shadow-card">
       <Text size="sm" fw={600} c="red.7" mb={6}>
-        Delete company account
+        Deactivate company account
       </Text>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Text size="xs" c="dimmed" className="max-w-xl">
-          Asks to close the company account. Once approved, the account is switched off and nobody can sign in to it.
+          Asks to switch the company account off. Once approved, nobody can sign in to it. Nothing is deleted: the
+          platform team can switch it back on later.
         </Text>
         <Button
           size="xs"
           color="red"
           variant="light"
-          leftSection={<AppIcon name="trash-2" size={14} />}
+          leftSection={<AppIcon name="lock-keyhole" size={14} />}
           disabled={waiting}
           title={waiting ? 'Another change is waiting for approval' : undefined}
           onClick={() => {
@@ -812,16 +822,16 @@ function DeleteAccountCard({ company, waiting }: { company: CompanyProfile; wait
             setOpen(true)
           }}
         >
-          Delete account
+          Deactivate account
         </Button>
       </div>
 
-      <Modal opened={open} onClose={() => setOpen(false)} title="Delete company account?" centered size="sm">
+      <Modal opened={open} onClose={() => setOpen(false)} title="Deactivate company account?" centered size="sm">
         <div className="space-y-3">
           <Alert color="red" variant="light" icon={<AppIcon name="triangle-alert" />}>
             <Text size="xs">
-              Once approved, <b>{name}</b> is switched off and every user is signed out. Nobody will be able to sign in
-              to it again.
+              Once approved, <b>{name}</b> is switched off and every user is signed out. Nobody can sign in until the
+              platform team switches it back on. Your data is kept.
             </Text>
           </Alert>
           <Text size="xs" c="dimmed">
@@ -837,11 +847,11 @@ function DeleteAccountCard({ company, waiting }: { company: CompanyProfile; wait
             data-autofocus
           />
           <div className="flex justify-end gap-2 pt-1">
-            <Button size="xs" variant="default" onClick={() => setOpen(false)} disabled={requestDelete.isPending}>
+            <Button size="xs" variant="default" onClick={() => setOpen(false)} disabled={requestDeactivate.isPending}>
               Cancel
             </Button>
-            <Button size="xs" color="red" disabled={!matches} loading={requestDelete.isPending} onClick={send}>
-              Send delete request
+            <Button size="xs" color="red" disabled={!matches} loading={requestDeactivate.isPending} onClick={send}>
+              Send deactivation request
             </Button>
           </div>
         </div>

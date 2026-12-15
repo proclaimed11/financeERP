@@ -7,8 +7,10 @@
  * ------------------------------------------------------------------------
  *   1. {@link DashboardHeader}: draws the top bar and the page title / breadcrumbs
  *   2. {@link financeAlerts}: pinned bell alerts (overdue invoices, bills to approve, unposted journals)
- *   3. {@link CompanyName}: the signed-in user's company and its plan, just before the bell;
- *      click for the details card (real data)
+ *   3. {@link CompanyName}: the signed-in user's company and its plan, just before the bell; a second line
+ *      under it shows where the user works (their branch, or Head Branch) in the theme colour; click for the details card (real data)
+ *   4. {@link BranchSwitch}: in that card, a Head Branch user steps into a branch or back ({@link branchScope});
+ *      while inside one, {@link BranchScopeBanner} shows on every page, and says when the system does not support it yet
  *   4. the account menu (name, role, My Account, Logout) is at the bottom of the sidebar (sidebar.tsx)
  */
 
@@ -28,6 +30,8 @@ import { BrandLogo } from '../brandLogo'
 import { AppIcon } from '../appIcon'
 import { NavSearch } from './navSearch'
 import { useAppTheme } from '../../theme/themeContext'
+import { HEAD_OFFICE, useBranches } from '../../api/branches'
+import { branchScope, useBranchScope, useBranchScopeActive } from '../../api/branchScope'
 import { EVENT, SAMPLE_NOTIFICATIONS } from '../../pages/company/administration/notifications/notificationsData'
 import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 import {
@@ -66,6 +70,7 @@ function CompanyName() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const isCompanyUser = !!user && !user.isPlatformAdmin
+  const scope = useBranchScope()
   const { data: company } = useMyCompany(isCompanyUser)
   const { data: plan } = useCurrentSubscription(isCompanyUser)
   if (!company) {
@@ -75,6 +80,9 @@ function CompanyName() {
         className="mr-3 hidden max-w-[22rem] truncate px-2 text-[13px] font-semibold leading-5 text-slate-800 md:block"
       >
         {user.companyName}
+        {(scope?.name ?? user.branchName) && (
+          <span className="block truncate text-[11px] font-medium leading-4 text-brand">{scope?.name ?? user.branchName}</span>
+        )}
       </span>
     ) : null
   }
@@ -82,6 +90,10 @@ function CompanyName() {
   const status = plan ? planStatusOf(plan) : null
   const planName = plan ? (PLAN_LABEL[plan.subscriptionName] ?? plan.subscriptionName) : null
   const individual = company.businessType === 'INDIVIDUAL'
+  // where the user works: their branch, or head office (an Individual account has no branches, so nothing)
+  const place = individual ? null : (scope?.name ?? user?.branchName ?? HEAD_OFFICE)
+  // a Head Branch user of a Company may step into a branch
+  const canSwitch = !individual && !user?.branchId
   const price = plan?.monthlyCost ? `${formatTzs(plan.monthlyCost)} / month` : 'Free'
 
   return (
@@ -96,13 +108,15 @@ function CompanyName() {
           title={company.companyBusinessName}
           className="mr-3 hidden max-w-[22rem] items-center gap-2 rounded-[var(--mantine-radius-md)] px-2 py-1 transition-colors hover:bg-slate-900/[0.04] md:flex"
         >
-          <span className="min-w-0 truncate text-[13px] font-semibold leading-5 text-slate-800">
-            {company.companyBusinessName}
+          {/* a branch user sees their branch on a small second line under the company name */}
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-[13px] font-semibold leading-5 text-slate-800">{company.companyBusinessName}</span>
+            {place && <span className="truncate text-[11px] font-medium leading-4 text-brand">{place}</span>}
           </span>
           {/* the plan as a small pill, tinted by its status (green active, amber pending / unpaid, red rejected) */}
           {planName && (
             <span
-              className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 text-[10px] font-semibold leading-4 ring-1 ring-inset ${
+              className={`ml-1.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 text-[10px] font-semibold leading-4 ring-1 ring-inset ${
                 PLAN_PILL[status?.color ?? 'green']
               }`}
             >
@@ -114,14 +128,24 @@ function CompanyName() {
       </Menu.Target>
 
       <Menu.Dropdown className="!p-0">
-        {/* the company */}
-        <div className="border-b border-slate-100 px-4 pb-3 pt-3.5">
-          <Text size="sm" fw={600} className="text-slate-800">
-            {company.companyBusinessName}
-          </Text>
-          <Text size="xs" c="dimmed" mt={2}>
-            {company.companyId} · {individual ? 'Individual' : 'Company'}
-          </Text>
+        {/* the company, with a button to its profile on the right */}
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 pb-3 pt-3.5">
+          <div className="min-w-0">
+            <Text size="sm" fw={600} className="text-slate-800">
+              {company.companyBusinessName}
+            </Text>
+            <Text size="xs" c="dimmed" mt={2}>
+              {company.companyId} · {individual ? 'Individual' : 'Company'}
+            </Text>
+            {place && (
+              <Text size="xs" fw={500} mt={2} className="text-brand">
+                {user?.branchName || scope ? `Branch: ${place}` : place}
+              </Text>
+            )}
+          </div>
+          <Button size="compact-xs" className="shrink-0" onClick={() => navigate('/company-profile')}>
+            Profile
+          </Button>
         </div>
 
         {/* its plan */}
@@ -152,17 +176,88 @@ function CompanyName() {
           )}
         </div>
 
-        <div className="border-t border-slate-100 p-1.5">
-          <Menu.Item leftSection={<AppIcon name="building-2" />} onClick={() => navigate('/company-profile')}>
-            Company profile
-          </Menu.Item>
-        </div>
+        {canSwitch && <BranchSwitch />}
+
       </Menu.Dropdown>
     </Menu>
     <span aria-hidden="true" className="mr-2 hidden h-6 w-px bg-slate-200 md:block" />
     </>
   )
 }
+
+// #region Branch switching
+
+/** The card's "Switch branches account" list for a Head Branch user: Head Branch (all branches) or one branch. */
+function BranchSwitch() {
+  const navigate = useNavigate()
+  const scope = useBranchScope()
+  const { data: branches = [] } = useBranches()
+  if (branches.length === 0 && !scope) return null
+
+  /** Steps into a branch (or back), then opens the Dashboard so every figure is the new branch's. */
+  const pick = (choice: { id: string; name: string } | null) => {
+    if (choice) branchScope.enter(choice)
+    else branchScope.leave()
+    navigate('/')
+  }
+
+  return (
+    <div className="border-t border-slate-100 p-1.5">
+      {/* one icon for the whole list, beside its heading; the branches themselves have none */}
+      <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-slate-500">
+        <AppIcon name="arrow-left-right" size={12} />
+        <Text size="11px" fw={600} tt="uppercase" c="dimmed" className="tracking-[0.06em]">
+          Switch branches account
+        </Text>
+      </div>
+      <Menu.Item
+        rightSection={!scope ? <AppIcon name="check" size={14} className="text-brand" /> : undefined}
+        onClick={() => pick(null)}
+      >
+        {HEAD_OFFICE} (all branches)
+      </Menu.Item>
+      {[...branches]
+        .sort((a, b) => a.branchId.localeCompare(b.branchId))
+        .map((b) => (
+          <Menu.Item
+            key={b.branchId}
+            rightSection={scope?.id === b.branchId ? <AppIcon name="check" size={14} className="text-brand" /> : undefined}
+            onClick={() => pick({ id: b.branchId, name: b.branchName })}
+          >
+            {b.branchName}
+          </Menu.Item>
+        ))}
+    </div>
+  )
+}
+
+/** The bar on every page while a Head Branch user works inside a branch, with the way back. */
+function BranchScopeBanner() {
+  const scope = useBranchScope()
+  const { checking, active } = useBranchScopeActive(scope)
+  if (!scope) return null
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand/20 bg-brand-subtle px-4 py-2 text-[13px] text-slate-700">
+      <span className="flex items-center gap-2">
+        <AppIcon name="map-pin" size={14} className="text-brand" />
+        <span>
+          You are working in <b className="text-brand">{scope.name}</b>.
+          {!checking && !active && (
+            <span className="text-slate-500">
+              {' '}
+              Branch switching is ready here but not switched on in the system yet, so you still see all branches.
+            </span>
+          )}
+        </span>
+      </span>
+      <Button size="compact-xs" variant="white" onClick={() => branchScope.leave()}>
+        Back to {HEAD_OFFICE}
+      </Button>
+    </div>
+  )
+}
+
+// #endregion
 
 /** One pinned finance alert at the top of the bell list (sample data until the finance APIs exist). */
 type FinanceAlert = { key: string; icon: string; title: string; count: number; text: string; latest?: string; to: string }
@@ -267,6 +362,8 @@ export function DashboardHeader({
   // key is 'default' when this page is the first one opened in the tab, so there is nothing to go back to
   const location = useLocation()
   const { can } = useRoles()
+  // the landing page: Branch Overview for whoever has it, the Dashboard for everyone else
+  const home = can('administration', 'view', 'branch-overview') ? '/branch-overview' : '/'
   const alerts = financeAlerts(can)
 
   // the same sample data as the Notifications page, newest first
@@ -500,6 +597,10 @@ export function DashboardHeader({
           </Menu>
         </div>
       </header>
+      {/* a Head Branch user working inside a branch: full width, under the top bar */}
+      <div className="relative z-20">
+        <BranchScopeBanner />
+      </div>
 
       <div className="flex min-h-0 flex-1">
         {sidebar}
@@ -507,8 +608,8 @@ export function DashboardHeader({
           {/* pt-5 / pb-[34px]: the page title (left) and its buttons (right) sit lower, closer to the content, on every page */}
           <div className="relative z-10 flex shrink-0 items-start justify-between gap-4 px-4 pb-[34px] pt-5">
             <div className="flex min-w-0 items-start gap-3">
-              {/* back to the previous page; hidden on Home, and Home is the fallback when the page was opened directly */}
-              {location.pathname !== '/' && (
+              {/* back to the previous page; hidden on the landing page, which is also the fallback when the page was opened directly */}
+              {location.pathname !== home && (
                 <ActionIcon
                   size="sm"
                   variant="subtle"
@@ -516,7 +617,7 @@ export function DashboardHeader({
                   className="-ml-1 shrink-0"
                   aria-label="Go back"
                   title="Go back"
-                  onClick={() => (location.key === 'default' ? navigate('/') : navigate(-1))}
+                  onClick={() => (location.key === 'default' ? navigate(home) : navigate(-1))}
                 >
                   <AppIcon name="chevron-left" size={18} strokeWidth={1.25} />
                 </ActionIcon>

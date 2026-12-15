@@ -2,8 +2,8 @@
 @import "tailwindcss";
 
 html {
-  /* every rem size (Mantine and Tailwind) scales from this; was 14.29px, about 5% smaller now */
-  font-size: 15px;
+  /* every rem size (Mantine and Tailwind) scales from this (the same 15.1px as the Fundora app; was 15px) */
+  font-size: 15.1px;
   /* tabular figures: every digit the same width, so amounts in columns line up like a bank statement */
   font-variant-numeric: tabular-nums;
 }

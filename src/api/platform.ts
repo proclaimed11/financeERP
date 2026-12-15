@@ -21,7 +21,7 @@
  *      {@link useSetSubscriptionPayment} marks it paid / unpaid
  *  12. {@link useSubscriptionCosts} / {@link useSubscriptionCostMutations}: each plan's prices and user limit
  *  13. {@link useChangeRequestCertificate}: the NEW certificate attached to a change request, to check it before
- *      approving (the backend has not added this address yet: see docs/BACKEND_ISSUES.md item 1)
+ *      approving (404 = no file attached)
  */
 
 // ==========================================================================================
@@ -56,7 +56,7 @@ const platformKeys = {
 /**
  * A company's request that waits for approval (GET /platform/change-requests). Every field but id may be missing,
  * so a reply with fewer fields still shows. changeType: PROFILE_UPDATE, CERTIFICATE, BUSINESS_TYPE,
- * ACCOUNT_DELETION, ROLE_UPDATE, APPROVAL_HIERARCHY. status: PENDING, APPROVED, REJECTED.
+ * ACCOUNT_DEACTIVATION, ROLE_UPDATE, APPROVAL_HIERARCHY. status: PENDING, APPROVED, REJECTED.
  * approvalStage: MANAGER / ADMIN (still inside the company) or PLATFORM (waiting for the platform admin).
  */
 export const changeRequestSchema = z.object({
@@ -75,7 +75,7 @@ export const changeRequestSchema = z.object({
   /** the proposed change as JSON text (company details edit, role change, approval chain); null otherwise */
   payload: z.string().nullish(),
   createdAt: z.string().nullish(),
-  /** every decision so far, oldest first (asked of the backend: docs/BACKEND_ISSUES.md item 2; missing today) */
+  /** every decision so far, oldest first (skipped steps leave no entry) */
   reviews: z
     .array(
       z.object({
@@ -90,6 +90,9 @@ export const changeRequestSchema = z.object({
 })
 /** One change request. */
 export type ChangeRequest = z.infer<typeof changeRequestSchema>
+
+/** True for a request to switch the account off (older requests still carry the old name ACCOUNT_DELETION). */
+export const isDeactivation = (type?: string | null) => type === 'ACCOUNT_DEACTIVATION' || type === 'ACCOUNT_DELETION'
 
 // #endregion
 
@@ -257,7 +260,7 @@ export const platformSubscriptionSchema = subscriptionSchema.extend({
 /** One company's subscription. */
 export type PlatformSubscription = z.infer<typeof platformSubscriptionSchema>
 
-/** One plan's prices and user limit (maxCompanyUsers null = unlimited). */
+/** One plan's prices and limits (maxCompanyUsers / maxBranches null = unlimited). */
 export const subscriptionCostSchema = z.object({
   id: z.string(),
   planName: z.string(),
@@ -265,6 +268,7 @@ export const subscriptionCostSchema = z.object({
   quarterlyCost: z.number().nullish(),
   annualCost: z.number().nullish(),
   maxCompanyUsers: z.number().nullish(),
+  maxBranches: z.number().nullish(),
 })
 /** One plan's prices. */
 export type SubscriptionCost = z.infer<typeof subscriptionCostSchema>
@@ -276,6 +280,7 @@ export type SubscriptionCostBody = {
   quarterlyCost: number
   annualCost: number
   maxCompanyUsers: number | null
+  maxBranches: number | null
 }
 
 /** Every company's subscription (the page splits them into tabs). */

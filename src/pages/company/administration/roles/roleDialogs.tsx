@@ -9,7 +9,9 @@
  *   2. {@link toggle}: ticking a box; any action also ticks View, unticking View clears the row
  *   3. The grid has one row per backend permission group and one column per action; a dash means the backend has
  *      no such permission (e.g. Reports can only be viewed)
- *   4. {@link RoleInput}: what the form hands back to the Roles page, which saves it
+ *   4. A branch user's New role ({@link Props}.requestOnly) has no grid: it is a request for Head Branch to approve,
+ *      and the permissions are chosen after approval by editing the role
+ *   5. {@link RoleInput}: what the form hands back to the Roles page, which saves it
  */
 
 // ==========================================================================================
@@ -42,6 +44,8 @@ type Props = {
   catalogue: RealPermission[]
   /** why the name cannot be changed (Admin, or used by an approval level); null = editable */
   nameLockedReason?: string | null
+  /** a branch user's new role: sent as a request to Head Branch, without permissions */
+  requestOnly?: boolean
   onClose: () => void
   /** may answer a promise: the Save button spins until it settles */
   onSubmit: (input: RoleInput) => void | Promise<void>
@@ -75,15 +79,23 @@ function toggle(current: Set<string>, page: string, action: string, on: boolean,
 /** The New role / Edit role window (the form is rebuilt each time it opens). */
 export function RoleDialog(props: Props) {
   return (
-    <Modal opened={props.opened} onClose={props.onClose} title={props.role ? 'Edit role' : 'New role'} size={720} centered>
+    <Modal
+      opened={props.opened}
+      onClose={props.onClose}
+      title={props.role ? 'Edit role' : props.requestOnly ? 'Request a new role' : 'New role'}
+      size={props.requestOnly && !props.role ? 520 : 720}
+      centered
+    >
       {props.opened && <RoleForm key={props.role?.id ?? 'new'} {...props} />}
     </Modal>
   )
 }
 
 /** The form: name, description and the permission grid. */
-function RoleForm({ role, existingNames, catalogue, nameLockedReason, onClose, onSubmit }: Props) {
+function RoleForm({ role, existingNames, catalogue, nameLockedReason, requestOnly = false, onClose, onSubmit }: Props) {
   const editing = role !== null
+  // a branch user's new role: name and description only, Head Branch approves it
+  const asRequest = requestOnly && !editing
   const nameLocked = !!nameLockedReason
   // a built-in role (Admin) keeps its permissions; only its description can change
   const locked = !!role?.system
@@ -116,13 +128,13 @@ function RoleForm({ role, existingNames, catalogue, nameLockedReason, onClose, o
     else if (existingNames.some((x) => x.toLowerCase() === n.toLowerCase() && x !== role?.name)) {
       found.name = 'This role name is already used'
     }
-    if (!locked && chosen.size === 0) found.permissions = 'Give the role at least one permission'
+    if (!locked && !asRequest && chosen.size === 0) found.permissions = 'Give the role at least one permission'
     setErrors(found)
     if (Object.keys(found).length > 0) return
 
     setSaving(true)
     try {
-      await onSubmit({ name: n, description: description.trim(), permissions: [...chosen] })
+      await onSubmit({ name: n, description: description.trim(), permissions: asRequest ? [] : [...chosen] })
     } finally {
       setSaving(false)
     }
@@ -162,8 +174,17 @@ function RoleForm({ role, existingNames, catalogue, nameLockedReason, onClose, o
         onChange={(e) => setDescription(e.currentTarget.value)}
       />
 
-      {/* the permission grid */}
-      <div>
+      {asRequest && (
+        <Alert color="blue" variant="light" icon={<AppIcon name="hourglass" />}>
+          <Text size="xs">
+            A new role for your branch is sent to a Head Branch Admin for approval. Once it is approved, open the role
+            here to choose what it can do.
+          </Text>
+        </Alert>
+      )}
+
+      {/* the permission grid (not for a request: the role does not exist yet) */}
+      <div hidden={asRequest}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <Text size="sm" fw={600}>
@@ -252,7 +273,7 @@ function RoleForm({ role, existingNames, catalogue, nameLockedReason, onClose, o
           Cancel
         </Button>
         <Button size="xs" leftSection={<AppIcon name="check" />} loading={saving} onClick={() => void submit()}>
-          {editing ? 'Save' : 'Create role'}
+          {editing ? 'Save' : asRequest ? 'Send request' : 'Create role'}
         </Button>
       </div>
     </div>

@@ -8,6 +8,7 @@
  *   1. {@link loginRequest}: sends email + password; the reply has tokens, or says a code was emailed
  *   2. {@link verifyTwoFactorRequest}: sends email + the emailed code; the reply has the tokens
  *   3. {@link meRequest}: the signed-in user's own details (name, role, company, 2FA, platform admin), for anyone;
+ *      {@link myBranchRequest} adds their branch (GET /users/me; /auth/me does not send it);
  *      {@link companyUsersRequest} is the older fallback (the users list, needs USER_MANAGEMENT:READ)
  *   4. {@link logoutRequest}: ends the session on the server; {@link logoutAllRequest} ends every session of the user
  *   5. {@link forgotPasswordRequest}: emails a 6-digit reset code (5 minutes)
@@ -74,12 +75,21 @@ export const meResponseSchema = z.object({
   companyBusinessName: z.string().nullish(),
   twoFaEnabled: z.boolean().nullish(),
   platformAdmin: z.boolean().nullish(),
+  /** the user's branch; null = head office (all branches). Filled from GET /users/me ({@link myBranchRequest}) */
+  branchId: z.string().nullish(),
+  branchName: z.string().nullish(),
 })
 /** The signed-in user's own details. */
 export type MeResponse = z.infer<typeof meResponseSchema>
 
 /** The signed-in user's own details; any signed-in user may call it (no special permission). */
 export const meRequest = () => api<MeResponse>('/api/v1/auth/me', { schema: meResponseSchema })
+
+/** The signed-in user's branch (GET /users/me, any signed-in user); both null = head office. */
+export const myBranchRequest = () =>
+  api('/api/v1/users/me', {
+    schema: z.object({ branchId: z.string().nullish(), branchName: z.string().nullish() }),
+  })
 
 /** The signed-in user's company users (needs USER_MANAGEMENT:READ). */
 export const companyUsersRequest = () =>

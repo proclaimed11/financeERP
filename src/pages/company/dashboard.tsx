@@ -1,12 +1,13 @@
 /**
  * ==========================================================================================
- *  COMPANY DASHBOARD: the company's finance home page, with the figures and lists each role may see
+ *  FINANCE OVERVIEW: the company's finance home page (route "/"), with the figures and lists each role may see
  * ==========================================================================================
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link Dashboard}: the title says "Hi, <full name>" (the name in the theme colour), the line under it says
- *      what the page shows (the company name is in the top bar, dashboardHeader.tsx)
+ *   1. {@link Dashboard}: titled "Finance Overview" for everyone (more overviews, e.g. projects or inventory, will
+ *      follow). Someone who has Branch Overview is greeted there; everyone else gets "Hi, <full name>" in the line under
+ *      the title (the company name is in the top bar, dashboardHeader.tsx)
  *   2. Top row: a left column (about 36%) with {@link StatWidget} Net Profit and Cash & Bank, then {@link QuickActions}
  *      filling the height left; {@link TrendChart} beside it (about 64%): "Cash Flow", with revenue,
  *      receivables, expenses, payables and tax above the two areas
@@ -46,6 +47,8 @@ export function Dashboard() {
   const show = (widget: string) => can('dashboard', 'view', widget)
   // Dashboard -> View itself: without it the page shows only the welcome line and the quick actions
   const canViewDashboard = can('dashboard', 'view')
+  // whoever has Branch Overview is greeted there, so this page is titled plainly
+  const greetedElsewhere = can('administration', 'view', 'branch-overview')
   const showTrend = show('trend')
   const showProfit = show('profit')
   const showCash = show('cash')
@@ -85,23 +88,21 @@ export function Dashboard() {
       : []),
   ]
 
-  /** The page frame: the greeting, the date line, and "+ New" (it hides itself when the role may create nothing). */
+  /** The page frame: the title, the greeting line, and "+ New" (it hides itself when the role may create nothing). */
   const frame = (children: React.ReactNode) => (
     <DashboardLayout
-      title={
-        // "Hi, Jane Doe": the full name in the theme colour
-        user?.name ? (
-          <>
-            Hi, <span className="font-semibold text-brand">{user.name}</span>
-          </>
-        ) : (
-          'Hi'
-        )
-      }
-      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Dashboard' }]}
+      title="Finance Overview"
+      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Finance Overview' }]}
       subtitle={
-        // what the page shows
-        canViewDashboard ? "Here's how your business is doing today." : 'Here are the things you can do.'
+        // whoever has Branch Overview is greeted there; everyone else here: "Hi, Jane Doe. ..." (name in the theme colour)
+        greetedElsewhere ? (
+          'Cash, profit and what is due'
+        ) : (
+          <>
+            Hi{user?.name ? <>, <span className="font-semibold text-brand">{user.name}</span></> : ''}.{' '}
+            {canViewDashboard ? "Here's how your business is doing today." : 'Here are the things you can do.'}
+          </>
+        )
       }
       actions={<NewMenu />}
     >

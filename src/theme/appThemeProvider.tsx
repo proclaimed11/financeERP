@@ -8,6 +8,8 @@
  *   1. {@link getInitialPaletteId} / {@link getInitialOverrides}: read the saved theme from this browser
  *   2. {@link createCustomBrandShades}: turns the chosen colour into a full set of shades
  *   3. {@link AppThemeProvider}: sets the CSS colour variables (--app-brand, --app-sidebar-text...) for every page
+ *   4. {@link outlineLightButtons}: every "light" button is drawn as a coloured outline (white inside, coloured border
+ *      and text, a soft tint on hover); light badges and alerts keep their look
  */
 
 // ==========================================================================================
@@ -21,7 +23,13 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
-import { createTheme, MantineProvider, type MantineColorsTuple } from '@mantine/core'
+import {
+  Button,
+  createTheme,
+  defaultVariantColorsResolver,
+  MantineProvider,
+  type MantineColorsTuple,
+} from '@mantine/core'
 import { Notifications } from '@mantine/notifications'
 import { ThemeContext } from './themeContext'
 import { themeSurfaces } from './themeContext'
@@ -145,6 +153,23 @@ function createCustomBrandShades(primary: string): MantineColorsTuple {
   ]
 }
 
+/** "light" buttons drawn as a coloured outline: white inside, the button's colour for border and text, tinted on hover. */
+const outlineLightButtons = Button.extend({
+  vars: (theme, props) => {
+    if (props.variant !== 'light') return { root: {} }
+    const outline = defaultVariantColorsResolver({ color: props.color ?? theme.primaryColor, theme, variant: 'outline' })
+    return {
+      root: {
+        '--button-bg': '#ffffff',
+        '--button-hover': outline.hover,
+        '--button-color': outline.color,
+        '--button-bd': outline.border,
+      },
+    }
+  },
+})
+
+/** Gives every page the chosen theme. */
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const [paletteId, setPaletteIdState] = useState<PaletteId>(getInitialPaletteId)
   const [sidebarAppearance, setSidebarAppearanceState] =
@@ -232,6 +257,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         defaultRadius: 'md',
         fontFamily: BODY_FONT,
         headings: { fontFamily: HEADING_FONT },
+        components: { Button: outlineLightButtons },
       }),
     [brandShades],
   )

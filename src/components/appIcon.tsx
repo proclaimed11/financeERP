@@ -15,6 +15,7 @@
 // ==========================================================================================
 
 import {
+  createLucideIcon,
   ArrowLeft,
   ArrowLeftRight,
   ArrowDown,
@@ -59,6 +60,7 @@ import {
   Info,
   KeyRound,
   Landmark,
+  LayoutDashboard,
   ListOrdered,
   LockKeyhole,
   Mail,
@@ -112,9 +114,19 @@ import {
 
 // #region Icon list
 
+/** Lucide's diagram-flow-vertical (one box above two, joined), copied from Lucide 1.92 because our version is older. */
+const DiagramFlowVertical = createLucideIcon('diagram-flow-vertical', [
+  ['path', { d: 'M12 8.5a3.5 3.5 0 0 0 3.5 3.5 3.5 3.5 0 0 1 3.5 3.5v.5', key: '1orimm' }],
+  ['path', { d: 'M12 8v.5A3.5 3.5 0 0 1 8.5 12 3.5 3.5 0 0 0 5 15.5v.5', key: '1xnmlw' }],
+  ['rect', { x: '16', y: '16', width: '6', height: '6', rx: '1', key: '4q2zg0' }],
+  ['rect', { x: '2', y: '16', width: '6', height: '6', rx: '1', key: '8cvhb9' }],
+  ['rect', { x: '9', y: '2', width: '6', height: '6', rx: '1', key: '1egb70' }],
+])
+
 /** Every icon the app may use, by the name pages pass to AppIcon. */
 const icons = {
   'arrow-down': ArrowDown,
+  'diagram-flow-vertical': DiagramFlowVertical,
   'arrow-left': ArrowLeft,
   'arrow-left-right': ArrowLeftRight,
   'arrow-up': ArrowUp,
@@ -158,6 +170,7 @@ const icons = {
   info: Info,
   'key-round': KeyRound,
   landmark: Landmark,
+  'layout-dashboard': LayoutDashboard,
   'list-ordered': ListOrdered,
   'lock-keyhole': LockKeyhole,
   mail: Mail,

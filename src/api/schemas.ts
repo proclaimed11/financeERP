@@ -91,18 +91,22 @@ export const userResponseSchema = z.object({
   companyPosition: z.string().nullish(),
   roleId: z.string().nullish(),
   roleName: z.string().nullish(),
+  /** the branch of the user's role; null = head office (all branches) */
+  branchId: z.string().nullish(),
+  branchName: z.string().nullish(),
   active: z.boolean().nullish(),
   verified: z.boolean().nullish(),
   createdAt: z.string().nullish(),
 })
 export type UserResponse = z.infer<typeof userResponseSchema>
 
-/** One role from the real backend (RoleResponse). systemRole = built in (e.g. Admin), cannot be deleted. */
+/** One role from the real backend (RoleResponse). systemRole = built in (e.g. Admin), cannot be deleted; branchId null = head office. */
 export const roleResponseSchema = z.object({
   id: z.string(),
   roleName: z.string(),
   description: z.string().nullish(),
   systemRole: z.boolean().nullish(),
+  branchId: z.string().nullish(),
   createdAt: z.string().nullish(),
 })
 export type RoleResponse = z.infer<typeof roleResponseSchema>

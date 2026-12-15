@@ -9,7 +9,8 @@
  *   2. {@link api}: receives the call
  *   3. {@link isRealApi}: decides real backend or demo backend
  *   4. {@link realRequest}: sends it to the real backend (a file download, `blob: true`, comes back as a Blob)
- *   5. {@link buildUrl}: adds the query string to the path
+ *   5. {@link buildUrl}: adds the query string to the path; a Head Branch user working in a branch also sends
+ *      X-Branch-Id ({@link branchScope})
  *   6. {@link messageFrom}: on failure, turns the server's reply into a readable message; {@link checked}: a reply
  *      with an unexpected shape becomes a plain message (the technical details go to the browser console)
  *   7. {@link refreshSession}: when the access token has run out (401/403), gets a new one with the refresh token
@@ -24,6 +25,7 @@
 
 import type { ZodType } from 'zod'
 import { tokenStore } from './token'
+import { branchScope } from './branchScope'
 import { mockRequest } from '../mock/server'
 
 // #region Shared: error type, session handler, options, URL builder
@@ -140,6 +142,8 @@ function refreshSession(): Promise<RefreshResult> {
 async function realRequest<T>(path: string, options: RequestOptions<T>, retried = false): Promise<T> {
   const { method = 'GET', body, params, schema } = options
   const token = options.public ? null : tokenStore.get()
+  // the branch a Head Branch user stepped into: the server answers as that branch
+  const branch = token ? branchScope.get() : null
   const isForm = body instanceof FormData
 
   let res: Response
@@ -150,6 +154,7 @@ async function realRequest<T>(path: string, options: RequestOptions<T>, retried 
         Accept: 'application/json',
         ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(branch ? { 'X-Branch-Id': branch.id } : {}),
       },
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })

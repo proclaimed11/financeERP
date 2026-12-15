@@ -7,7 +7,7 @@
  * ------------------------------------------------------------------------
  *   1. {@link subscriptionSchema}: checks the plan the server sends back
  *   2. {@link useCurrentSubscription}: reads the company's current plan (shown in the top bar)
- *   3. {@link usePlans}: every plan on offer, with its user limits and prices
+ *   3. {@link usePlans}: every plan on offer, with its user and branch limits and prices
  *   4. {@link useChangePlan}: asks to move to another plan (a platform admin approves it)
  *   5. {@link PLAN_LABEL} / {@link planStatusOf}: plan name and its state, in plain words
  */
@@ -33,6 +33,8 @@ export const subscriptionSchema = z.object({
   paymentStatus: z.string().nullish(),
   /** most active users a COMPANY account may have */
   companyUsersAccount: z.number().nullish(),
+  /** most branches the company may open (null = unlimited) */
+  branchesAccount: z.number().nullish(),
   individualUsersAccount: z.number().nullish(),
   monthlyCost: z.number().nullish(),
   quarterlyCost: z.number().nullish(),
@@ -46,6 +48,7 @@ export type Subscription = z.infer<typeof subscriptionSchema>
 export const planSchema = z.object({
   planName: z.string(),
   companyUsersAccount: z.number().nullish(),
+  branchesAccount: z.number().nullish(),
   individualUsersAccount: z.number().nullish(),
   monthlyCost: z.number().nullish(),
   quarterlyCost: z.number().nullish(),

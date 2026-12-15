@@ -9,6 +9,14 @@
  *      ("PAGE:ACTION", from {@link useMyPermissions}, or the login reply until that loads)
  *   2. can(): platform admin -> only the platform area; company Admin -> everything else; everyone else, with or
  *      without a known role name -> {@link permitsReal} (areas the backend has no permission for stay Admin only)
+ *   3. The Branches page ({@link BRANCHES_PAGE}) is for Companies only: hidden for an Individual account
+ *      ({@link useMyCompany}); otherwise it follows the Company Profile rights, as the backend does
+ *   4. Branch Overview ({@link BRANCH_OVERVIEW_PAGE}) is for the Head Branch of a Company only
+ *   5. A branch user (role tied to a branch, even a branch Admin) may only VIEW the company-level pages
+ *      ({@link COMPANY_LEVEL_PAGES}); changing them is for head office. On Branches they may edit their own branch
+ *   6. A Head Branch user working inside a branch ({@link useBranchScope}) is treated like that branch's user
+ *   7. The Requests page ({@link REQUESTS_PAGE}): Head Branch Admin / Manager ({@link isRequestDecider}) always;
+ *      a branch user only once they have sent a request ({@link sentBy}), to follow its status
  */
 
 // ==========================================================================================
@@ -17,11 +25,25 @@
 
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useAuth } from '../../../../auth/authContext'
-import { useMyPermissions } from '../../../../api/roles'
+import { isRequestDecider, sentBy, useMyPermissions } from '../../../../api/roles'
+import { useMyChangeRequests, useMyCompany } from '../../../../api/companies'
+import { useBranchScope } from '../../../../api/branchScope'
 import { ADMIN_ROLE, RolesContext, type RolesContextValue } from './rolesContext'
 import { permitsReal } from './rolesData'
 
 // #region Provider
+
+/** The Branches page key; it uses the Company Profile permissions. */
+const BRANCHES_PAGE = 'branches'
+
+/** The Branch Overview page key: Head Branch of a Company only, with the Company Profile view right. */
+const BRANCH_OVERVIEW_PAGE = 'branch-overview'
+
+/** The Requests page key: for those who decide requests, and for branch users who sent one. */
+const REQUESTS_PAGE = 'requests'
+
+/** Pages a branch user may look at but not change (the backend answers 403 to a branch user). */
+const COMPANY_LEVEL_PAGES = ['company-profile', 'subscription']
 
 /** Gives can() and the current role to every page. */
 export function RolesProvider({ children }: { children: ReactNode }) {
@@ -35,17 +57,42 @@ export function RolesProvider({ children }: { children: ReactNode }) {
   const { data: fresh } = useMyPermissions(isCompanyUser && user?.role !== ADMIN_ROLE)
   const granted = useMemo(() => new Set(fresh ?? user?.authorities ?? []), [fresh, user])
 
+  // only a Company may have branches
+  const { data: company } = useMyCompany(isCompanyUser)
+  const individual = company?.businessType === 'INDIVIDUAL'
+  // a branch user, or a Head Branch user who stepped into a branch
+  const scope = useBranchScope()
+  const branchUser = !!user?.branchId || !!scope
+  // a branch user sees Requests only after sending one, so their requests are read
+  const decider = isRequestDecider(user?.role, branchUser)
+  const { data: changeRequests } = useMyChangeRequests(isCompanyUser && branchUser && !individual)
+  const sentOne = !!user && (changeRequests ?? []).some((r) => sentBy(r, user))
+
   const can = useCallback(
     (area?: string | null, action = 'view', page?: string) => {
       // the master dashboard belongs to the platform owner only, and the owner sees nothing else
       if (user?.isPlatformAdmin) return area === 'platform'
       if (area === 'platform') return false // not even a company Admin
       if (!area) return true // open to everyone
+      if (page === REQUESTS_PAGE) return !individual && (decider || (branchUser && sentOne))
+      if (page === BRANCH_OVERVIEW_PAGE) {
+        if (individual || branchUser) return false
+        page = 'company-profile'
+      } else if (page === BRANCHES_PAGE) {
+        if (individual) return false
+        // a branch user may open and edit their own branch, never add or delete one
+        if (branchUser && (action === 'create' || action === 'delete')) return false
+        // the backend asks COMPANY_PROFILE:UPDATE for every branch change
+        if (action !== 'view') action = 'edit'
+        page = 'company-profile'
+      } else if (branchUser && action !== 'view' && COMPANY_LEVEL_PAGES.includes(page ?? '')) {
+        return false
+      }
       if (currentRole?.name === ADMIN_ROLE) return true // Admin never gets locked out of the UI
       // the permissions decide, even when the role's name is unknown (reading it needs Users -> View)
       return permitsReal(granted, area, action, page)
     },
-    [currentRole, granted, user?.isPlatformAdmin],
+    [currentRole, granted, individual, branchUser, decider, sentOne, user?.isPlatformAdmin],
   )
 
   const value = useMemo<RolesContextValue>(() => ({ currentRole, can }), [currentRole, can])

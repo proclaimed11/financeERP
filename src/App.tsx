@@ -8,7 +8,8 @@
  *   1. {@link App}: matches the address to a page
  *   2. {@link LoginRoute}: signs in; when a code was emailed it opens {@link TwoFactorRoute}
  *   3. {@link ProtectedRoute}: signed-out visitors go to the landing page or /login
- *   4. {@link HomeRoute}: platform admin -> /platform, everyone else -> company dashboard
+ *   4. {@link HomeRoute}: platform admin -> /platform, everyone else -> company dashboard. Right after sign-in,
+ *      {@link AfterSignIn} sends a Head Branch Admin of a Company to /branch-overview first (the Dashboard stays in the menu)
  *   5. RequirePermission: each page group checks the role may open it
  */
 
@@ -19,7 +20,8 @@
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth/authContext'
 import { RequirePermission } from './pages/auth/requirePermission'
-import { useRoles } from './pages/company/administration/roles/rolesContext'
+import { ADMIN_ROLE, useRoles } from './pages/company/administration/roles/rolesContext'
+import { useMyCompany } from './api/companies'
 import { Login } from './pages/auth/login'
 import { TwoFactor } from './pages/auth/twoFactor'
 import { ForgotPassword } from './pages/auth/forgotPassword'
@@ -68,6 +70,10 @@ import { UsersPage } from './pages/company/administration/users/users'
 import { RolesPage } from './pages/company/administration/roles/roles'
 import { ApprovalHierarchyPage } from './pages/company/administration/approvalHierarchy/approvalHierarchy'
 import { CompanyProfilePage } from './pages/company/administration/companyProfile/companyProfile'
+import { BranchesPage } from './pages/company/administration/branches/branches'
+import { BranchProfilePage } from './pages/company/administration/branches/branchProfile'
+import { BranchOverviewPage } from './pages/company/administration/branches/branchOverview'
+import { RequestsPage } from './pages/company/administration/requests/requests'
 import { SecurityPage } from './pages/company/administration/security/security'
 import { NotificationsPage } from './pages/company/administration/notifications/notifications'
 import { AuditPage } from './pages/company/administration/audit/audit'
@@ -84,11 +90,21 @@ function ProtectedRoute() {
   return pathname === '/' ? <Landing /> : <Navigate to="/login" replace />
 }
 
+/** Where a user lands after signing in: a Head Branch Admin of a Company starts on Branch Overview, everyone else on Home. */
+function AfterSignIn() {
+  const { user } = useAuth()
+  const headAdmin = !!user && !user.isPlatformAdmin && !user.branchId && user.role === ADMIN_ROLE
+  // only a Company has branches, so the account type is checked first
+  const { data: company, isLoading } = useMyCompany(headAdmin)
+  if (headAdmin && isLoading) return null
+  return <Navigate to={headAdmin && company?.businessType === 'COMPANY' ? '/branch-overview' : '/'} replace />
+}
+
 function LoginRoute() {
   const { isAuthenticated, login } = useAuth()
   const navigate = useNavigate()
   // already logged in -> skip the login page
-  if (isAuthenticated) return <Navigate to="/" replace />
+  if (isAuthenticated) return <AfterSignIn />
 
   return (
     <Login
@@ -107,7 +123,7 @@ function LoginRoute() {
 function TwoFactorRoute() {
   const { isAuthenticated } = useAuth()
   const state = useLocation().state as { email?: string } | null
-  if (isAuthenticated) return <Navigate to="/" replace />
+  if (isAuthenticated) return <AfterSignIn />
   // opened directly, without having signed in first
   if (!state?.email) return <Navigate to="/login" replace />
   return <TwoFactor />
@@ -281,6 +297,16 @@ function App() {
           </Route>
           <Route element={<RequirePermission area="administration" page="company-profile" />}>
             <Route path="/company-profile" element={<CompanyProfilePage />} />
+          </Route>
+          <Route element={<RequirePermission area="administration" page="branches" />}>
+            <Route path="/branches" element={<BranchesPage />} />
+            <Route path="/branches/:branchId" element={<BranchProfilePage />} />
+          </Route>
+          <Route element={<RequirePermission area="administration" page="branch-overview" />}>
+            <Route path="/branch-overview" element={<BranchOverviewPage />} />
+          </Route>
+          <Route element={<RequirePermission area="administration" page="requests" />}>
+            <Route path="/requests" element={<RequestsPage />} />
           </Route>
           <Route element={<RequirePermission area="administration" page="security" />}>
             <Route path="/security" element={<SecurityPage />} />

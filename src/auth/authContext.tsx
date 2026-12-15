@@ -9,7 +9,7 @@
  *   2. login: email + password; if two-factor is on, it returns {@link LoginResult} "two-factor"
  *      and the code page calls verifyTwoFactor
  *   3. {@link startSession}: saves the token, then {@link fetchMe} reads the user's own details (GET /auth/me):
- *      name, role, company, two-factor and whether they are the platform admin (master dashboard)
+ *      name, role, company, branch (none = head office), two-factor and whether they are the platform admin
  *   4. Fallback for an older server without /auth/me: "PLATFORM:ADMIN" in the permissions or the platform users
  *      list opening ({@link probePlatformAdmin}), and the name / role found by email in the users list
  *      ({@link loadProfile}); the email is shown as the name when neither is allowed
@@ -31,6 +31,7 @@ import {
   logoutAllRequest,
   logoutRequest,
   meRequest,
+  myBranchRequest,
   verifyTwoFactorRequest,
   type MeResponse,
 } from '../api/auth'
@@ -70,6 +71,9 @@ export type AuthUser = {
   role: string | null
   /** the user's company name (from /auth/me), shown in the top bar; empty when not known */
   companyName: string
+  /** the branch the user works in (from /auth/me); null = head office, who sees every branch */
+  branchId: string | null
+  branchName: string | null
   /** sample-page permissions; empty for now (real permissions are mapped in a later step) */
   permissions: Permission[]
   /** the real "PAGE:ACTION" permissions from the login reply */
@@ -121,6 +125,8 @@ function loadUser(): AuthUser | null {
       phone: saved.phone ?? '',
       role: saved.role ?? null,
       companyName: saved.companyName ?? '',
+      branchId: saved.branchId ?? null,
+      branchName: saved.branchName ?? null,
       permissions: [],
       authorities: saved.authorities,
       isPlatformAdmin: saved.isPlatformAdmin ?? false,
@@ -173,10 +179,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(next)
   }
 
-  /** Reads the user's own details (GET /auth/me); null when the server does not have it or the call fails. */
+  /** Reads the user's own details (GET /auth/me) and branch (GET /users/me); null when the server does not have it or the call fails. */
   const fetchMe = async (): Promise<MeResponse | null> => {
     try {
-      return await meRequest()
+      // the branch comes from GET /users/me; when that fails the user is treated as head office
+      const [me, branch] = await Promise.all([meRequest(), myBranchRequest().catch(() => null)])
+      return { ...me, branchId: branch?.branchId ?? null, branchName: branch?.branchName ?? null }
     } catch {
       return null
     }
@@ -196,6 +204,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       phone: me.phoneNumber ?? current.phone,
       role: isPlatformAdmin ? PLATFORM_ADMIN_LABEL : (me.roleName ?? current.role),
       companyName: me.companyBusinessName ?? current.companyName,
+      branchId: me.branchId ?? null,
+      branchName: me.branchId ? (me.branchName ?? me.branchId) : null,
       isPlatformAdmin,
       twoFactor: me.twoFaEnabled ?? current.twoFactor,
     })
@@ -272,6 +282,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       phone: '',
       role: isPlatformAdmin ? PLATFORM_ADMIN_LABEL : null,
       companyName: '',
+      branchId: null,
+      branchName: null,
       permissions: [],
       authorities,
       isPlatformAdmin,
