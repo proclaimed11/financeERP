@@ -72,9 +72,9 @@ export const usePermissionCatalogue = () =>
     staleTime: Infinity,
   })
 
-/** Every role with its permissions (one request per role). */
-export function useRoleList() {
-  const rolesQuery = useCompanyRoles()
+/** Every role with its permissions (one request per role); with a branch, only that branch's roles. */
+export function useRoleList(branchId?: string) {
+  const rolesQuery = useCompanyRoles(branchId)
   const apiRoles = rolesQuery.data ?? []
   const branchName = useBranchName(apiRoles.some((r) => !!r.branchId))
 

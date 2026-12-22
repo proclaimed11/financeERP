@@ -5,8 +5,9 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link useCompanyUsers}: reads the company's users (GET /api/v1/users)
- *   2. {@link useCompanyRoles}: reads the roles a user can be given (GET /api/v1/roles)
+ *   1. {@link useCompanyUsers}: reads the company's users (GET /api/v1/users); with a branch, only that branch's
+ *      (?branchId=, the v4 view filter for Head Branch users; the server ignores it for a branch user)
+ *   2. {@link useCompanyRoles}: reads the roles a user can be given (GET /api/v1/roles), also with an optional branch
  *   3. {@link toCompanyUser}: turns one server user into what the Users page shows (with its branch, or Head Branch)
  *   4. {@link useCompanyUserMutations}: invite, edit, change role, activate / deactivate, resend the invitation
  *   5. Demo section ({@link useApiUsers}, {@link toUser}, {@link useUserNames}): number-id sample users still
@@ -37,18 +38,20 @@ import { formatUserName } from '../utils/userName'
 /** Cache keys for the real users and roles. */
 const KEYS = { users: ['company-users'], roles: ['company-roles'] } as const
 
-/** The company's users. Needs USER_MANAGEMENT:READ. */
-export const useCompanyUsers = () =>
+/** The company's users, or one branch's when branchId is given. Needs USER_MANAGEMENT:READ. */
+export const useCompanyUsers = (branchId?: string) =>
   useQuery({
-    queryKey: KEYS.users,
-    queryFn: () => api<UserResponse[]>('/api/v1/users', { schema: z.array(userResponseSchema) }),
+    queryKey: [...KEYS.users, branchId ?? 'all'],
+    queryFn: () =>
+      api<UserResponse[]>('/api/v1/users', { params: { branchId }, schema: z.array(userResponseSchema) }),
   })
 
-/** The company's roles, for the role picker. */
-export const useCompanyRoles = () =>
+/** The company's roles (or one branch's when branchId is given), for the role picker. */
+export const useCompanyRoles = (branchId?: string) =>
   useQuery({
-    queryKey: KEYS.roles,
-    queryFn: () => api<RoleResponse[]>('/api/v1/roles', { schema: z.array(roleResponseSchema) }),
+    queryKey: [...KEYS.roles, branchId ?? 'all'],
+    queryFn: () =>
+      api<RoleResponse[]>('/api/v1/roles', { params: { branchId }, schema: z.array(roleResponseSchema) }),
   })
 
 /** One server user as the Users page shows it. */

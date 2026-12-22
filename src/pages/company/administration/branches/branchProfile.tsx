@@ -7,7 +7,8 @@
  * ------------------------------------------------------------------------
  *   1. {@link BranchProfilePage}: opened from Branches (/branches/:branchId); finds the branch ({@link useBranches})
  *   2. {@link DetailsCard}: name, Branch ID, region, district, created, with the key figures (users, active, roles)
- *   3. Users tab: only this branch's staff ({@link useCompanyUsers}); a row opens the user on the Users page.
+ *   3. Users tab: only this branch's staff ({@link useCompanyUsers} with the branch: the server sends just them,
+ *      ?branchId=); a row opens the user on the Users page.
  *      "Add user to this branch" opens {@link UserDialog} offering only this branch's roles
  *   4. Roles tab: only this branch's roles ({@link useRoleList}), plus its new-role requests still waiting
  *      ({@link useRoleRequests})
@@ -102,8 +103,9 @@ export function BranchProfilePage() {
   const { canCreate: canInvite } = usePageAccess('administration', 'users')
 
   const { data: branches = [], isLoading, error, refetch } = useBranches()
-  const usersQuery = useCompanyUsers()
-  const { roles, loading: rolesLoading } = useRoleList()
+  // the server sends only this branch's users and roles (?branchId=); the filters below stay as a safety net
+  const usersQuery = useCompanyUsers(branchId || undefined)
+  const { roles, loading: rolesLoading } = useRoleList(branchId || undefined)
   const { pending: requests } = useRoleRequests()
   const { create } = useCompanyUserMutations()
 
