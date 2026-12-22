@@ -14,8 +14,10 @@
  *        Company Overview shows the same table capped to the latest few, with "View all" linking here
  *      - {@link RequestHistory}: every request, any status, with who decided and why
  *   3. A branch user gets {@link RequestHistory} of only the requests they sent ({@link sentBy}), to follow their status
- *   4. {@link requestStatus}: Waiting (and at which step), Approved or Rejected, as a coloured badge
+ *   4. {@link requestStatus}: Waiting (and for which role), Approved or Rejected, as a coloured badge
  *      ({@link RequestStatusBadge}, also used on the branch Admin's Branch Overview)
+ *   5. A company request waits for the role at its step of the company's approval chain ({@link isMyStep}), not for a
+ *      role with the step's name: with the chain ["Admin"], step 1 belongs to the Admin
  */
 
 // ==========================================================================================
@@ -31,8 +33,8 @@ import { AppIcon } from '../../../../components/appIcon'
 import { CustomTabs } from '../../../../components/customTabs'
 import { HEAD_OFFICE, useBranches } from '../../../../api/branches'
 import { isRequestDecider, reviewManyRequests, roleRequestInfo, sentBy, useRoleRequests } from '../../../../api/roles'
-import { useMyChangeRequests } from '../../../../api/companies'
-import { isDeactivation, type ChangeRequest } from '../../../../api/platform'
+import { useMyChangeRequests, useMyCompany } from '../../../../api/companies'
+import { isDeactivation, isMyStep, stageRole, type ChangeRequest } from '../../../../api/platform'
 import { useBranchScope } from '../../../../api/branchScope'
 import { notifySuccess } from '../../../../utils/notify'
 import { useAuth } from '../../../../auth/authContext'
@@ -209,8 +211,10 @@ export function WaitingRequests({
   // only a Head Branch Admin decides on new roles from branches
   const headAdmin = !user?.branchId && user?.role === ADMIN_ROLE
   // company requests (e.g. account deactivation) waiting at this user's step: MANAGER or ADMIN
-  const stage = (user?.role ?? '').toUpperCase()
-  const internal = all.filter((r) => r.status === 'PENDING' && r.changeType !== 'ROLE_UPDATE' && r.approvalStage === stage)
+  const { data: company } = useMyCompany()
+  const internal = all.filter(
+    (r) => r.status === 'PENDING' && r.changeType !== 'ROLE_UPDATE' && isMyStep(r, company?.approvalHierarchy, user),
+  )
 
   // the same role asked for twice in one branch is a duplicate; the same role from many branches gets a count
   const asked = roleRequests.map((r) => ({ r, info: roleRequestInfo(r) }))
@@ -460,21 +464,19 @@ export function WaitingRequests({
 // #region History
 
 /** A request's status in words and colour; a waiting one also says at which step. */
-function requestStatus(r: ChangeRequest): { label: string; color: string } {
+function requestStatus(r: ChangeRequest, chain?: string[] | null): { label: string; color: string } {
   if (r.status === 'APPROVED') return { label: 'Approved', color: 'green' }
   if (r.status === 'REJECTED') return { label: 'Rejected', color: 'red' }
-  const step: Record<string, string> = {
-    MANAGER: 'Manager',
-    ADMIN: r.changeType === 'ROLE_UPDATE' ? 'Head Branch' : 'Admin',
-    PLATFORM: 'Platform',
-  }
-  const at = step[(r.approvalStage ?? '').toUpperCase()]
-  return { label: at ? `Waiting: ${at}` : 'Waiting', color: 'yellow' }
+  if (!r.approvalStage) return { label: 'Waiting', color: 'yellow' }
+  const role = stageRole(r, chain)
+  const at = !role ? 'Platform' : r.changeType === 'ROLE_UPDATE' ? 'Head Branch' : role
+  return { label: `Waiting: ${at}`, color: 'yellow' }
 }
 
 /** A request's status as a coloured badge (also used on the branch Admin's Branch Overview). */
 export function RequestStatusBadge({ request }: { request: ChangeRequest }) {
-  const s = requestStatus(request)
+  const { data: company } = useMyCompany()
+  const s = requestStatus(request, company?.approvalHierarchy)
   return (
     <Badge variant="light" radius="sm" size="sm" color={s.color}>
       {s.label}
@@ -521,8 +523,9 @@ function RequestHistory({
   /** the page's tab row, shown at the top of the card */
   tabs?: ReactNode
 }) {
+  const { data: company } = useMyCompany()
   const rows: HistoryRow[] = requests.map((r) => {
-    const s = requestStatus(r)
+    const s = requestStatus(r, company?.approvalHierarchy)
     return {
       id: r.id,
       kind: requestKind(r),
@@ -654,9 +657,9 @@ export function RequestsPage() {
       ? HEAD_OFFICE
       : (branches.find((b) => b.branchId === id)?.branchName ?? (id === user?.branchId ? (user?.branchName ?? id) : id))
   // the same requests the Waiting table lists: branches' new roles, and company requests at this user's step
-  const stage = (user?.role ?? '').toUpperCase()
+  const { data: company } = useMyCompany()
   const waiting = all.filter(
-    (r) => r.status === 'PENDING' && (r.changeType === 'ROLE_UPDATE' || r.approvalStage === stage),
+    (r) => r.status === 'PENDING' && (r.changeType === 'ROLE_UPDATE' || isMyStep(r, company?.approvalHierarchy, user)),
   ).length
   const mine = useMemo(() => (user ? all.filter((r) => sentBy(r, user)) : []), [all, user])
 

@@ -8,7 +8,8 @@
  *   1. {@link loginRequest}: sends email + password; the reply has tokens, or says a code was emailed
  *   2. {@link verifyTwoFactorRequest}: sends email + the emailed code; the reply has the tokens
  *   3. {@link meRequest}: the signed-in user's own details (name, role, company, 2FA, platform admin), for anyone;
- *      {@link myBranchRequest} adds their branch (GET /users/me; /auth/me does not send it);
+ *      {@link myBranchRequest} adds their branch (GET /users/me; /auth/me does not send it), and the branch a Head
+ *      Branch user switched into (activeBranchId / activeBranchName, null when not switched);
  *      {@link companyUsersRequest} is the older fallback (the users list, needs USER_MANAGEMENT:READ)
  *   4. {@link logoutRequest}: ends the session on the server; {@link logoutAllRequest} ends every session of the user
  *   5. {@link forgotPasswordRequest}: emails a 6-digit reset code (5 minutes)
@@ -20,6 +21,8 @@
  *      it on with that code, {@link disableTwoFactorRequest} turns it off with the current password
  *   9. Locked account (3 wrong passwords): {@link requestUnlockCodeRequest} emails an unlock code,
  *      {@link verifyUnlockCodeRequest} unlocks with it; then the user signs in again
+ *  10. {@link switchBranchRequest}: a Head Branch user switches the session into a branch (no password), or back
+ *      with null; the same token keeps working, the server remembers the branch
  */
 
 // ==========================================================================================
@@ -78,6 +81,9 @@ export const meResponseSchema = z.object({
   /** the user's branch; null = head office (all branches). Filled from GET /users/me ({@link myBranchRequest}) */
   branchId: z.string().nullish(),
   branchName: z.string().nullish(),
+  /** the branch a Head Branch user switched into; null when not switched. Filled from GET /users/me */
+  activeBranchId: z.string().nullish(),
+  activeBranchName: z.string().nullish(),
 })
 /** The signed-in user's own details. */
 export type MeResponse = z.infer<typeof meResponseSchema>
@@ -85,11 +91,20 @@ export type MeResponse = z.infer<typeof meResponseSchema>
 /** The signed-in user's own details; any signed-in user may call it (no special permission). */
 export const meRequest = () => api<MeResponse>('/api/v1/auth/me', { schema: meResponseSchema })
 
-/** The signed-in user's branch (GET /users/me, any signed-in user); both null = head office. */
-export const myBranchRequest = () =>
-  api('/api/v1/users/me', {
-    schema: z.object({ branchId: z.string().nullish(), branchName: z.string().nullish() }),
-  })
+/** The user's branch fields: the effective branch (switched or own), and the switched branch (null when not switched). */
+const branchFieldsSchema = z.object({
+  branchId: z.string().nullish(),
+  branchName: z.string().nullish(),
+  activeBranchId: z.string().nullish(),
+  activeBranchName: z.string().nullish(),
+})
+
+/** The signed-in user's branch (GET /users/me, any signed-in user); branchId null = head office. */
+export const myBranchRequest = () => api('/api/v1/users/me', { schema: branchFieldsSchema })
+
+/** Switches the session into a branch (Head Branch users only), or back to Head Branch with null. */
+export const switchBranchRequest = (branchId: string | null) =>
+  api('/api/v1/auth/switch-branch', { method: 'POST', body: { branchId }, schema: branchFieldsSchema })
 
 /** The signed-in user's company users (needs USER_MANAGEMENT:READ). */
 export const companyUsersRequest = () =>

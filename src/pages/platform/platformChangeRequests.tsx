@@ -16,7 +16,8 @@
  *   5. {@link ApprovalHistory}: who asked, each step's decision and comment, and who it waits for now (also used on
  *      the company's Company Profile), read from the request's "reviews" list
  *   6. Only requests at the platform stage can be decided ({@link canDecide}); account deactivation goes through
- *      the company's own Manager / Admin first
+ *      the company's own approval steps first
+ *   7. {@link stageRole}: names the role of each company step from the company's approval chain
  */
 
 // ==========================================================================================
@@ -37,6 +38,7 @@ import {
   useChangeRequestCertificate,
   useReviewChangeRequest,
   isDeactivation,
+  stageRole,
   type ChangeRequest,
 } from '../../api/platform'
 import { BUSINESS_TYPE_LABEL, formatDate, labelOf } from './platformData'
@@ -72,8 +74,8 @@ const STATUS: Record<string, { label: string; color: string }> = {
 
 /** Who a pending request is waiting for. */
 const STAGE: Record<string, string> = {
-  MANAGER: "Company's manager",
-  ADMIN: "Company's admin",
+  MANAGER: 'Company · step 1',
+  ADMIN: 'Company · step 2',
   PLATFORM: 'You',
 }
 
@@ -200,18 +202,19 @@ function NewCertificateRow({ request: r }: { request: ChangeRequest }) {
 
 // #region Approval history
 
-/** Each step's name, as the platform admin or the company sees it. */
-const STEP_NAME: Record<'platform' | 'company', Record<string, string>> = {
-  platform: { MANAGER: "Company's manager", ADMIN: "Company's admin", PLATFORM: 'Platform (you)' },
-  company: { MANAGER: 'Manager', ADMIN: 'Admin', PLATFORM: 'Platform team' },
-}
+/** The platform step's name, as the platform admin or the company sees it. */
+const PLATFORM_NAME: Record<'platform' | 'company', string> = { platform: 'Platform (you)', company: 'Platform team' }
 
 /** One line of the history. */
 type HistoryItem = { key: string; title: string; who?: string | null; reason?: string | null; at?: string | null; color: string; icon: string }
 
 /** The request as a list of steps: asked, each decision (from "reviews", or the last decision when it is missing), waiting. */
-function historyOf(r: ChangeRequest, viewer: 'platform' | 'company'): HistoryItem[] {
-  const step = (s?: string | null) => STEP_NAME[viewer][s ?? 'PLATFORM'] ?? s ?? 'Platform'
+function historyOf(r: ChangeRequest, viewer: 'platform' | 'company', chain?: string[] | null): HistoryItem[] {
+  const step = (s?: string | null) => {
+    const role = stageRole(r, chain, s)
+    if (!role) return PLATFORM_NAME[viewer]
+    return viewer === 'platform' ? `Company's ${role}` : role
+  }
   const items: HistoryItem[] = [
     { key: 'asked', title: 'Requested', who: r.requestedByName, at: r.createdAt, color: 'blue', icon: 'send' },
   ]
@@ -248,8 +251,17 @@ function historyOf(r: ChangeRequest, viewer: 'platform' | 'company'): HistoryIte
 }
 
 /** The request's steps as a timeline: who asked, each decision with its comment, and who it waits for now. */
-export function ApprovalHistory({ request, viewer }: { request: ChangeRequest; viewer: 'platform' | 'company' }) {
-  const items = historyOf(request, viewer)
+export function ApprovalHistory({
+  request,
+  viewer,
+  chain,
+}: {
+  request: ChangeRequest
+  viewer: 'platform' | 'company'
+  /** the company's approval chain, to name each company step's role */
+  chain?: string[] | null
+}) {
+  const items = historyOf(request, viewer, chain)
   return (
     <div>
       <Timeline bulletSize={22} lineWidth={2} active={items.length - 1}>
@@ -344,7 +356,24 @@ function ProposedChange({ request: r }: { request: ChangeRequest }) {
     )
   }
 
-  // role and approval-chain changes (not expected here any more), and any newer type: show what was sent
+  // the company's internal approval chain: the steps now, next to the steps asked for (the platform admin stays last)
+  if (r.changeType === 'APPROVAL_HIERARCHY') {
+    const raw: unknown = Array.isArray(payload) ? payload : payload?.roles
+    const asked = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
+    const words = (chain: string[]) => (chain.length ? `${chain.join(' → ')} → Platform admin` : 'Straight to the platform admin')
+    return (
+      <div className="space-y-2">
+        <Field label="Now" value={isLoading ? '…' : words(company?.approvalHierarchy ?? [])} />
+        <Field label="After approval" value={words(asked)} />
+        <Text size="xs" c="dimmed">
+          These company roles approve sensitive requests (such as deactivating the account), in this order, before they
+          reach you.
+        </Text>
+      </div>
+    )
+  }
+
+  // role changes (decided inside the company) and any newer type: show what was sent
   return payload ? (
     <div className="space-y-0">
       {Object.entries(payload).map(([k, v]) => (
@@ -370,6 +399,8 @@ function RequestDrawerBody({
   onDecide: (d: Decision) => void
   onOpenCompany: () => void
 }) {
+  // the company's chain names the role of each company step
+  const { data: company } = usePlatformCompany(r.companyId ?? '')
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -384,14 +415,19 @@ function RequestDrawerBody({
         <Field label="Company" value={r.companyName ?? ''} />
         <Field label="Requested by" value={r.requestedByName ?? ''} />
         <Field label="Requested on" value={formatDate(r.createdAt)} />
-        {r.status === 'PENDING' && <Field label="Waiting for" value={STAGE[r.approvalStage ?? 'PLATFORM'] ?? '—'} />}
+        {r.status === 'PENDING' && (
+          <Field
+            label="Waiting for"
+            value={stageRole(r, company?.approvalHierarchy) ? `Company's ${stageRole(r, company?.approvalHierarchy)}` : 'You'}
+          />
+        )}
       </div>
 
       <div>
         <Text size="sm" fw={600} mb={8}>
           Approval history
         </Text>
-        <ApprovalHistory request={r} viewer="platform" />
+        <ApprovalHistory request={r} viewer="platform" chain={company?.approvalHierarchy} />
       </div>
 
       <div>

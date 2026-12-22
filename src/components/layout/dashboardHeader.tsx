@@ -9,8 +9,9 @@
  *   2. {@link financeAlerts}: pinned bell alerts (overdue invoices, bills to approve, unposted journals)
  *   3. {@link CompanyName}: the signed-in user's company and its plan, just before the bell; a second line
  *      under it shows where the user works (their branch, or Head Branch) in the theme colour; click for the details card (real data)
- *   4. {@link BranchSwitch}: in that card, a Head Branch user steps into a branch (after the {@link SwitchBranchDialog} pop-up) or back ({@link branchScope});
- *      while inside one, {@link BranchScopeBanner} shows on every page, and says when the system does not support it yet
+ *   4. {@link BranchSwitch}: in that card, a Head Branch user switches into a branch (after the {@link SwitchBranchDialog}
+ *      pop-up) or back ({@link useBranchSwitcher}, POST /auth/switch-branch); while switched, the
+ *      branch shows under the company name and "Head Branch (all branches)" in that list switches back
  *   4. the account menu (name, role, My Account, Logout) is at the bottom of the sidebar (sidebar.tsx)
  */
 
@@ -30,8 +31,8 @@ import { BrandLogo } from '../brandLogo'
 import { AppIcon } from '../appIcon'
 import { NavSearch } from './navSearch'
 import { useAppTheme } from '../../theme/themeContext'
-import { HEAD_OFFICE, useBranches } from '../../api/branches'
-import { branchScope, branchSwitchAsk, useBranchScope, useBranchScopeActive } from '../../api/branchScope'
+import { HEAD_OFFICE } from '../../api/branches'
+import { branchSwitchAsk, useBranchScope, useBranchSwitcher, useSwitchableBranches } from '../../api/branchScope'
 import { SwitchBranchDialog } from './switchBranchDialog'
 import { EVENT, SAMPLE_NOTIFICATIONS } from '../../pages/company/administration/notifications/notificationsData'
 import { useRoles } from '../../pages/company/administration/roles/rolesContext'
@@ -93,8 +94,8 @@ function CompanyName() {
   const individual = company.businessType === 'INDIVIDUAL'
   // where the user works: their branch, or head office (an Individual account has no branches, so nothing)
   const place = individual ? null : (scope?.name ?? user?.branchName ?? HEAD_OFFICE)
-  // a Head Branch user of a Company may step into a branch
-  const canSwitch = !individual && !user?.branchId
+  // a Head Branch user of a Company may switch into a branch (and, once switched, back or elsewhere)
+  const canSwitch = !individual && (!user?.branchId || !!user?.activeBranchId)
   const price = plan?.monthlyCost ? `${formatTzs(plan.monthlyCost)} / month` : 'Free'
 
   return (
@@ -190,19 +191,19 @@ function CompanyName() {
 
 /** The card's "Switch branches account" list for a Head Branch user: Head Branch (all branches) or one branch. */
 function BranchSwitch() {
-  const navigate = useNavigate()
   const scope = useBranchScope()
-  const { data: branches = [] } = useBranches()
+  // every branch, also while switched (the list is remembered from Head Branch)
+  const branches = useSwitchableBranches()
+  const { go } = useBranchSwitcher()
   if (branches.length === 0 && !scope) return null
 
-  /** A branch: asks first (SwitchBranchDialog). Back to Head Branch: at once, then Finance Overview opens. */
+  /** A branch: asks first (SwitchBranchDialog). Back to Head Branch: at once (no question). */
   const pick = (choice: { id: string; name: string } | null) => {
     if (choice) {
       if (choice.id !== scope?.id) branchSwitchAsk.ask(choice)
       return
     }
-    branchScope.leave()
-    navigate('/')
+    if (scope) void go(null)
   }
 
   return (
@@ -231,32 +232,6 @@ function BranchSwitch() {
             {b.branchName}
           </Menu.Item>
         ))}
-    </div>
-  )
-}
-
-/** The bar on every page while a Head Branch user works inside a branch, with the way back. */
-function BranchScopeBanner() {
-  const scope = useBranchScope()
-  const { checking, active } = useBranchScopeActive(scope)
-  if (!scope) return null
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand/20 bg-brand-subtle px-4 py-2 text-[13px] text-slate-700">
-      <span className="flex items-center gap-2">
-        <AppIcon name="map-pin" size={14} className="text-brand" />
-        <span>
-          You are working in <b className="text-brand">{scope.name}</b>.
-          {!checking && !active && (
-            <span className="text-slate-500">
-              {' '}
-              Branch switching is ready here but not switched on in the system yet, so you still see all branches.
-            </span>
-          )}
-        </span>
-      </span>
-      <Button size="compact-xs" variant="white" onClick={() => branchScope.leave()}>
-        Back to {HEAD_OFFICE}
-      </Button>
     </div>
   )
 }
@@ -605,9 +580,7 @@ export function DashboardHeader({
           </Menu>
         </div>
       </header>
-      {/* a Head Branch user working inside a branch: full width, under the top bar */}
       <div className="relative z-20">
-        <BranchScopeBanner />
         {/* "Switch to <branch>?": one pop-up for every switch button in the app */}
         <SwitchBranchDialog />
       </div>

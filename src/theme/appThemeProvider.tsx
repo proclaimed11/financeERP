@@ -257,6 +257,8 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         defaultRadius: 'md',
         fontFamily: BODY_FONT,
         headings: { fontFamily: HEADING_FONT },
+        // a hand pointer on switches, checkboxes and radios too
+        cursorType: 'pointer',
         components: { Button: outlineLightButtons },
       }),
     [brandShades],

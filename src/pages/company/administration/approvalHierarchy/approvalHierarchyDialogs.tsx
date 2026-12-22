@@ -1,225 +1,161 @@
-import { AppIcon } from '../../../../components/appIcon'
-import { useEffect, useState } from 'react'
-import { Alert, Button, Modal, Select, Text, TextInput } from '@mantine/core'
-import { type ApprovalHierarchy, type ApprovalLevel } from './approvalHierarchyData'
-import { toUser, useApiRoles, useApiUsers } from '../../../../api/users'
+/**
+ * ==========================================================================================
+ *  APPROVAL HIERARCHY DIALOGS: add / edit a level of an approval chain, and confirm a removal
+ * ==========================================================================================
+ *
+ * How it works, start to end (Ctrl+Click a name to jump to its code):
+ * ------------------------------------------------------------------------
+ *   1. {@link LevelDialog}: a level's name, the Head Branch role that approves it, and (money actions) the amount it
+ *      starts from
+ *   2. {@link ConfirmDialog}: "are you sure", with a red button for removals
+ */
 
-/* ---------- new / rename hierarchy ---------- */
+// ==========================================================================================
+//  CODE STARTS HERE
+// ==========================================================================================
 
-type HierarchyDialogProps = {
+import { useState } from 'react'
+import { Button, Modal, NumberInput, Select, Text, TextInput } from '@mantine/core'
+
+// #region Level
+
+/** What the level dialog sends back. */
+export type LevelInput = { levelName: string; requiredRole: string; minAmount: number | null }
+
+/** Add or edit one level. */
+export function LevelDialog({
+  opened,
+  start,
+  roleNames,
+  money,
+  saving = false,
+  note,
+  fixedName,
+  onClose,
+  onSave,
+}: {
   opened: boolean
-  /** null means a new hierarchy is being created */
-  hierarchy: ApprovalHierarchy | null
-  existingNames: string[]
+  /** filled when editing */
+  start?: LevelInput
+  /** the Head Branch roles that can approve */
+  roleNames: string[]
+  /** the action is about money: the level can start from an amount */
+  money: boolean
+  saving?: boolean
+  /** an extra line under the fields (e.g. "this goes to the platform admin for approval") */
+  note?: string
+  /** a fixed level name (the live hierarchy stores only roles): the name field is hidden */
+  fixedName?: string
   onClose: () => void
-  /** may answer a promise (saved on the server); a thrown error is shown under the name */
-  onSubmit: (name: string) => void | Promise<void>
-}
-
-export function HierarchyDialog({ opened, hierarchy, existingNames, onClose, onSubmit }: HierarchyDialogProps) {
-  const editing = hierarchy !== null
-  const [name, setName] = useState('')
-  const [error, setError] = useState<string>()
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (!opened) return
-    setName(hierarchy?.name ?? '')
-    setError(undefined)
-  }, [opened, hierarchy])
-
-  const submit = async () => {
-    if (saving) return
-    const n = name.trim()
-    if (!n) return setError('Enter the hierarchy name')
-    if (existingNames.some((x) => x.toLowerCase() === n.toLowerCase() && x !== hierarchy?.name)) {
-      return setError('This name is already used')
-    }
-    // creating: POST /api/approval-hierarchys (in the page). TODO: PUT /api/approval-hierarchys/{id} when renaming
-    setSaving(true)
-    try {
-      await onSubmit(n)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the hierarchy. Please try again.')
-    } finally {
-      setSaving(false)
-    }
-  }
+  onSave: (input: LevelInput) => void
+}) {
+  const [levelName, setLevelName] = useState(fixedName ?? start?.levelName ?? '')
+  const [role, setRole] = useState<string | null>(start?.requiredRole ?? null)
+  const [minAmount, setMinAmount] = useState<number | ''>(start?.minAmount ?? '')
+  const [tried, setTried] = useState(false)
+  const ready = !!levelName.trim() && !!role
 
   return (
-    <Modal opened={opened} onClose={onClose} title={editing ? 'Rename hierarchy' : 'New hierarchy'} centered>
-      <div className="space-y-4">
-        <TextInput
-          label="Hierarchy name"
-          placeholder="Large loans"
-          size="sm"
-          value={name}
-          onChange={(e) => {
-            setName(e.currentTarget.value)
-            setError(undefined)
-          }}
-          error={error}
-        />
-
-        {!editing && (
-          <Alert color="blue" variant="light" icon={<AppIcon name="info" />}>
-            <Text size="xs">
-              A new hierarchy starts with no levels and is not the default. Add its levels, then make it the default
-              when it is ready.
-            </Text>
-          </Alert>
+    <Modal opened={opened} onClose={onClose} title={<Text fw={600}>{start ? 'Edit level' : 'Add level'}</Text>} centered>
+      <div className="space-y-3">
+        {!fixedName && (
+          <TextInput
+            label="Level name"
+            placeholder="e.g. Manager check"
+            value={levelName}
+            onChange={(e) => setLevelName(e.currentTarget.value)}
+            error={tried && !levelName.trim() ? 'Give the level a name' : null}
+            data-autofocus
+          />
         )}
-
-        <div className="flex justify-end gap-2">
-          <Button size="xs" variant="default" disabled={saving} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button size="xs" leftSection={<AppIcon name="check" />} loading={saving} onClick={() => void submit()}>
-            {editing ? 'Save changes' : 'Create hierarchy'}
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  )
-}
-
-/* ---------- new / edit level ---------- */
-
-export type LevelInput = { levelName: string; requiredRole: string }
-
-type LevelDialogProps = {
-  opened: boolean
-  /** null means a new level is being added */
-  level: ApprovalLevel | null
-  hierarchyName: string
-  /** names of the other levels in the same hierarchy */
-  existingNames: string[]
-  onClose: () => void
-  /** may answer a promise (saved on the server); a thrown error is shown in the dialog */
-  onSubmit: (input: LevelInput) => void | Promise<void>
-}
-
-type Errors = Partial<Record<'name' | 'role' | 'save', string>>
-
-export function LevelDialog({ opened, level, hierarchyName, existingNames, onClose, onSubmit }: LevelDialogProps) {
-  const editing = level !== null
-  const [name, setName] = useState('')
-  const [role, setRole] = useState<string | null>(null)
-  const [errors, setErrors] = useState<Errors>({})
-  const [saving, setSaving] = useState(false)
-
-  // GET /api/roles and /api/users: required_role must match a real Role.name exactly
-  const rolesQuery = useApiRoles()
-  const usersQuery = useApiUsers()
-  const roles = rolesQuery.data ?? []
-  const roleNames = roles.filter((r) => r.isActive).map((r) => r.name)
-  // an edited level keeps its role in the list even if that role is gone
-  const roleOptions = role && !roleNames.includes(role) ? [...roleNames, role] : roleNames
-  const activeUsersWithRole = (r: string) =>
-    (usersQuery.data ?? []).map((u) => toUser(u, roles)).filter((u) => u.role === r && u.active)
-
-  useEffect(() => {
-    if (!opened) return
-    setName(level?.levelName ?? '')
-    setRole(level?.requiredRole ?? null)
-    setErrors({})
-  }, [opened, level])
-
-  const users = role ? activeUsersWithRole(role) : []
-
-  const submit = async () => {
-    if (saving) return
-    const found: Errors = {}
-    const n = name.trim()
-
-    if (!n) found.name = 'Enter the level name'
-    else if (existingNames.some((x) => x.toLowerCase() === n.toLowerCase())) {
-      found.name = 'Another level in this hierarchy already has this name'
-    }
-    if (!role) found.role = 'Select the role that decides this level'
-
-    setErrors(found)
-    if (Object.keys(found).length > 0 || !role) return
-
-    // adding to a saved hierarchy: POST /api/approval-levels (in the page)
-    // TODO: PUT /api/approval-levels/{id} when editing (raw CRUD, there is no workflow endpoint for levels)
-    setSaving(true)
-    try {
-      await onSubmit({ levelName: n, requiredRole: role })
-    } catch (err) {
-      setErrors({ save: err instanceof Error ? err.message : 'Could not save the level. Please try again.' })
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <Modal opened={opened} onClose={onClose} title={editing ? 'Edit level' : 'Add level'} centered>
-      <div className="space-y-4">
-        <Text size="sm">
-          {editing ? 'Change the level in' : 'Add a level to'} <span className="font-medium">{hierarchyName}</span>.
-          {!editing && ' It goes at the end of the chain, you can move it afterwards.'}
-        </Text>
-
-        <TextInput
-          label="Level name"
-          placeholder="Manager"
-          size="sm"
-          value={name}
-          onChange={(e) => {
-            setName(e.currentTarget.value)
-            setErrors((x) => ({ ...x, name: undefined }))
-          }}
-          error={errors.name}
-        />
-
         <Select
-          label="Required role"
-          description="Only a user with this role can decide this level"
-          placeholder={rolesQuery.isPending ? 'Loading roles…' : 'Select role'}
-          disabled={rolesQuery.isPending}
-          nothingFoundMessage="No roles found"
-          size="sm"
-          data={roleOptions}
-          allowDeselect={false}
+          label="Approved by"
+          placeholder="Pick a role"
+          data={roleNames}
           value={role}
-          onChange={(v) => {
-            setRole(v)
-            setErrors((x) => ({ ...x, role: undefined }))
-          }}
-          error={errors.role ?? (rolesQuery.isError ? 'Could not load the roles. Close and try again.' : undefined)}
+          onChange={setRole}
+          searchable
+          nothingFoundMessage="No role matches"
+          error={tried && !role ? 'Pick the role that approves this level' : null}
+          comboboxProps={{ withinPortal: true }}
         />
-
-        {role && !usersQuery.isPending && (
-          <div className="rounded-md bg-gray-50 px-4 py-3 text-sm">
-            {users.length === 0 ? (
-              <span className="text-red-600">
-                No active user has the {role} role. Applications would get stuck at this level.
-              </span>
-            ) : (
-              <span className="text-gray-700">
-                {users.length} active {users.length === 1 ? 'user' : 'users'} can decide this level:{' '}
-                {users.map((u) => u.name).join(', ')}.
-              </span>
-            )}
-          </div>
+        {money && (
+          <NumberInput
+            label="Only from this amount (TZS)"
+            description="Leave empty to ask this level every time"
+            placeholder="e.g. 10,000,000"
+            thousandSeparator=","
+            min={0}
+            value={minAmount}
+            onChange={(v) => setMinAmount(typeof v === 'number' ? v : '')}
+          />
         )}
-
-        {errors.save && (
-          <Alert color="red" variant="light" icon={<AppIcon name="triangle-alert" />}>
-            <Text size="sm">{errors.save}</Text>
-          </Alert>
+        {note && (
+          <Text size="xs" c="dimmed">
+            {note}
+          </Text>
         )}
-
-        <div className="flex justify-end gap-2">
-          <Button size="xs" variant="default" disabled={saving} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button size="xs" leftSection={<AppIcon name="check" />} loading={saving} onClick={() => void submit()}>
-            {editing ? 'Save changes' : 'Add level'}
-          </Button>
-        </div>
+      </div>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="default" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          loading={saving}
+          onClick={() => {
+            setTried(true)
+            if (ready)
+              onSave({
+                levelName: levelName.trim(),
+                requiredRole: role as string,
+                minAmount: minAmount === '' ? null : minAmount,
+              })
+          }}
+        >
+          {start ? 'Save' : 'Add level'}
+        </Button>
       </div>
     </Modal>
   )
 }
+
+// #endregion
+
+// #region Confirm
+
+/** "Are you sure?": the confirm button is red for removals. */
+export function ConfirmDialog({
+  opened,
+  title,
+  message,
+  confirmLabel,
+  danger = false,
+  saving = false,
+  onClose,
+  onConfirm,
+}: {
+  opened: boolean
+  title: string
+  message: string
+  confirmLabel: string
+  danger?: boolean
+  saving?: boolean
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <Modal opened={opened} onClose={onClose} title={<Text fw={600}>{title}</Text>} centered>
+      <Text size="sm">{message}</Text>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="default" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button color={danger ? 'red' : undefined} loading={saving} onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
+// #endregion

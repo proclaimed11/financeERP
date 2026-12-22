@@ -21,6 +21,7 @@
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth/authContext'
 import { RequirePermission } from './pages/auth/requirePermission'
+import { BranchSwitchWatcher } from './components/layout/switchBranchDialog'
 import { ADMIN_ROLE, useRoles } from './pages/company/administration/roles/rolesContext'
 import { useMyCompany } from './api/companies'
 import { Login } from './pages/auth/login'
@@ -168,6 +169,8 @@ function App() {
     <>
     <Preloader />
       {isAuthenticated && <SessionWatcher />}
+      {/* the branch-switch loader with its steps; ends the switch once the new page is shown */}
+      <BranchSwitchWatcher />
       <ErrorBoundary resetKey={pathname}>
       <Routes>
         <Route path="/login" element={<LoginRoute />} />

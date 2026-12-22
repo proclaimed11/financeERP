@@ -15,8 +15,11 @@
  *      ({@link BRANCH_OVERVIEW_PAGE}) is for a branch's Admin only (also a Head Branch Admin switched into a branch)
  *   5. A branch user (role tied to a branch, even a branch Admin) may only VIEW the company-level pages
  *      ({@link COMPANY_LEVEL_PAGES}); changing them is for head office. On Branches they may edit their own branch
- *   6. A Head Branch user working inside a branch ({@link useBranchScope}) is treated like that branch's user
- *   7. The Requests page ({@link REQUESTS_PAGE}): Head Branch Admin / Manager ({@link isRequestDecider}) always;
+ *   6. A Head Branch user switched into a branch ({@link useBranchScope}) is treated like that branch's user, with
+ *      that branch role's permissions (read again after the switch)
+ *   7. Approval Hierarchy ({@link APPROVAL_HIERARCHY_PAGE}): a Company's Head Branch only (an Individual has no internal
+ *      steps; a branch user gets 403); it follows the Company Profile rights, as the backend does
+ *   8. The Requests page ({@link REQUESTS_PAGE}): Head Branch Admin / Manager ({@link isRequestDecider}) always;
  *      a branch user only once they have sent a request ({@link sentBy}), to follow its status
  */
 
@@ -43,6 +46,9 @@ const COMPANY_OVERVIEW_PAGE = 'company-overview'
 /** The Branch Overview page key: a branch's Admin only, about their own branch. */
 const BRANCH_OVERVIEW_PAGE = 'branch-overview'
 
+/** The Approval Hierarchy page key: a Company's Head Branch only, with the Company Profile rights. */
+const APPROVAL_HIERARCHY_PAGE = 'approval-hierarchy'
+
 /** The Requests page key: for those who decide requests, and for branch users who sent one. */
 const REQUESTS_PAGE = 'requests'
 
@@ -58,7 +64,8 @@ export function RolesProvider({ children }: { children: ReactNode }) {
   const currentRole = useMemo(() => (user?.role ? { name: user.role } : null), [user])
 
   // the latest permissions from the server (so a role change shows after a refresh), else the login reply's
-  const { data: fresh } = useMyPermissions(isCompanyUser && user?.role !== ADMIN_ROLE)
+  // an Admin uses the sign-in list, except after a branch switch: then the branch Admin's permissions apply
+  const { data: fresh } = useMyPermissions(isCompanyUser && (user?.role !== ADMIN_ROLE || !!user?.activeBranchId))
   const granted = useMemo(() => new Set(fresh ?? user?.authorities ?? []), [fresh, user])
 
   // only a Company may have branches
@@ -79,6 +86,12 @@ export function RolesProvider({ children }: { children: ReactNode }) {
       if (area === 'platform') return false // not even a company Admin
       if (!area) return true // open to everyone
       if (page === REQUESTS_PAGE) return !individual && (decider || (branchUser && sentOne))
+      if (page === APPROVAL_HIERARCHY_PAGE) {
+        if (individual || branchUser) return false
+        // the backend asks COMPANY_PROFILE:READ to see the chain and COMPANY_PROFILE:UPDATE to change it
+        if (action !== 'view') action = 'edit'
+        page = 'company-profile'
+      }
       if (page === BRANCH_OVERVIEW_PAGE) return !individual && branchUser && currentRole?.name === ADMIN_ROLE
       if (page === COMPANY_OVERVIEW_PAGE) {
         if (individual || branchUser) return false

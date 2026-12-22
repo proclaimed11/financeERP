@@ -22,6 +22,9 @@
  *  12. {@link useSubscriptionCosts} / {@link useSubscriptionCostMutations}: each plan's prices and user limit
  *  13. {@link useChangeRequestCertificate}: the NEW certificate attached to a change request, to check it before
  *      approving (404 = no file attached)
+ *  14. {@link stageRole} / {@link isMyStep}: which role a company approval step belongs to. The backend names steps by
+ *      position (MANAGER = step 1, ADMIN = step 2), so the role comes from the company's chain: with ["Admin"],
+ *      step 1 belongs to the Admin
  */
 
 // ==========================================================================================
@@ -93,6 +96,32 @@ export type ChangeRequest = z.infer<typeof changeRequestSchema>
 
 /** True for a request to switch the account off (older requests still carry the old name ACCOUNT_DELETION). */
 export const isDeactivation = (type?: string | null) => type === 'ACCOUNT_DEACTIVATION' || type === 'ACCOUNT_DELETION'
+
+// #endregion
+
+// #region Approval steps
+
+/** The chain a company uses until it sets its own (the backend default). */
+export const DEFAULT_CHAIN = ['Manager', 'Admin']
+
+/** The role a company step belongs to (MANAGER = step 1, ADMIN = step 2 of the chain); null = the platform admin. */
+export function stageRole(r: ChangeRequest, chain?: string[] | null, stage = r.approvalStage): string | null {
+  const s = (stage ?? 'PLATFORM').toUpperCase()
+  if (s === 'PLATFORM') return null
+  if (r.changeType === 'ROLE_UPDATE') return 'Admin'
+  const i = s === 'MANAGER' ? 0 : 1
+  return (chain ?? DEFAULT_CHAIN)[i] ?? DEFAULT_CHAIN[i]
+}
+
+/** True when the request waits for a step held by this Head Branch user's role. */
+export function isMyStep(
+  r: ChangeRequest,
+  chain: string[] | null | undefined,
+  user: { role?: string | null; branchId?: string | null } | null | undefined,
+): boolean {
+  const role = stageRole(r, chain)
+  return !!role && !!user && !user.branchId && (user.role ?? '').trim().toLowerCase() === role.trim().toLowerCase()
+}
 
 // #endregion
 

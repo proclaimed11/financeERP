@@ -24,6 +24,9 @@
  *  12. {@link useCompanyProfileMutations}.requestDeactivate asks to switch the account off (never deleted; the platform
  *      admin can switch it back on); for a Company it is approved inside the company first (Manager, then Admin:
  *      .review), then by the platform admin
+ *  13. {@link useCompanyProfileMutations}.setApprovalChain asks to change that internal chain (up to 2 Head Branch role
+ *      names, in order: step 1 = MANAGER stage, step 2 = ADMIN stage); it applies after the platform admin approves.
+ *      The chain in force is on the profile ({@link CompanyProfile} approvalHierarchy)
  */
 
 // ==========================================================================================
@@ -84,6 +87,8 @@ export const companyProfileSchema = z.object({
   approvalStatus: z.string().nullish(),
   approvalRejectionReason: z.string().nullish(),
   registrationCertificatePath: z.string().nullish(),
+  /** the internal approval chain in force, in order (role names); [] = straight to the platform admin */
+  approvalHierarchy: z.array(z.string()).nullish(),
   emailVerifiedAt: z.string().nullish(),
   createdAt: z.string().nullish(),
 })
@@ -255,7 +260,18 @@ export function useCompanyProfileMutations() {
     onSuccess: () => void refresh(),
   })
 
-  return { update, upload, changeType, requestEmail, verifyEmail, requestDeactivate, review }
+  // asks to change the internal approval chain (PUT /profile/approval-hierarchy); applies after platform approval
+  const setApprovalChain = useMutation({
+    mutationFn: (roles: string[]) =>
+      api<ChangeRequest>('/api/v1/companies/profile/approval-hierarchy', {
+        method: 'PUT',
+        body: { roles },
+        schema: changeRequestSchema,
+      }),
+    onSuccess: () => void refresh(),
+  })
+
+  return { update, upload, changeType, requestEmail, verifyEmail, requestDeactivate, review, setApprovalChain }
 }
 
 // #endregion

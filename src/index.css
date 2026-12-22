@@ -8,6 +8,21 @@ html {
   font-variant-numeric: tabular-nums;
 }
 
+/* a hand pointer on everything clickable: buttons, tabs, menu items, links (Tailwind's reset leaves a plain arrow) */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  [role='menuitem'],
+  [role='option'],
+  a[href],
+  summary,
+  label[for],
+  select {
+    cursor: pointer;
+  }
+}
+
 @theme {
   --font-sans: 'Source Sans 3 Variable', sans-serif;
   --font-heading: 'Source Sans 3 Variable', sans-serif;

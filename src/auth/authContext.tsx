@@ -14,14 +14,17 @@
  *      list opening ({@link probePlatformAdmin}), and the name / role found by email in the users list
  *      ({@link loadProfile}); the email is shown as the name when neither is allowed
  *   5. logout: tells the server, then clears everything; logoutAll does the same for every device
- *   6. {@link useAuth}: how pages read all of this
+ *   6. switchBranch: a Head Branch user switches the session into a branch (or back with null); the user's branch
+ *      fields are read again and every screen's data and permissions reload for that branch. Other open tabs share
+ *      the same server session, so they follow too: they hear the saved user change and reload ({@link sameBranch})
+ *   7. {@link useAuth}: how pages read all of this
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { setUnauthorizedHandler } from '../api/client'
 import { tokenStore } from '../api/token'
@@ -32,6 +35,7 @@ import {
   logoutRequest,
   meRequest,
   myBranchRequest,
+  switchBranchRequest,
   verifyTwoFactorRequest,
   type MeResponse,
 } from '../api/auth'
@@ -71,9 +75,12 @@ export type AuthUser = {
   role: string | null
   /** the user's company name (from /auth/me), shown in the top bar; empty when not known */
   companyName: string
-  /** the branch the user works in (from /auth/me); null = head office, who sees every branch */
+  /** the branch the user works in now (their own, or the one they switched into); null = head office, every branch */
   branchId: string | null
   branchName: string | null
+  /** the branch a Head Branch user switched into; null when not switched (their branchId is then their own) */
+  activeBranchId: string | null
+  activeBranchName: string | null
   /** sample-page permissions; empty for now (real permissions are mapped in a later step) */
   permissions: Permission[]
   /** the real "PAGE:ACTION" permissions from the login reply */
@@ -98,6 +105,9 @@ type AuthContextValue = {
   logout: () => void
   /** signs out on every device; fails (and keeps this session) when the server could not do it */
   logoutAll: () => Promise<void>
+  /** switches into a branch (Head Branch users), or back to Head Branch with null; fails with the server's message.
+   *  onStep says when it moves on: "profile" (reading the user's branch and role), "data" (reloading every screen) */
+  switchBranch: (branchId: string | null, onStep?: (step: 'profile' | 'data') => void) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -127,6 +137,8 @@ function loadUser(): AuthUser | null {
       companyName: saved.companyName ?? '',
       branchId: saved.branchId ?? null,
       branchName: saved.branchName ?? null,
+      activeBranchId: saved.activeBranchId ?? null,
+      activeBranchName: saved.activeBranchName ?? null,
       permissions: [],
       authorities: saved.authorities,
       isPlatformAdmin: saved.isPlatformAdmin ?? false,
@@ -136,6 +148,10 @@ function loadUser(): AuthUser | null {
     return null
   }
 }
+
+/** True when two saved users are in the same branch (own or switched). */
+const sameBranch = (a: AuthUser | null, b: AuthUser | null) =>
+  a?.branchId === b?.branchId && a?.activeBranchId === b?.activeBranchId
 
 /** Saves the user in the browser so a refresh keeps the session. */
 const storeUser = (u: AuthUser) => localStorage.setItem(USER_KEY, JSON.stringify(u))
@@ -184,7 +200,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       // the branch comes from GET /users/me; when that fails the user is treated as head office
       const [me, branch] = await Promise.all([meRequest(), myBranchRequest().catch(() => null)])
-      return { ...me, branchId: branch?.branchId ?? null, branchName: branch?.branchName ?? null }
+      return {
+        ...me,
+        branchId: branch?.branchId ?? null,
+        branchName: branch?.branchName ?? null,
+        activeBranchId: branch?.activeBranchId ?? null,
+        activeBranchName: branch?.activeBranchName ?? null,
+      }
     } catch {
       return null
     }
@@ -206,6 +228,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       companyName: me.companyBusinessName ?? current.companyName,
       branchId: me.branchId ?? null,
       branchName: me.branchId ? (me.branchName ?? me.branchId) : null,
+      activeBranchId: me.activeBranchId ?? null,
+      activeBranchName: me.activeBranchId ? (me.activeBranchName ?? me.activeBranchId) : null,
       isPlatformAdmin,
       twoFactor: me.twoFaEnabled ?? current.twoFactor,
     })
@@ -241,6 +265,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return false
     }
   }
+
+  // the user shown in this tab, for the listener below
+  const shown = useRef(user)
+  useEffect(() => {
+    shown.current = user
+  }, [user])
+
+  // another tab switched branch (the server session is shared): show the same branch here and reload its data
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== USER_KEY) return
+      const next = loadUser()
+      const prev = shown.current
+      if (!next || !prev || next.email !== prev.email || sameBranch(prev, next)) return
+      setUser(next)
+      void queryClient.resetQueries()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   // after a refresh, read the details again; this also finds out early when the token is no longer valid
   useEffect(() => {
@@ -284,6 +328,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       companyName: '',
       branchId: null,
       branchName: null,
+      activeBranchId: null,
+      activeBranchName: null,
       permissions: [],
       authorities,
       isPlatformAdmin,
@@ -323,6 +369,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clear()
   }
 
+  /** Switches the session into a branch (or back with null), reads the user's branch again, and reloads every screen. */
+  const switchBranch = async (branchId: string | null, onStep?: (step: 'profile' | 'data') => void) => {
+    const current = loadUser()
+    const res = await switchBranchRequest(branchId)
+    onStep?.('profile')
+    const me = current ? await fetchMe() : null
+    if (me && current) applyMe(me, current.email)
+    else if (current) {
+      // the details could not be read again: use the switch reply
+      saveUser({
+        ...current,
+        branchId: res.branchId ?? null,
+        branchName: res.branchId ? (res.branchName ?? res.branchId) : null,
+        activeBranchId: res.activeBranchId ?? null,
+        activeBranchName: res.activeBranchId ? (res.activeBranchName ?? res.activeBranchId) : null,
+      })
+    }
+    // the old branch's data and permissions must not show: drop them and load the new ones
+    onStep?.('data')
+    await queryClient.resetQueries()
+  }
+
   /** Asks the server to end every session of this user, then forgets this one too. */
   const logoutAll = async () => {
     await logoutAllRequest()
@@ -331,7 +399,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ isAuthenticated: !!token && !!user, user, login, verifyTwoFactor, markTwoFactor, logout, logoutAll }}
+      value={{ isAuthenticated: !!token && !!user, user, login, verifyTwoFactor, markTwoFactor, logout, logoutAll, switchBranch }}
     >
       {children}
     </AuthContext.Provider>

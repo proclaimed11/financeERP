@@ -1,110 +1,277 @@
 /**
  * ==========================================================================================
- *  APPROVAL HIERARCHY: the chains of roles that must approve a request, level by level
+ *  APPROVAL HIERARCHY: which actions need approval and who approves them, module → section → action
  * ==========================================================================================
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link ApprovalHierarchyPage}: loads the hierarchies and their levels
- *   2. The hierarchies card lists them with the key figures (levels without an approver, approvers available)
- *   3. Picking one shows its chain; levels can be added, edited, ordered or removed in the dialogs
+ *   1. {@link ApprovalHierarchyPage}: a Company's Head Branch only (rolesProvider.tsx). Two tabs ({@link SCOPES}):
+ *      "Company only" first (private matters, the company's last level decides), then "Platform approval" (company
+ *      account matters, the platform admin approves last)
+ *   2. {@link ActionTree}: on the left, the tab's modules → sections → actions from {@link APPROVAL_CATALOG}
+ *      (e.g. Accounting & Finance → Invoices → Create / Approve / Delete), each with its status (levels or
+ *      "No approval"); search and fold a module when the list is long
+ *   3. On the right, the picked action: "Needs approval" on or off, the path ({@link PathLine}) and its levels, which
+ *      can be added, edited, moved, skipped and removed ({@link LevelDialog} / {@link ConfirmDialog})
+ *   4. {@link liveLevels}: Account deactivation is LIVE: its levels are the company profile's approvalHierarchy (up to 2
+ *      roles); every change goes with PUT /companies/profile/approval-hierarchy and applies only after the platform
+ *      admin approves ({@link proposedChain} shows a change waiting). Company details change is fixed: straight to the
+ *      platform admin
+ *   5. Every other action is SAMPLE data ({@link SAMPLE_FLOWS}), kept in this browser tab until the backend exists
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
-import { AppIcon } from '../../../../components/appIcon'
-import { Fragment, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Fragment, useMemo, useState } from 'react'
 import dayjs from 'dayjs'
-import { ActionIcon, Alert, Badge, Button, Menu, Skeleton, Text } from '@mantine/core'
-import {
-  createHierarchy as createServerHierarchy,
-  createLevel as createServerLevel,
-  deleteHierarchy,
-  deleteLevel,
-  setLevelActive,
-  swapLevels,
-  setDefaultHierarchy,
-  updateHierarchy,
-  useServerHierarchies,
-  useServerLevels,
-} from '../../../../api/approvalHierarchy'
+import { ActionIcon, Alert, Badge, Button, Menu, Switch, Text, TextInput } from '@mantine/core'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
-import { TableTotals, type TableTotal } from '../../../../components/tableTotals'
-import { ContractConfirmDialog } from '../../loans/contractDialogs'
-import { HierarchyDialog, LevelDialog, type LevelInput } from './approvalHierarchyDialogs'
-import {
-  SAMPLE_HIERARCHIES,
-  SAMPLE_LEVELS,
-  activeUsersWithRole,
-  type ApprovalHierarchy,
-  type ApprovalLevel,
-} from './approvalHierarchyData'
+import { PageState } from '../../../../components/pageState'
+import { TableTotals } from '../../../../components/tableTotals'
+import { CustomTabs } from '../../../../components/customTabs'
+import { AppIcon } from '../../../../components/appIcon'
+import { ArrowTip } from '../../../../components/statsWidgets'
+import { useCompanyProfileMutations, useMyChangeRequests, useMyCompany } from '../../../../api/companies'
+import { useCompanyRoles } from '../../../../api/users'
+import type { ChangeRequest } from '../../../../api/platform'
+import { formatTzs } from '../../../../utils/format'
+import { notifyError, notifySuccess } from '../../../../utils/notify'
 import { usePageAccess } from '../../../auth/usePageAccess'
+import { ConfirmDialog, LevelDialog, type LevelInput } from './approvalHierarchyDialogs'
+import {
+  APPROVAL_CATALOG,
+  CATALOG_ENTRIES,
+  LIVE_KEY,
+  LIVE_MAX_LEVELS,
+  SAMPLE_FLOWS,
+  type ApprovalFlow,
+  type ApprovalLevel,
+  type ApprovalScope,
+  type CatalogEntry,
+} from './approvalHierarchyData'
 
+// #region Helpers
+
+/** The white card every block sits in. */
 const CARD = 'rounded-md bg-white shadow-card'
 
-type Notice = { text: string; color: 'green' | 'blue' | 'red' } | null
+/** The search box shows once a tab has more actions than this. */
+const SEARCH_FROM = 8
 
-type DialogState =
-  | {
-      kind:
-        | 'hierarchy-create'
-        | 'hierarchy-rename'
-        | 'hierarchy-delete'
-        | 'hierarchy-default'
-        | 'level-create'
-    }
-  | { kind: 'level-edit' | 'level-delete'; id: number }
-  | null
+/** The page's two tabs, by who approves last (Company only first). */
+const SCOPES: Record<ApprovalScope, { label: string; icon: string }> = {
+  company: { label: 'Company only', icon: 'building-2' },
+  platform: { label: 'Platform approval', icon: 'lock-keyhole' },
+}
 
-// #region Small pieces
+/** Which dialog is open. */
+type DialogState = { kind: 'level-create' } | { kind: 'level-edit' | 'level-delete'; id: string } | null
 
+/** No approval: the action happens straight away. */
+const NO_FLOW: ApprovalFlow = { needsApproval: false, levels: [] }
+
+/** The role names a live chain-change request asks for ({"roles": [...]} or a plain list). */
+function proposedChain(r: ChangeRequest): string[] {
+  try {
+    const p = JSON.parse(r.payload ?? '[]') as unknown
+    const list = Array.isArray(p) ? p : ((p as { roles?: unknown })?.roles ?? [])
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** The live Account deactivation levels, built from the profile's role list. */
+function liveLevels(roles: string[]): ApprovalLevel[] {
+  return roles.map((role, i) => ({
+    id: `${LIVE_KEY}-${i}`,
+    levelNo: i + 1,
+    levelName: `Step ${i + 1}`,
+    requiredRole: role,
+    isActive: true,
+    minAmount: null,
+  }))
+}
+
+/** An action's full name, e.g. "Invoices · Approve". */
+const nameOf = (e: CatalogEntry) => `${e.section.label} · ${e.op.label}`
+
+/** A small uppercase title inside a card. */
 function SectionTitle({ children }: { children: string }) {
   return (
-    <Text size="sm" fw={600} mb={4}>
+    <Text size="11px" fw={600} tt="uppercase" c="dimmed" className="tracking-[0.06em]">
       {children}
     </Text>
   )
 }
 
-// approval_hierarchy id 1 is the System Hierarchy (Admin approves only). There is no column for it,
-// so this page treats it as read-only by its id; the API itself does not block changes to it
-const SYSTEM_HIERARCHY_SERVER_ID = 1
-const isSystem = (h: { id: number }) => h.id === -SYSTEM_HIERARCHY_SERVER_ID
-
-function HierarchyBadges({ h }: { h: ApprovalHierarchy }) {
-  return (
-    <>
-      {isSystem(h) && (
-        <Badge variant="light" color="dark" radius="sm" size="sm" leftSection={<AppIcon name="lock-keyhole" size={11} />}>
-          System
-        </Badge>
-      )}
-      {/* negative id = a real row from approval_hierarchy, the others are still samples */}
-      {h.id < 0 && (
-        <Badge variant="light" color="teal" radius="sm" size="sm">
-          Saved
-        </Badge>
-      )}
-      {/* is_default = the hierarchy in use; the System Hierarchy is the fallback when no other is chosen */}
-      {h.isDefault ? (
-        <Badge variant="light" color="brand" radius="sm" size="sm">
-          {isSystem(h) ? 'System default · In use' : 'Organization default · In use'}
-        </Badge>
-      ) : (
-        isSystem(h) && (
-          <Badge variant="light" color="gray" radius="sm" size="sm">
-            Fallback · Not in use
-          </Badge>
-        )
-      )}
-      <Badge variant="light" color={h.isActive ? 'green' : 'gray'} radius="sm" size="sm">
-        {h.isActive ? 'Active' : 'Inactive'}
+/** Live (runs today), Fixed (cannot be changed) or Sample (shown until the backend exists). */
+function KindBadge({ e }: { e: CatalogEntry }) {
+  if (!e.op.live)
+    return (
+      <Badge variant="light" color="orange" radius="sm" size="sm" tt="none">
+        Sample
       </Badge>
-    </>
+    )
+  if (!e.op.editable)
+    return (
+      <Badge variant="outline" color="gray" radius="sm" size="sm" tt="none">
+        Fixed
+      </Badge>
+    )
+  return (
+    <Badge variant="light" color="green" radius="sm" size="sm" tt="none">
+      Live
+    </Badge>
+  )
+}
+
+/** The chain as a request travels it: Requested → each level → (Platform admin) → Approved. */
+function PathLine({ levels, platform }: { levels: ApprovalLevel[]; platform: boolean }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Badge variant="outline" color="gray" radius="sm" size="md" tt="none">
+        Requested
+      </Badge>
+      {levels.map((l) => (
+        <Fragment key={l.id}>
+          <AppIcon name="chevron-right" className="text-gray-400" />
+          <Badge variant="light" color="brand" radius="sm" size="md" tt="none">
+            {l.levelName} · {l.requiredRole}
+            {l.minAmount ? ` · from ${formatTzs(l.minAmount)}` : ''}
+          </Badge>
+        </Fragment>
+      ))}
+      {platform && (
+        <>
+          <AppIcon name="chevron-right" className="text-gray-400" />
+          <Badge
+            variant="outline"
+            color="gray"
+            radius="sm"
+            size="md"
+            tt="none"
+            leftSection={<AppIcon name="lock-keyhole" size={12} />}
+          >
+            Platform admin
+          </Badge>
+        </>
+      )}
+      <AppIcon name="chevron-right" className="text-gray-400" />
+      <Badge variant="filled" color="green" radius="sm" size="md" tt="none">
+        Approved
+      </Badge>
+    </div>
+  )
+}
+
+/** The tab's modules → sections → actions, each action with its status; a module folds open or shut. */
+function ActionTree({
+  entries,
+  selectedKey,
+  statusOf,
+  search,
+  onPick,
+}: {
+  entries: CatalogEntry[]
+  selectedKey: string
+  statusOf: (e: CatalogEntry) => { text: string; on: boolean }
+  search: string
+  onPick: (key: string) => void
+}) {
+  const [folded, setFolded] = useState<string[]>([])
+  const modules = APPROVAL_CATALOG.filter((m) => entries.some((e) => e.module.key === m.key))
+  if (modules.length === 0)
+    return (
+      <Text size="sm" c="dimmed" ta="center" py="md">
+        {search.trim() ? `No action matches "${search}"` : 'No action here yet.'}
+      </Text>
+    )
+  return (
+    <div className="space-y-3">
+      {modules.map((m) => {
+        // while searching, every module stays open
+        const open = !!search.trim() || !folded.includes(m.key)
+        const mine = entries.filter((e) => e.module.key === m.key)
+        const sections = m.sections.filter((s) => mine.some((e) => e.section.key === s.key))
+        return (
+          <div key={m.key} className="overflow-hidden rounded-md border border-gray-200">
+            {/* the module */}
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setFolded((f) => (f.includes(m.key) ? f.filter((k) => k !== m.key) : [...f, m.key]))}
+              className={`flex w-full items-center gap-2 bg-gray-50 px-3 py-2.5 text-left hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-300 ${
+                open ? 'border-b border-gray-200' : ''
+              }`}
+            >
+              <AppIcon name={m.icon} size={15} className="shrink-0 text-gray-600" />
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-800">{m.label}</span>
+              {m.planned && (
+                <Badge variant="outline" color="gray" radius="sm" size="xs" tt="none">
+                  Planned
+                </Badge>
+              )}
+              <AppIcon
+                name="chevron-down"
+                size={14}
+                className={`shrink-0 text-gray-400 transition-transform ${open ? '' : '-rotate-90'}`}
+              />
+            </button>
+            {open && (
+              <div className="divide-y divide-gray-100">
+                {sections.map((s) => {
+                  const actions = mine.filter((e) => e.section.key === s.key)
+                  return (
+                    <div key={s.key} className="px-3 py-2.5">
+                      {/* the section */}
+                      <div className="flex items-center gap-2">
+                        <AppIcon name={s.icon} size={14} className="shrink-0 text-gray-500" />
+                        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-700">{s.label}</span>
+                        <span className="shrink-0 text-[11px] text-gray-400">
+                          {actions.length} {actions.length === 1 ? 'action' : 'actions'}
+                        </span>
+                      </div>
+                      {/* its actions, each behind an arrow */}
+                      <ul className="mt-1.5 space-y-0.5 pl-3">
+                        {actions.map((e) => {
+                          const st = statusOf(e)
+                          const active = e.op.key === selectedKey
+                          return (
+                            <li key={e.op.key}>
+                              <button
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => onPick(e.op.key)}
+                                className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 ${
+                                  active ? 'bg-gray-50 font-semibold text-brand' : 'text-gray-800'
+                                }`}
+                              >
+                                <ArrowTip right className={`shrink-0 ${active ? 'text-brand' : 'text-gray-500'}`} />
+                                <span className="min-w-0 flex-1 truncate">{e.op.label}</span>
+                                {st.on ? (
+                                  <Badge variant="light" color="brand" radius="sm" size="xs" tt="none" className="shrink-0">
+                                    {st.text}
+                                  </Badge>
+                                ) : (
+                                  <span className="shrink-0 text-[11px] text-gray-400">{st.text}</span>
+                                )}
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -112,771 +279,435 @@ function HierarchyBadges({ h }: { h: ApprovalHierarchy }) {
 
 // #region Page
 
+/** The Approval Hierarchy page. */
 export function ApprovalHierarchyPage() {
-  const navigate = useNavigate()
+  const companyQuery = useMyCompany()
+  const { data: requests = [] } = useMyChangeRequests()
+  const { data: roles = [], isLoading: rolesLoading } = useCompanyRoles()
+  const { setApprovalChain } = useCompanyProfileMutations()
+  const { canEdit, canDelete } = usePageAccess('administration', 'approval-hierarchy')
 
-  // UI only: changes made in this session, nothing is saved yet
-  const [sampleHierarchies, setHierarchies] = useState<ApprovalHierarchy[]>(SAMPLE_HIERARCHIES)
-  // real rows from approval_hierarchy, listed after the samples. Their local id is the server id made
-  // negative, so they never share an id (or the sample levels) with a sample hierarchy
-  const serverHierarchiesQuery = useServerHierarchies()
-  const serverHierarchies = serverHierarchiesQuery.data
-  const hierarchies: ApprovalHierarchy[] = useMemo(
-    () =>
-      [
-        ...sampleHierarchies,
-        ...(serverHierarchies ?? []).map((h) => ({
-          id: -h.id,
-          name: h.name,
-          isDefault: h.isDefault,
-          isActive: h.isActive,
-          created: h.createdAt ? h.createdAt.slice(0, 10) : '',
-        })),
-      ].sort((a, b) => Number(isSystem(b)) - Number(isSystem(a))), // the System Hierarchy is listed first
-    [sampleHierarchies, serverHierarchies],
+  // SAMPLE ONLY: the company-only chains, kept in this browser tab
+  const [flows, setFlows] = useState<Record<string, ApprovalFlow>>(SAMPLE_FLOWS)
+  const [scope, setScope] = useState<ApprovalScope>('company')
+  // the first action of the first tab
+  const [selectedKey, setSelectedKey] = useState(
+    () => CATALOG_ENTRIES.find((e) => e.module.scope === 'company')?.op.key ?? LIVE_KEY,
   )
-  const [sampleLevels, setLevels] = useState<ApprovalLevel[]>(SAMPLE_LEVELS)
-  // the real levels of every saved hierarchy, with negative ids like the hierarchies above
-  const serverLevels = useServerLevels((serverHierarchiesQuery.data ?? []).map((h) => h.id))
-  // kept stable so an open level dialog is not reset on every render
-  const levels: ApprovalLevel[] = useMemo(
-    () => [...sampleLevels, ...serverLevels.map((l) => ({ ...l, id: -l.id, hierarchyId: -l.hierarchyId }))],
-    [sampleLevels, serverLevels],
-  )
-  // 0 = nothing picked yet, the default hierarchy is shown
-  const [selectedId, setSelectedId] = useState<number>(0)
   const [dialog, setDialog] = useState<DialogState>(null)
-  const [notice, setNotice] = useState<Notice>(null)
-  const { canCreate, canEdit, canDelete } = usePageAccess('administration', 'approval-hierarchy')
-  const locked = !canEdit
+  const [search, setSearch] = useState('')
 
-  // success banners fade away on their own
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(null), 9000)
-    return () => clearTimeout(t)
-  }, [notice])
+  const live = useMemo(() => liveLevels(companyQuery.data?.approvalHierarchy ?? []), [companyQuery.data])
+  // a live chain change sent and not decided yet: the deactivation chain waits for the platform admin
+  const waiting = requests.find((r) => r.changeType === 'APPROVAL_HIERARCHY' && r.status === 'PENDING')
+  // the company's Head Branch roles (custom ones included)
+  const roleNames = useMemo(
+    () => [...new Set(roles.filter((r) => !r.branchId).map((r) => r.roleName))].sort((a, b) => a.localeCompare(b)),
+    [roles],
+  )
 
-  const levelsOf = (id: number) => levels.filter((l) => l.hierarchyId === id).sort((a, b) => a.levelNo - b.levelNo)
+  /** An action's chain: live from the profile, fixed, or the sample. */
+  const flowOf = (key: string): ApprovalFlow =>
+    key === LIVE_KEY
+      ? { needsApproval: true, levels: live }
+      : key === 'PROFILE_UPDATE'
+        ? { needsApproval: true, levels: [] }
+        : (flows[key] ?? NO_FLOW)
 
-  const defaultHierarchy = hierarchies.find((h) => h.isDefault)
-  // a blank stand-in while the list loads or is empty (the section below is not shown then)
-  const selected: ApprovalHierarchy = hierarchies.find((h) => h.id === selectedId) ??
-    defaultHierarchy ??
-    hierarchies[0] ?? { id: 0, name: '', isDefault: false, isActive: false, created: '' }
-  const current = levelsOf(selected.id)
-  const chain = current.filter((l) => l.isActive)
-
-  // what the loan applications really go through
-  const defaultChain = defaultHierarchy ? levelsOf(defaultHierarchy.id).filter((l) => l.isActive) : []
-  const uncovered = defaultChain.filter((l) => activeUsersWithRole(l.requiredRole).length === 0)
-  const approvers = new Set(defaultChain.flatMap((l) => activeUsersWithRole(l.requiredRole).map((u) => u.id))).size
-
-  // here `color` is the icon color
-  // the key figures inside the hierarchies card (they replace the stat cards)
-  const totals: TableTotal[] = [
-    { label: 'Levels without approver', value: uncovered.length, tone: 'bad' },
-    { label: 'Approvers available', value: approvers, tone: 'good' },
-  ]
-
-  // our own rules, the API does not enforce them
-  const defaultBlock = !selected.isActive
-    ? 'Activate this hierarchy first.'
-    : chain.length === 0
-      ? 'Add at least one active level first.'
-      : null
-
-  const deleteBlock = isSystem(selected) ? 'The System Hierarchy cannot be deleted.' : null
-
-  // the default hierarchy always needs a level that decides
-  const levelBlock = (l: ApprovalLevel): string | null =>
-    selected.isDefault && l.isActive && chain.length <= 1
-      ? 'The default hierarchy needs at least one active level.'
-      : null
-
-  const dialogLevel = dialog && 'id' in dialog ? levels.find((l) => l.id === dialog.id) : undefined
-
-  // on-screen changes are for the sample hierarchies only; on a saved one, only adding a level is connected so far
-  const saveLevels = (next: ApprovalLevel[]) => {
-    if (isSystem(selected)) {
-      setNotice({ color: 'blue', text: 'The System Hierarchy is read-only. Nothing was changed.' })
-      setDialog(null)
-      return false
-    }
-    if (selected.id < 0) {
-      setNotice({ color: 'blue', text: 'Only adding levels is connected for saved hierarchies so far.' })
-      setDialog(null)
-      return false
-    }
-    setLevels((all) => [...all.filter((l) => l.hierarchyId !== selected.id), ...next])
-    return true
+  /** The short status beside an action in the tree. */
+  const statusOf = (e: CatalogEntry) => {
+    if (!e.op.editable) return { text: 'Platform only', on: true }
+    const f = flowOf(e.op.key)
+    if (!f.needsApproval) return { text: 'No approval', on: false }
+    const n = f.levels.filter((l) => l.isActive).length
+    if (n === 0) return { text: e.module.scope === 'platform' ? 'Platform only' : 'No levels', on: e.module.scope === 'platform' }
+    return { text: `${n} ${n === 1 ? 'level' : 'levels'}`, on: true }
   }
 
+  const inScope = CATALOG_ENTRIES.filter((e) => e.module.scope === scope)
+  const q = search.trim().toLowerCase()
+  const shown = q
+    ? inScope.filter((e) => `${e.module.label} ${e.section.label} ${e.op.label}`.toLowerCase().includes(q))
+    : inScope
+  const selected = inScope.find((e) => e.op.key === selectedKey) ?? inScope[0]
+  const flow = flowOf(selected.op.key)
+  const current = [...flow.levels].sort((a, b) => a.levelNo - b.levelNo)
+  const chain = current.filter((l) => l.isActive)
+  const platform = selected.module.scope === 'platform'
+  const isLive = selected.op.key === LIVE_KEY
+  const editing = dialog && 'id' in dialog ? current.find((l) => l.id === dialog.id) : undefined
+  const needing = inScope.filter((e) => flowOf(e.op.key).needsApproval).length
+  // the role list for a level: the company's roles, plus a sample role that is not one of them yet
+  const levelRoles = editing && !roleNames.includes(editing.requiredRole) ? [...roleNames, editing.requiredRole] : roleNames
+
+  // the live chain is locked while a change waits, and has at most 2 levels
+  const liveLocked = isLive && !!waiting
+  const addBlock = !selected.op.editable
+    ? 'The system does not support company steps for this action yet.'
+    : liveLocked
+      ? 'A change is waiting for the platform admin.'
+      : isLive && current.length >= LIVE_MAX_LEVELS
+        ? `Account deactivation allows at most ${LIVE_MAX_LEVELS} levels.`
+        : null
+
+  /** Sends the live chain (role names in order) for platform approval, then a toast. */
+  const sendLive = async (nextRoles: string[]) => {
+    try {
+      await setApprovalChain.mutateAsync(nextRoles)
+      notifySuccess('Sent to the platform admin. The new chain applies once they approve it.')
+      setDialog(null)
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'The change could not be sent.')
+    }
+  }
+
+  /** Changes a sample action's chain. */
+  const setSample = (key: string, change: (f: ApprovalFlow) => ApprovalFlow) =>
+    setFlows((all) => ({ ...all, [key]: change(all[key] ?? NO_FLOW) }))
+
+  /** Puts levels back in 1, 2, 3 order. */
   const renumber = (list: ApprovalLevel[]) => list.map((l, i) => ({ ...l, levelNo: i + 1 }))
 
-  /* ---------- hierarchy actions ---------- */
-
-  // POST /api/approval-hierarchys; an error is thrown back to the dialog and shown there
-  const createHierarchy = async (name: string) => {
-    const created = await createServerHierarchy(name)
-    await serverHierarchiesQuery.refetch()
-    if (created.id > 0) setSelectedId(-created.id)
-    setNotice({ color: 'green', text: `Hierarchy ${name} was saved. Add its levels next.` })
-    setDialog(null)
+  /** Switches "Needs approval" on or off for a sample action. */
+  const toggleApproval = (on: boolean) => {
+    setSample(selected.op.key, (f) => ({ ...f, needsApproval: on }))
+    notifySuccess(on ? `${nameOf(selected)} now needs approval.` : `${nameOf(selected)} no longer needs approval.`)
   }
 
-  // the System Hierarchy cannot be renamed, deactivated or deleted
-  const readOnly = () => {
-    if (!isSystem(selected)) return false
-    setNotice({ color: 'blue', text: 'The System Hierarchy is read-only. Nothing was changed.' })
-    setDialog(null)
-    return true
-  }
-
-  // when the hierarchy in use is deactivated or deleted, the System Hierarchy takes over first,
-  // so loans are never left without a default
-  const fallBackToSystem = () => setDefaultHierarchy(SYSTEM_HIERARCHY_SERVER_ID, serverHierarchies ?? [])
-
-  // PUT /api/approval-hierarchys/{id} { name }; an error is shown in the dialog
-  const renameHierarchy = async (name: string) => {
-    if (readOnly()) return
-    if (selected.id >= 0) {
-      setHierarchies((list) => list.map((h) => (h.id === selected.id ? { ...h, name } : h)))
-    } else {
-      await updateHierarchy(-selected.id, { name })
-    }
-    setNotice({ color: 'green', text: `The hierarchy was renamed to ${name}.` })
-    setDialog(null)
-  }
-
-  // PUT /api/approval-hierarchys/{id}: is_default = true on the chosen one, false on all the others.
-  // Allowed on the System Hierarchy too: choosing it as the fallback does not change its contents
-  const [switching, setSwitching] = useState(false)
-  const makeDefault = async () => {
-    setDialog(null)
-    if (defaultBlock || switching) return
-    if (selected.id >= 0) {
-      setHierarchies((list) => list.map((h) => ({ ...h, isDefault: h.id === selected.id })))
-      return
-    }
-    const target = selected
-    const levelCount = chain.length
-    setSwitching(true)
-    try {
-      await setDefaultHierarchy(-target.id, serverHierarchies ?? [])
-      setNotice({
-        color: 'green',
-        text: isSystem(target)
-          ? `Back to the system default. New approvals follow ${target.name} (one Admin decision).`
-          : `${target.name} is now the organization default. New approvals follow its ${levelCount} ${
-              levelCount === 1 ? 'level' : 'levels'
-            }.`,
-      })
-    } catch (err) {
-      setNotice({
-        color: 'red',
-        text: `Could not change the default: ${err instanceof Error ? err.message : 'please try again'}. Check which hierarchy is marked default before retrying.`,
-      })
-    } finally {
-      setSwitching(false)
-    }
-  }
-
-  // PUT /api/approval-hierarchys/{id} { isActive }; deactivating the one in use falls back to the System Hierarchy
-  const toggleHierarchy = async () => {
-    if (readOnly() || switching) return
-    const target = selected
-    if (target.id >= 0) {
-      setHierarchies((list) => list.map((h) => (h.id === target.id ? { ...h, isActive: !h.isActive } : h)))
-      return
-    }
-    const deactivating = target.isActive
-    const inUse = target.isDefault
-    setSwitching(true)
-    try {
-      if (deactivating && inUse) await fallBackToSystem()
-      await updateHierarchy(-target.id, { isActive: !deactivating })
-      setNotice({
-        color: 'blue',
-        text: deactivating
-          ? `${target.name} was deactivated.${inUse ? ' New approvals now follow the System Hierarchy.' : ''}`
-          : `${target.name} was activated. Make it the default to use it for new approvals.`,
-      })
-    } catch (err) {
-      setNotice({
-        color: 'red',
-        text: `Could not ${deactivating ? 'deactivate' : 'activate'} ${target.name}: ${
-          err instanceof Error ? err.message : 'please try again'
-        }`,
-      })
-    } finally {
-      setSwitching(false)
-    }
-  }
-
-  // DELETE the levels, then the hierarchy; deleting the one in use falls back to the System Hierarchy first
-  const removeHierarchy = async () => {
-    setDialog(null)
-    if (deleteBlock || readOnly() || switching) return
-    const target = selected
-    if (target.id >= 0) {
-      setHierarchies((list) => list.filter((h) => h.id !== target.id))
-      setLevels((list) => list.filter((l) => l.hierarchyId !== target.id))
-      setSelectedId(0)
-      return
-    }
-    setSwitching(true)
-    try {
-      if (target.isDefault) await fallBackToSystem()
-      await deleteHierarchy(-target.id)
-      setSelectedId(0)
-      setNotice({
-        color: 'blue',
-        text: `Hierarchy ${target.name} was deleted.${target.isDefault ? ' New approvals now follow the System Hierarchy.' : ''}`,
-      })
-    } catch (err) {
-      setNotice({
-        color: 'red',
-        text: `Could not delete ${target.name}: ${err instanceof Error ? err.message : 'please try again'}`,
-      })
-    } finally {
-      setSwitching(false)
-    }
-  }
-
-  /* ---------- level actions ---------- */
-
-  // saved hierarchy: POST /api/approval-levels as the next number (an error is shown in the dialog)
-  const addLevel = async (input: LevelInput) => {
-    const levelNo = Math.max(0, ...current.map((l) => l.levelNo)) + 1
-    if (isSystem(selected)) throw new Error('The System Hierarchy is read-only.')
-    if (selected.id < 0) {
-      await createServerLevel(-selected.id, { levelNo, ...input })
-    } else {
-      const id = Math.max(0, ...levels.map((l) => l.id)) + 1
-      saveLevels([...current, { id, hierarchyId: selected.id, levelNo, isActive: true, ...input }])
-    }
-    setNotice({ color: 'green', text: `Level ${input.levelName} was added to ${selected.name} as level ${levelNo}.` })
-    setDialog(null)
-  }
-
-  const editLevel = (input: LevelInput) => {
-    if (!dialogLevel) return
-    if (!saveLevels(current.map((l) => (l.id === dialogLevel.id ? { ...l, ...input } : l)))) return
-    setNotice({ color: 'green', text: `Level ${input.levelName} was updated.` })
-    setDialog(null)
-  }
-
-  // true while levels are being saved and read back (skip, move or delete): the list shows skeletons
-  const [moving, setMoving] = useState(false)
-
-  // saved hierarchy: PUT /api/approval-levels/{id} { isActive } (skip = false, include = true)
-  const toggleLevel = async (l: ApprovalLevel) => {
-    if (levelBlock(l) || moving) return
-    const done = l.isActive
-      ? `${l.levelName} is now skipped. Applications go straight past it.`
-      : `${l.levelName} was restored and is back in the chain.`
-    if (isSystem(selected) || selected.id >= 0) {
-      if (saveLevels(current.map((x) => (x.id === l.id ? { ...x, isActive: !x.isActive } : x)))) {
-        setNotice({ color: 'blue', text: done })
+  /** Adds or edits a level: live levels go to the platform admin, sample levels change here. */
+  const saveLevel = (input: LevelInput) => {
+    if (isLive) {
+      const nextRoles = current.map((l) => l.requiredRole)
+      if (editing) nextRoles[editing.levelNo - 1] = input.requiredRole
+      else nextRoles.push(input.requiredRole)
+      if (new Set(nextRoles).size !== nextRoles.length) {
+        notifyError(`${input.requiredRole} is already a level of this chain.`)
+        return
       }
+      void sendLive(nextRoles)
       return
     }
-    setMoving(true)
-    try {
-      await setLevelActive(-selected.id, -l.id, !l.isActive)
-      setNotice({ color: 'blue', text: done })
-    } catch (err) {
-      setNotice({
-        color: 'red',
-        text: `Could not ${l.isActive ? 'skip' : 'include'} ${l.levelName}: ${
-          err instanceof Error ? err.message : 'please try again'
-        }`,
-      })
-    } finally {
-      setMoving(false)
-    }
-  }
-
-  // saved hierarchy: DELETE /api/approval-levels/{id}, then the levels after it are renumbered
-  const removeLevel = async () => {
-    const target = dialogLevel
+    setSample(selected.op.key, (f) => ({
+      ...f,
+      levels: editing
+        ? f.levels.map((l) => (l.id === editing.id ? { ...l, ...input } : l))
+        : [...f.levels, { id: `level-${Date.now()}`, levelNo: f.levels.length + 1, isActive: true, ...input }],
+    }))
+    notifySuccess(editing ? `${input.levelName} saved.` : `${input.levelName} added.`)
     setDialog(null)
-    if (!target || levelBlock(target) || moving) return
-    if (isSystem(selected) || selected.id >= 0) {
-      if (saveLevels(renumber(current.filter((l) => l.id !== target.id)))) {
-        setNotice({ color: 'blue', text: `Level ${target.levelName} was removed and the rest renumbered.` })
-      }
-      return
-    }
-    const toServer = (x: ApprovalLevel) => ({ ...x, id: -x.id, hierarchyId: -x.hierarchyId })
-    setMoving(true)
-    try {
-      await deleteLevel(-selected.id, toServer(target), current.map(toServer))
-      setNotice({ color: 'blue', text: `Level ${target.levelName} was deleted and the levels after it moved up.` })
-    } catch (err) {
-      setNotice({
-        color: 'red',
-        text: `Could not delete ${target.levelName}: ${err instanceof Error ? err.message : 'please try again'}`,
-      })
-    } finally {
-      setMoving(false)
-    }
   }
 
-  // swap a level with its neighbour: on a saved hierarchy the two trade level_no (PUT /api/approval-levels/{id} x2)
-  const move = async (l: ApprovalLevel, step: -1 | 1) => {
-    const list = [...current]
-    const i = list.findIndex((x) => x.id === l.id)
-    const j = i + step
-    if (j < 0 || j >= list.length || moving) return
-    const other = list[j]
-
-    if (isSystem(selected)) {
-      saveLevels(list) // refuses with the read-only notice
+  /** Removes a level (live: sends the shorter chain for approval). */
+  const removeLevel = (level: ApprovalLevel) => {
+    if (isLive) {
+      void sendLive(current.filter((l) => l.id !== level.id).map((l) => l.requiredRole))
       return
     }
-    if (selected.id >= 0) {
-      list[j] = list[i]
-      list[i] = other
-      saveLevels(renumber(list))
+    setSample(selected.op.key, (f) => ({ ...f, levels: renumber(f.levels.filter((l) => l.id !== level.id)) }))
+    notifySuccess(`${level.levelName} removed.`)
+    setDialog(null)
+  }
+
+  /** Moves a level one place up or down (live: sends the new order for approval). */
+  const moveLevel = (level: ApprovalLevel, by: -1 | 1) => {
+    const order = [...current]
+    const i = order.findIndex((l) => l.id === level.id)
+    const j = i + by
+    if (j < 0 || j >= order.length) return
+    ;[order[i], order[j]] = [order[j], order[i]]
+    if (isLive) {
+      void sendLive(order.map((l) => l.requiredRole))
       return
     }
-
-    // server ids are the local ids made positive again
-    const toServer = (x: ApprovalLevel) => ({ ...x, id: -x.id, hierarchyId: -x.hierarchyId })
-    setMoving(true)
-    try {
-      await swapLevels(-selected.id, toServer(l), toServer(other))
-      setNotice({
-        color: 'green',
-        text: `${l.levelName} is now level ${other.levelNo} and ${other.levelName} is level ${l.levelNo}.`,
-      })
-    } catch (err) {
-      setNotice({
-        color: 'red',
-        text: `Could not move ${l.levelName}: ${err instanceof Error ? err.message : 'please try again'}. Check the level order below before retrying.`,
-      })
-    } finally {
-      setMoving(false)
-    }
+    setSample(selected.op.key, (f) => ({ ...f, levels: renumber(order) }))
   }
 
   return (
     <DashboardLayout
       title="Approval Hierarchy"
-      subtitle="The chain of levels every loan application goes through before it is approved"
-      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Administration' }, { label: 'Approval Hierarchy' }]}
-       actions={
-        canCreate ? (
-        <Button
-          size="xs"
-          leftSection={<AppIcon name="plus" />}
-          onClick={() => setDialog({ kind: 'hierarchy-create' })}
-        >
-          New hierarchy
-        </Button>
-        ) : undefined
-      }
+      subtitle="Which actions need approval, and who approves them in what order"
+      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Approval Hierarchy' }]}
     >
-      <div className="space-y-4">
-        {notice && (
-          <Alert
-            color={notice.color}
-            variant="light"
-            withCloseButton
-            onClose={() => setNotice(null)}
-            icon={<AppIcon name={notice.color === 'green' ? 'circle-check' : 'info'} />}
-          >
-            <Text size="sm">{notice.text}</Text>
-          </Alert>
-        )}
-
-
-        {uncovered.length > 0 && (
-          <Alert color="red" variant="light" icon={<AppIcon name="triangle-alert" />}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Text size="sm">
-                {uncovered.map((l) => `${l.levelName} (${l.requiredRole})`).join(', ')}{' '}
-                {uncovered.length === 1 ? 'has' : 'have'} no active user in the default chain. Applications will wait
-                at {uncovered.length === 1 ? 'that level' : 'those levels'} until someone is given the role.
-              </Text>
-              <Button size="compact-xs" variant="default" onClick={() => navigate('/users')}>
-                Open users
-              </Button>
-            </div>
-          </Alert>
-        )}
-
-        {/* row 2: nothing to list yet (loading, failed or empty) */}
-        {hierarchies.length === 0 && (
-          <div className={`${CARD} p-5`}>
-            {serverHierarchiesQuery.isPending ? (
-              <div className="space-y-2">
-                <Skeleton height={16} width="30%" />
-                <Skeleton height={48} />
-                <Skeleton height={48} />
-              </div>
-            ) : serverHierarchiesQuery.isError ? (
-              <Text size="sm" c="red">
-                Could not load the hierarchies. Refresh the page to try again.
-              </Text>
-            ) : (
-              <Text size="sm" c="dimmed">
-                No hierarchy yet. Create one with New hierarchy, then add its levels.
-              </Text>
-            )}
-          </div>
-        )}
-
-        {/* row 2: the hierarchies and the chain of the selected one */}
-        {hierarchies.length > 0 && (
-        <div aria-disabled={locked} className={locked ? 'pointer-events-none select-none opacity-50' : ''}>
-          <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-            {/* hierarchy list */}
+      <PageState
+        loading={companyQuery.isLoading}
+        error={companyQuery.error instanceof Error ? companyQuery.error.message : null}
+        onRetry={() => void companyQuery.refetch()}
+      >
+        <div className="space-y-4">
+          <CustomTabs
+            ariaLabel="Approval groups"
+            className="w-fit p-0"
+            value={scope}
+            onChange={(v) => {
+              setScope(v as ApprovalScope)
+              setSearch('')
+            }}
+            tabs={(Object.keys(SCOPES) as ApprovalScope[]).map((k) => ({
+              value: k,
+              label: SCOPES[k].label,
+              icon: SCOPES[k].icon,
+              count: CATALOG_ENTRIES.filter((e) => e.module.scope === k).length,
+            }))}
+          />
+          <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+            {/* the actions, module → section → action */}
             <div className={`${CARD} p-4`}>
-              <SectionTitle>Hierarchies</SectionTitle>
-              <TableTotals items={totals} />
-              <ul className="mt-2 space-y-2">
-                {hierarchies.map((h) => {
-                  const active = levelsOf(h.id).filter((l) => l.isActive).length
-                  return (
-                    <li key={h.id}>
-                      <button
-                        type="button"
-                        aria-pressed={h.id === selected.id}
-                        onClick={() => setSelectedId(h.id)}
-                        className={`w-full rounded-md border bg-white px-3 py-2.5 text-left transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 ${
-                          h.id === selected.id ? 'border-brand ring-2 ring-brand' : 'border-gray-200'
-                        }`}
-                      >
-                        <div className="truncate text-sm font-medium text-gray-800">{h.name}</div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <HierarchyBadges h={h} />
-                        </div>
-                        <div className="mt-1.5 text-xs text-gray-500">
-                          {active} active {active === 1 ? 'level' : 'levels'}
-                        </div>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-              <p className="mt-3 text-xs text-gray-500">Only the default hierarchy is used for new approvals.</p>
+              <div>
+                <TableTotals
+                  items={[
+                    { label: 'Actions', value: inScope.length },
+                    { label: 'Need approval', value: needing, tone: 'good' },
+                    { label: 'No approval', value: inScope.length - needing },
+                  ]}
+                />
+              </div>
+              {inScope.length > SEARCH_FROM && (
+                <TextInput
+                  size="xs"
+                  mt="sm"
+                  placeholder="Search module, section or action"
+                  leftSection={<AppIcon name="search" size={14} />}
+                  value={search}
+                  onChange={(e) => setSearch(e.currentTarget.value)}
+                />
+              )}
+              <div className="mt-3 max-h-[65vh] overflow-y-auto pr-1">
+                <ActionTree
+                  entries={shown}
+                  selectedKey={selected.op.key}
+                  statusOf={statusOf}
+                  search={search}
+                  onPick={setSelectedKey}
+                />
+              </div>
             </div>
 
-            {/* selected hierarchy */}
+            {/* the picked action */}
             <div className={`${CARD} p-5`}>
               <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="truncate text-base font-semibold text-gray-800">{selected.name}</div>
+                  <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                    <AppIcon name={selected.module.icon} size={13} />
+                    <span className="truncate">
+                      {selected.module.label} › {selected.section.label}
+                    </span>
+                  </div>
+                  <div className="mt-1 truncate text-base font-semibold text-gray-800">{nameOf(selected)}</div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <HierarchyBadges h={selected} />
-                    {selected.created && (
-                      <Text size="xs" c="dimmed">
-                        Created {dayjs(selected.created).format('MMM D, YYYY')}
-                      </Text>
+                    <KindBadge e={selected} />
+                    {selected.module.planned && (
+                      <Badge variant="outline" color="gray" radius="sm" size="sm" tt="none">
+                        Module planned
+                      </Badge>
                     )}
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {!selected.isDefault && (
+                <div className="flex flex-wrap items-center gap-3">
+                  {!selected.op.required && canEdit && (
+                    <Switch
+                      label="Needs approval"
+                      checked={flow.needsApproval}
+                      onChange={(e) => toggleApproval(e.currentTarget.checked)}
+                    />
+                  )}
+                  {canEdit && flow.needsApproval && (
                     <Button
                       size="xs"
-                      variant="default"
-                      disabled={!!defaultBlock || !canEdit}
-                      loading={switching}
-                      leftSection={<AppIcon name="circle-check" />}
-                      onClick={() => setDialog({ kind: 'hierarchy-default' })}
+                      leftSection={<AppIcon name="plus" />}
+                      disabled={!!addBlock || rolesLoading}
+                      title={addBlock ?? undefined}
+                      onClick={() => setDialog({ kind: 'level-create' })}
                     >
-                      {isSystem(selected) ? 'Use system default' : 'Make default'}
+                      Add level
                     </Button>
-                  )}
-                  {!isSystem(selected) && (
-                  <>
-                  <Button size="xs" leftSection={<AppIcon name="plus" />} onClick={() => setDialog({ kind: 'level-create' })}>
-                    Add level
-                  </Button>
-                  <Menu position="bottom-end" shadow="md" width={230}>
-                    <Menu.Target>
-                      <ActionIcon variant="default" size={30} aria-label={`Actions for ${selected.name}`}>
-                        <AppIcon name="ellipsis-vertical" />
-                      </ActionIcon>
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item leftSection={<AppIcon name="pencil" />} onClick={() => setDialog({ kind: 'hierarchy-rename' })}>
-                        Rename
-                      </Menu.Item>
-                      <Menu.Item
-                        disabled={switching}
-                        leftSection={<AppIcon name={selected.isActive ? 'circle-x' : 'circle-check'} />}
-                        onClick={() => void toggleHierarchy()}
-                      >
-                        {selected.isActive
-                          ? selected.isDefault
-                            ? 'Deactivate (System Hierarchy takes over)'
-                            : 'Deactivate'
-                          : 'Activate'}
-                      </Menu.Item>
-                      <Menu.Divider />
-                      <Menu.Item
-                        color="red"
-                        disabled={!!deleteBlock || !canDelete}
-                        leftSection={<AppIcon name="trash" />}
-                        onClick={() => setDialog({ kind: 'hierarchy-delete' })}
-                      >
-                        {deleteBlock ? 'Cannot delete' : 'Delete hierarchy'}
-                      </Menu.Item>
-                    </Menu.Dropdown>
-                  </Menu>
-                  </>
                   )}
                 </div>
               </div>
 
-              {isSystem(selected) && (
-                <Alert color="gray" variant="light" icon={<AppIcon name="lock-keyhole" />} mb="md">
+              {isLive && waiting && (
+                <Alert color="yellow" variant="light" icon={<AppIcon name="hourglass" />} mb="md">
                   <Text size="sm">
-                    This is the system hierarchy: one Admin decision approves or rejects an application. It is read-only,
-                    so it cannot be renamed, deactivated or deleted, and its levels cannot be changed.
+                    A change is waiting for the platform admin:{' '}
+                    <b>{proposedChain(waiting).join(' → ') || 'no internal levels'}</b> (sent{' '}
+                    {dayjs(waiting.createdAt).format('D MMM YYYY')}). The levels below stay in force until it is approved.
                   </Text>
                 </Alert>
               )}
 
-              {!selected.isDefault && defaultBlock && (
-                <Alert color="gray" variant="light" icon={<AppIcon name="lock-keyhole" />} mb="md">
-                  <Text size="sm">This hierarchy cannot be the default yet. {defaultBlock}</Text>
-                </Alert>
-              )}
+              {!flow.needsApproval ? (
+                <div className="rounded-md border border-dashed border-gray-200 px-4 py-6 text-center text-sm text-gray-500">
+                  <b>No approval.</b> {nameOf(selected)} happens straight away for anyone allowed to do it.
+                  {canEdit && ' Switch on "Needs approval" to add a chain.'}
+                </div>
+              ) : (
+                <>
+                  <div className="mb-5">
+                    <SectionTitle>The path of a request</SectionTitle>
+                    {chain.length === 0 && !platform ? (
+                      <div className="mt-2 rounded-md border border-dashed border-gray-200 px-4 py-5 text-center text-xs text-gray-500">
+                        No active level yet, so nothing can be approved. Add a level.
+                      </div>
+                    ) : (
+                      <PathLine levels={chain} platform={platform} />
+                    )}
+                  </div>
 
-              {/* the chain, as an application sees it */}
-              <div className="mb-5">
-                <SectionTitle>The path of an application</SectionTitle>
-                {moving ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {[80, ...chain.map(() => 140), 80].map((w, k) => (
-                      <Skeleton key={k} height={24} width={w} radius="sm" />
-                    ))}
-                  </div>
-                ) : chain.length === 0 ? (
-                  <div className="mt-2 rounded-md border border-dashed border-gray-200 px-4 py-5 text-center text-xs text-gray-500">
-                    No active level yet, so there is no chain. Add a level to start.
-                  </div>
-                ) : (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Badge variant="outline" color="gray" radius="sm" size="md" tt="none">
-                      Submitted
-                    </Badge>
-                    {chain.map((l) => (
-                      <Fragment key={l.id}>
-                        <AppIcon name="chevron-right" className="text-gray-400" />
-                        <Badge variant="light" color="brand" radius="sm" size="md" tt="none">
-                          {l.levelName} · {l.requiredRole}
-                        </Badge>
-                      </Fragment>
-                    ))}
-                    <AppIcon name="chevron-right" className="text-gray-400" />
-                    <Badge variant="filled" color="green" radius="sm" size="md" tt="none">
-                      Approved
-                    </Badge>
-                  </div>
-                )}
-              </div>
-
-              {/* the levels */}
-              <div>
-                <SectionTitle>{`Levels (${current.length})`}</SectionTitle>
-                <p className="mb-3 text-xs text-gray-500">
-                  Each level must approve in order. A rejection at any level stops the application. A skipped level is
-                  kept but not asked.
-                </p>
-
-                {moving ? (
-                  // the new order is being saved and read back
-                  <ul className="space-y-2" aria-busy="true" aria-label="Saving the new level order">
-                    {current.map((l) => (
-                      <li key={l.id} className="flex items-start gap-3 rounded-md border border-gray-200 px-3 py-3">
-                        <Skeleton height={32} width={32} circle />
-                        <div className="flex-1 space-y-2 pt-1">
-                          <Skeleton height={12} width="40%" />
-                          <Skeleton height={10} width="25%" />
-                          <Skeleton height={10} width="55%" />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : current.length === 0 ? (
-                  <div className="rounded-md border border-dashed border-gray-200 px-4 py-6 text-center text-xs text-gray-500">
-                    This hierarchy has no levels yet.
-                  </div>
-                ) : (
-                  <ul className="space-y-2">
-                    {current.map((l, i) => {
-                      const users = activeUsersWithRole(l.requiredRole)
-                      const blocked = levelBlock(l)
-                      return (
-                        <li
-                          key={l.id}
-                          className={`flex items-start gap-3 rounded-md border px-3 py-3 ${
-                            l.isActive ? 'border-gray-200' : 'border-dashed border-gray-200 bg-gray-50'
-                          }`}
-                        >
-                          <div
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-medium ${
-                              l.isActive ? 'bg-brand-subtle text-brand-dark' : 'bg-gray-100 text-gray-400 opacity-60'
-                            }`}
+                  <div>
+                    <SectionTitle>{`Levels (${current.length})`}</SectionTitle>
+                    <p className="mb-3 mt-1 text-xs text-gray-500">
+                      Each level approves in order; a rejection at any level stops the request.
+                      {platform ? ' The platform admin always approves last.' : " The last level's approval is final."}
+                      {!selected.op.live && ' A skipped level is kept but not asked.'}
+                    </p>
+                    {current.length === 0 ? (
+                      <div className="rounded-md border border-dashed border-gray-200 px-4 py-5 text-center text-xs text-gray-500">
+                        {!selected.op.editable
+                          ? 'No company steps: requests go straight to the platform admin. Company steps come once the system supports them.'
+                          : platform
+                            ? 'No internal levels: requests go straight to the platform admin.'
+                            : 'No levels yet.'}
+                      </div>
+                    ) : (
+                      <ul className="space-y-2">
+                        {current.map((l, i) => (
+                          <li
+                            key={l.id}
+                            className={`flex flex-wrap items-center gap-3 rounded-md border border-gray-200 px-3 py-2.5 ${l.isActive ? '' : 'opacity-60'}`}
                           >
-                            {l.levelNo}
-                          </div>
-
-                          {/* a skipped level stays in the list, greyed out, until it is restored */}
-                          <div className={`min-w-0 flex-1 ${l.isActive ? '' : 'opacity-60'}`}>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className={`text-sm font-medium ${l.isActive ? 'text-gray-800' : 'text-gray-400'}`}>
-                                {l.levelName}
-                              </span>
-                              {!l.isActive && (
-                                <Badge variant="light" color="gray" radius="sm" size="sm">
-                                  Skipped
-                                </Badge>
-                              )}
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">
+                              {l.levelNo}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-sm font-medium text-gray-800">{l.levelName}</span>
+                                {!l.isActive && (
+                                  <Badge variant="light" color="gray" radius="sm" size="xs" tt="none">
+                                    Skipped
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="text-xs text-gray-500">
+                                Approved by <span className="font-medium text-gray-700">{l.requiredRole}</span>
+                                {l.minAmount ? ` · from ${formatTzs(l.minAmount)}` : ''}
+                              </div>
                             </div>
-                            <div className="text-xs text-gray-500">Required role: {l.requiredRole}</div>
-                            <div
-                              className={`mt-1 text-xs ${
-                                users.length === 0 && l.isActive ? 'font-medium text-red-600' : 'text-gray-500'
-                              }`}
-                            >
-                              {users.length === 0
-                                ? 'No active user has this role'
-                                : `${users.length} active ${users.length === 1 ? 'user' : 'users'}: ${users
-                                    .map((u) => u.name)
-                                    .join(', ')}`}
-                            </div>
-                          </div>
-
-                          {!isSystem(selected) && (
-                          <div className="flex shrink-0 items-center gap-1">
-                            <ActionIcon
-                              variant="subtle"
-                              color="gray"
-                              size="sm"
-                              disabled={i === 0 || moving}
-                              aria-label={`Move ${l.levelName} up`}
-                              onClick={() => void move(l, -1)}
-                            >
-                              <AppIcon name="arrow-up" />
-                            </ActionIcon>
-                            <ActionIcon
-                              variant="subtle"
-                              color="gray"
-                              size="sm"
-                              disabled={i === current.length - 1 || moving}
-                              aria-label={`Move ${l.levelName} down`}
-                              onClick={() => void move(l, 1)}
-                            >
-                              <AppIcon name="arrow-down" />
-                            </ActionIcon>
-
-                            <Menu position="bottom-end" shadow="md" width={230}>
-                              <Menu.Target>
-                                <ActionIcon variant="subtle" color="gray" size="sm" aria-label={`Actions for ${l.levelName}`}>
-                                  <AppIcon name="ellipsis-vertical" />
+                            {canEdit && (
+                              <div className="flex items-center gap-1">
+                                <ActionIcon
+                                  variant="subtle"
+                                  color="gray"
+                                  size="sm"
+                                  aria-label={`Move ${l.levelName} up`}
+                                  disabled={i === 0 || liveLocked}
+                                  onClick={() => moveLevel(l, -1)}
+                                >
+                                  <AppIcon name="arrow-up" size={14} />
                                 </ActionIcon>
-                              </Menu.Target>
-                              <Menu.Dropdown>
-                                <Menu.Item fw={500} leftSection={<AppIcon name="pencil" />} onClick={() => setDialog({ kind: 'level-edit', id: l.id })}>
-                                  Edit level
-                                </Menu.Item>
-                                <Menu.Item
-                                  disabled={!!blocked || !canDelete}
-                                  leftSection={<AppIcon name={l.isActive ? 'circle-x' : 'circle-check'} />}
-                                  onClick={() => void toggleLevel(l)}
+                                <ActionIcon
+                                  variant="subtle"
+                                  color="gray"
+                                  size="sm"
+                                  aria-label={`Move ${l.levelName} down`}
+                                  disabled={i === current.length - 1 || liveLocked}
+                                  onClick={() => moveLevel(l, 1)}
                                 >
-                                  {l.isActive ? (blocked ? 'Cannot skip' : 'Skip this level') : 'Restore level'}
-                                </Menu.Item>
-                                <Menu.Divider />
-                                <Menu.Item
-                                  color="red"
-                                  disabled={!!blocked}
-                                  leftSection={<AppIcon name="trash" />}
-                                  onClick={() => setDialog({ kind: 'level-delete', id: l.id })}
-                                >
-                                  {blocked ? 'Cannot delete' : 'Delete level'}
-                                </Menu.Item>
-                              </Menu.Dropdown>
-                            </Menu>
-                          </div>
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-              </div>
-
-              <Alert color="blue" variant="light" icon={<AppIcon name="info" />} mt="md">
-                <Text size="xs">
-                  The approver's role must match the level's required role exactly. Roles are managed on the Roles page,
-                  and people are given a role on the Users page.
-                </Text>
-              </Alert>
+                                  <AppIcon name="arrow-down" size={14} />
+                                </ActionIcon>
+                                <Menu position="bottom-end" shadow="md" width={180}>
+                                  <Menu.Target>
+                                    <ActionIcon
+                                      variant="subtle"
+                                      color="gray"
+                                      size="sm"
+                                      aria-label={`Actions for ${l.levelName}`}
+                                      disabled={liveLocked}
+                                    >
+                                      <AppIcon name="ellipsis-vertical" />
+                                    </ActionIcon>
+                                  </Menu.Target>
+                                  <Menu.Dropdown>
+                                    <Menu.Item
+                                      leftSection={<AppIcon name="pencil" />}
+                                      onClick={() => setDialog({ kind: 'level-edit', id: l.id })}
+                                    >
+                                      Edit
+                                    </Menu.Item>
+                                    {!selected.op.live && (
+                                      <Menu.Item
+                                        leftSection={<AppIcon name={l.isActive ? 'circle-x' : 'circle-check'} />}
+                                        onClick={() =>
+                                          setSample(selected.op.key, (f) => ({
+                                            ...f,
+                                            levels: f.levels.map((x) => (x.id === l.id ? { ...x, isActive: !x.isActive } : x)),
+                                          }))
+                                        }
+                                      >
+                                        {l.isActive ? 'Skip' : 'Use again'}
+                                      </Menu.Item>
+                                    )}
+                                    {canDelete && (
+                                      <>
+                                        <Menu.Divider />
+                                        <Menu.Item
+                                          color="red"
+                                          leftSection={<AppIcon name="trash" />}
+                                          onClick={() => setDialog({ kind: 'level-delete', id: l.id })}
+                                        >
+                                          Remove
+                                        </Menu.Item>
+                                      </>
+                                    )}
+                                  </Menu.Dropdown>
+                                </Menu>
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
-        )}
-      </div>
 
-      <HierarchyDialog
-        opened={dialog?.kind === 'hierarchy-create' || dialog?.kind === 'hierarchy-rename'}
-        hierarchy={dialog?.kind === 'hierarchy-rename' ? selected : null}
-        existingNames={hierarchies.map((h) => h.name)}
-        onClose={() => setDialog(null)}
-        onSubmit={dialog?.kind === 'hierarchy-rename' ? renameHierarchy : createHierarchy}
-      />
-
-      <LevelDialog
-        opened={dialog?.kind === 'level-create' || dialog?.kind === 'level-edit'}
-        level={dialog?.kind === 'level-edit' ? (dialogLevel ?? null) : null}
-        hierarchyName={selected.name}
-        existingNames={current.filter((l) => l.id !== dialogLevel?.id || dialog?.kind !== 'level-edit').map((l) => l.levelName)}
-        onClose={() => setDialog(null)}
-        onSubmit={dialog?.kind === 'level-edit' ? editLevel : addLevel}
-      />
-
-      <ContractConfirmDialog
-        opened={dialog?.kind === 'hierarchy-default'}
-        title={isSystem(selected) ? 'Use system default' : 'Make organization default'}
-        message={`${
-          isSystem(selected) ? `Go back to ${selected.name}` : `Make ${selected.name} the organization default`
-        }? New approvals will go through its ${chain.length} ${chain.length === 1 ? 'level' : 'levels'}${
-          defaultHierarchy ? `, and ${defaultHierarchy.name} stops being used` : ''
-        }. Applications already in approval keep their decisions so far.`}
-        confirmLabel={isSystem(selected) ? 'Use system default' : 'Make default'}
-        onClose={() => setDialog(null)}
-        onConfirm={() => void makeDefault()}
-      />
-
-      <ContractConfirmDialog
-        opened={dialog?.kind === 'hierarchy-delete' && !deleteBlock}
-        title="Delete hierarchy"
-        message={`Delete ${selected.name} and its ${current.length} ${current.length === 1 ? 'level' : 'levels'}? This cannot be undone.${
-          selected.isDefault ? ' It is in use, so new approvals will follow the System Hierarchy.' : ''
-        }`}
-        confirmLabel="Delete hierarchy"
-        onClose={() => setDialog(null)}
-        onConfirm={() => void removeHierarchy()}
-      />
-
-      <ContractConfirmDialog
-        opened={dialog?.kind === 'level-delete' && !!dialogLevel}
-        title="Delete level"
-        message={`Remove the ${dialogLevel?.levelName ?? ''} level from ${selected.name}? The remaining levels are renumbered.`}
-        confirmLabel="Delete level"
-        onClose={() => setDialog(null)}
-        onConfirm={() => void removeLevel()}
-      />
+        {/* key: a fresh form each time the dialog opens */}
+        <LevelDialog
+          key={
+            dialog?.kind === 'level-create' || dialog?.kind === 'level-edit'
+              ? `${dialog.kind}-${editing?.id ?? 'new'}`
+              : 'l-closed'
+          }
+          opened={dialog?.kind === 'level-create' || dialog?.kind === 'level-edit'}
+          start={
+            editing
+              ? { levelName: editing.levelName, requiredRole: editing.requiredRole, minAmount: editing.minAmount }
+              : undefined
+          }
+          roleNames={levelRoles}
+          money={selected.op.money}
+          fixedName={isLive ? (editing?.levelName ?? `Step ${current.length + 1}`) : undefined}
+          saving={setApprovalChain.isPending}
+          note={isLive ? 'This goes to the platform admin; it applies once they approve it.' : undefined}
+          onClose={() => setDialog(null)}
+          onSave={saveLevel}
+        />
+        <ConfirmDialog
+          opened={dialog?.kind === 'level-delete'}
+          title={`Remove ${editing?.levelName ?? 'this level'}?`}
+          message={
+            isLive
+              ? 'The shorter chain is sent to the platform admin; the level stays until they approve.'
+              : 'The level is removed and the others move up.'
+          }
+          confirmLabel="Remove level"
+          danger
+          saving={setApprovalChain.isPending}
+          onClose={() => setDialog(null)}
+          onConfirm={() => editing && removeLevel(editing)}
+        />
+      </PageState>
     </DashboardLayout>
   )
 }

@@ -49,7 +49,7 @@ import {
   type CompanyProfile,
   type UpdateCompanyBody,
 } from '../../../../api/companies'
-import { isDeactivation, type ChangeRequest } from '../../../../api/platform'
+import { DEFAULT_CHAIN, isDeactivation, isMyStep, stageRole, type ChangeRequest } from '../../../../api/platform'
 import { ApprovalHistory } from '../../../platform/platformChangeRequests'
 import { CURRENCIES, UPLOADS, fileProblem, isPhone } from './companyProfileData'
 import { usePageAccess } from '../../../auth/usePageAccess'
@@ -159,7 +159,7 @@ export function CompanyProfilePage() {
                   </Text>
                 </Alert>
               )}
-              <RequestNotice pending={pending} latest={latest} canEdit={canEdit} />
+              <RequestNotice pending={pending} latest={latest} canEdit={canEdit} chain={company?.approvalHierarchy} />
               {/* rebuilt when another company is loaded, so the form always starts from the saved details */}
               <DetailsForm key={company.id} company={company} canEdit={canEdit} waiting={!!pending} />
               {canDelete && <DeactivateAccountCard company={company} waiting={!!pending} />}
@@ -205,15 +205,23 @@ const REQUEST_LABEL: Record<string, string> = {
   APPROVAL_HIERARCHY: 'approval chain',
 }
 
-/** Who a request is waiting for, in words. */
-const STAGE_LABEL: Record<string, string> = { MANAGER: "your company's Manager", ADMIN: "your company's Admin", PLATFORM: 'the platform team' }
-
 /**
  * A yellow note while a change waits for approval, or a red one when the newest change was rejected.
- * When the request waits for a step inside the company and the user's role is that step, Approve / Reject show
- * (default chain Manager -> Admin; the server checks the role again).
+ * When the request waits for a step inside the company and the user holds that step's role (from the company's
+ * approval chain), Approve / Reject show; the server checks the role again.
  */
-function RequestNotice({ pending, latest, canEdit }: { pending: ChangeRequest | null; latest: ChangeRequest | null; canEdit: boolean }) {
+function RequestNotice({
+  pending,
+  latest,
+  canEdit,
+  chain,
+}: {
+  pending: ChangeRequest | null
+  latest: ChangeRequest | null
+  canEdit: boolean
+  /** the company's approval chain (role names in order) */
+  chain?: string[] | null
+}) {
   const { user } = useAuth()
   const [decision, setDecision] = useState<'APPROVE' | 'REJECT' | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -225,7 +233,7 @@ function RequestNotice({ pending, latest, canEdit }: { pending: ChangeRequest | 
       </button>
       {showHistory && (
         <div className="mt-3 rounded-md bg-white/70 p-3">
-          <ApprovalHistory request={r} viewer="company" />
+          <ApprovalHistory request={r} viewer="company" chain={chain} />
         </div>
       )}
     </>
@@ -233,17 +241,20 @@ function RequestNotice({ pending, latest, canEdit }: { pending: ChangeRequest | 
   const about = (r: ChangeRequest) => REQUEST_LABEL[r.changeType ?? ''] ?? 'company'
   const when = (iso?: string | null) => (iso ? dayjs(iso).format('MMM D, YYYY') : '')
   if (pending) {
-    const stage = pending.approvalStage ?? 'PLATFORM'
-    const myTurn = canEdit && stage !== 'PLATFORM' && (user?.role ?? '').toUpperCase() === stage
+    const stage = (pending.approvalStage ?? 'PLATFORM').toUpperCase()
+    const myTurn = canEdit && isMyStep(pending, chain, user)
+    const waitRole = stageRole(pending, chain)
+    // after step 1 comes step 2 when the chain has one, then the platform team
+    const nextRole = stage === 'MANAGER' ? (chain ?? DEFAULT_CHAIN)[1] : undefined
     return (
       <Alert color="yellow" variant="light" icon={<AppIcon name="hourglass" />}>
         <Text size="sm">
           {myTurn ? 'A request to change the ' : 'Your change to the '}
-          {about(pending)} is waiting for {myTurn ? 'your approval' : `approval by ${STAGE_LABEL[stage] ?? 'the platform team'}`}
+          {about(pending)} is waiting for {myTurn ? 'your approval' : `approval by ${waitRole ? `your company's ${waitRole}` : 'the platform team'}`}
           {pending.createdAt ? ` (sent ${when(pending.createdAt)}${pending.requestedByName ? ` by ${pending.requestedByName}` : ''})` : ''}.
           {myTurn
-            ? stage === 'MANAGER'
-              ? ' If you approve, it goes to the Admin next, then the platform team.'
+            ? nextRole
+              ? ` If you approve, it goes to the ${nextRole} next, then the platform team.`
               : ' If you approve, it goes to the platform team for the final decision.'
             : ' The details below show what is saved now; you can send another change once this one is decided.'}
         </Text>

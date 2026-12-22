@@ -336,8 +336,10 @@ export function Sidebar({
           open
             ? 'fixed bottom-0 left-0 top-12 z-40 w-[13.25rem]'
             : 'relative z-20 h-full w-14'
-        // a very faint shadow, only to the right: clip-path cuts it off at the top and bottom edges (none on the header)
-        } flex shrink-0 flex-col overflow-hidden rounded-tr-[6px] bg-sidebar-background shadow-[1px_0_5px_rgba(15,23,42,0.025)] [clip-path:inset(0_-16px_0_0)] transition-[width,transform] duration-200 lg:relative lg:inset-auto lg:z-20 lg:h-full lg:translate-x-0 ${
+        // a very faint shadow, only to the right: clip-path cuts it off at the top and bottom edges (none on the header).
+        // On desktop the sidebar floats (as in the Fundora app): 4px clear of the window's left and bottom edges,
+        // rounded, with a soft shadow all round
+        } flex shrink-0 flex-col overflow-hidden rounded-tr-[6px] bg-sidebar-background shadow-[1px_0_5px_rgba(15,23,42,0.025)] [clip-path:inset(0_-16px_0_0)] transition-[width,transform] duration-200 lg:relative lg:inset-auto lg:z-20 lg:mb-1 lg:ml-1 lg:h-auto lg:translate-x-0 lg:rounded-lg lg:shadow-[0_2px_10px_rgba(15,23,42,0.08)] lg:[clip-path:none] ${
           // open width (was 13.5rem, 12.75rem, 12.7rem, 13.25rem, 12.75rem, 12.25rem, 12.5rem, 12.625rem, 12.75rem); the header's logo area in dashboardHeader.tsx uses the same value
           collapsed ? 'lg:w-14' : 'lg:w-[13.25rem]'
         }`}
@@ -364,9 +366,9 @@ export function Sidebar({
               // the group label (Overview, Operations...) goes above the first visible section of each group
               const startsGroup = index === 0 || sections[index - 1].group !== section.group
               return (
-              // groups are set apart by space and their label (no lines in the full sidebar)
+              // groups are set apart by space (24px, was 16px) and their label (no lines in the full sidebar)
               // a tiny 3px gap between main navs, so a hovered row never looks joined to the highlighted block above it
-              <div key={section.label} className={startsGroup ? 'mt-4 first:mt-2' : 'mt-[3px]'}>
+              <div key={section.label} className={startsGroup ? 'mt-6 first:mt-2' : 'mt-[3px]'}>
                 {startsGroup && (
                   <>
                     {/* small uppercase label in the full sidebar (weight 450, was 600, 550, 500; its links are indented 6px under it), a thin divider on the icon rail */}

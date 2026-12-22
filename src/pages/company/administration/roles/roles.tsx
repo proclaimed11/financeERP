@@ -40,8 +40,8 @@ import { ContractConfirmDialog } from '../../loans/contractDialogs'
 import { roleRequestInfo, useRoleList, useRoleMutations, useRoleRequests } from '../../../../api/roles'
 import type { ChangeRequest } from '../../../../api/platform'
 import { HEAD_OFFICE } from '../../../../api/branches'
-import { useRoleUsage } from '../../../../api/approvalHierarchy'
 import { toCompanyUser, useCompanyUsers } from '../../../../api/users'
+import { useMyCompany } from '../../../../api/companies'
 import { usePageAccess } from '../../../auth/usePageAccess'
 import type { CompanyUser } from '../users/usersData'
 import { RoleDialog, type RoleInput } from './roleDialogs'
@@ -55,7 +55,7 @@ const CARD = 'rounded-md bg-white shadow-card'
 /** Which dialog is open, and for which role. */
 type DialogState = { kind: 'create' } | { kind: 'edit' | 'delete'; id: string } | null
 
-/** A role with its counts. usedBy: the approval levels that ask for this role by name. */
+/** A role with its counts. usedBy: the approval chain steps that name this role (e.g. "Step 1 of the Account deactivation hierarchy"). */
 type Row = Role & { userCount: number; permissionCount: number; areaCount: number; usedBy: string[] }
 
 /** The table tabs when the company has branches. */
@@ -78,11 +78,11 @@ function grouped(permissions: string[]): { page: string; actions: string[] }[] {
     }))
 }
 
-/** Why the name cannot change: the built-in role, or an approval level keeps the role's name. */
+/** Why the name cannot change: the built-in role, or an approval chain step keeps the role's name. */
 function nameLockReason(r: Row): string | null {
   if (r.system) return `${r.name} is a built-in role, so its name stays fixed.`
   if (r.usedBy.length > 0) {
-    return `Used by ${r.usedBy.join(', ')}. Change ${r.usedBy.length === 1 ? 'that level' : 'those levels'} on the Approval Hierarchy page first.`
+    return `${r.usedBy.join(', ')}. Change that hierarchy on the Approval Hierarchy page first.`
   }
   return null
 }
@@ -141,7 +141,7 @@ function RoleDrawerBody({ row: r, members, canEdit, canDelete, onEdit, onDelete 
   const tiles = [
     { label: 'Users', value: String(r.userCount) },
     { label: 'Permissions', value: String(r.permissionCount) },
-    { label: 'Approval levels', value: String(r.usedBy.length) },
+    { label: 'Approval steps', value: String(r.usedBy.length) },
   ]
 
   return (
@@ -222,7 +222,7 @@ function RoleDrawerBody({ row: r, members, canEdit, canDelete, onEdit, onDelete 
         <SectionTitle>Role details</SectionTitle>
         <Field label="Role name" value={r.name} />
         {r.branchId && <Field label="Branch" value={r.branch} />}
-        <Field label="Approval levels" value={r.usedBy.length > 0 ? r.usedBy.join(', ') : 'None'} />
+        <Field label="Approval steps" value={r.usedBy.length > 0 ? r.usedBy.join(', ') : 'None'} />
       </div>
 
       {blocked && (
@@ -385,8 +385,11 @@ export function RolesPage() {
   const { roles, loading, error, refetch } = useRoleList()
   const usersQuery = useCompanyUsers()
   const { create, update, remove: removeRole, catalogue, catalogueReady } = useRoleMutations()
-  // which approval levels ask for each role (sample data until the approval hierarchy has its API)
-  const { usage } = useRoleUsage()
+  // the company's approval chain (Head Branch role names, in order): a role in it keeps its name and cannot be deleted
+  const { data: company } = useMyCompany()
+  const chain = company?.approvalHierarchy ?? []
+  const stepsOf = (r: Role) =>
+    r.branchId ? [] : chain.flatMap((name, i) => (name.trim() === r.name.trim() ? [`Step ${i + 1} of the Account deactivation hierarchy`] : []))
 
   const [dialog, setDialog] = useState<DialogState>(null)
   const [tab, setTab] = useState<BranchTab>('all')
@@ -406,7 +409,7 @@ export function RolesPage() {
     userCount: usersWith(r.id).length,
     permissionCount: r.permissions.length,
     areaCount: grouped(r.permissions).length,
-    usedBy: usage[r.name.trim()] ?? [],
+    usedBy: stepsOf(r),
   }))
 
   const withoutRole = users.filter((u) => !u.roleId).length

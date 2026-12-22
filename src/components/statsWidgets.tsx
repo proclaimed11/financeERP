@@ -78,10 +78,11 @@ const sizeFor = (text: string) =>
 
 // #region Widget
 
-/** The change direction as a small solid arrowhead (▲ up, ▼ down), in the change's colour. */
-function ArrowTip({ up }: { up: boolean }) {
+/** A small solid arrowhead (▲ up, ▼ down, ▶ right) in the text colour; also used by the Approval Hierarchy list. */
+export function ArrowTip({ up = true, right = false, className = '' }: { up?: boolean; right?: boolean; className?: string }) {
+  const turn = right ? 'rotate-90' : up ? '' : 'rotate-180'
   return (
-    <svg width="8" height="7" viewBox="0 0 8 7" aria-hidden="true" className={up ? '' : 'rotate-180'}>
+    <svg width="8" height="7" viewBox="0 0 8 7" aria-hidden="true" className={`${turn} ${className}`}>
       <path d="M4 0.5 L7.6 6.5 H0.4 Z" fill="currentColor" />
     </svg>
   )
