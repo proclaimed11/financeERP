@@ -273,7 +273,8 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       '--app-brand-subtle': '#fafcfb',
       '--app-sidebar-indicator': surfaceColors.sidebarIndicator,
       '--app-sidebar-highlight': surfaceColors.sidebarHighlight,
-      '--app-sidebar-background': sidebarAppearance === 'dark' ? '#2c374a' : '#ffffff',
+      // dark sidebar slightly darker (was #2c374a)
+      '--app-sidebar-background': sidebarAppearance === 'dark' ? '#263042' : '#ffffff',
       // light sidebar: near-black text (was #374151) so it reads sharp on white; the dark sidebar is unchanged
       '--app-sidebar-text': sidebarAppearance === 'dark' ? '#e5e7eb' : '#1f2937',
       // nav label weight: thin on the dark sidebar (275, was 300), just under normal on the light one (350, was 400),

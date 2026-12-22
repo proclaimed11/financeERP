@@ -261,7 +261,12 @@ export function CompanyOverviewPage() {
           'Hi'
         )
       }
-      subtitle="Here's how your business is doing today."
+      // same wording as Branch Overview; Individual accounts never reach this page, so they keep "your business"
+      subtitle={
+        <>
+          Here's how <span className="font-semibold text-gray-800">{HEAD_OFFICE}</span> is doing today.
+        </>
+      }
       breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Company Overview' }]}
     >
       <PageState

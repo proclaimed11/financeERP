@@ -260,7 +260,7 @@ export function MyBranchOverviewPage() {
       }
       subtitle={
         <>
-          Here's how <span className="font-medium text-brand">{branch?.branchName ?? scope?.name ?? user?.branchName ?? 'your branch'}</span> is doing
+          Here's how <span className="font-semibold text-gray-800">{branch?.branchName ?? scope?.name ?? user?.branchName ?? 'your branch'}</span> is doing
           today.
         </>
       }
