@@ -6,7 +6,8 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link PlatformCompaniesPage}: loads all companies from the server (usePlatformCompanies)
- *   2. {@link TABS}: filters them (pending approval, approved, rejected, disabled)
+ *   2. {@link TABS}: filters them (pending approval, approved, rejected, disabled); the table's "Type" filter
+ *      ({@link TYPE_FILTER}) narrows them to Companies or Individuals
  *   3. Row menu "Approve" / "Reject" opens {@link ApprovalDialog}, which sends the decision
  *      (useSetApproval); an approved company can sign in, a rejected one cannot; a toast says what happened
  *      ({@link notifySuccess} / {@link notifyInfo})
@@ -52,6 +53,9 @@ const TABS = [
   { value: 'disabled', label: 'Disabled', test: (c: CompanyProfile) => c.companyStatus === 'DISABLED', empty: 'No disabled companies' },
 ] as const
 type TabKey = (typeof TABS)[number]['value']
+
+/** The table's "Type" filter choices: Company or Individual. */
+const TYPE_FILTER = Object.entries(BUSINESS_TYPE_LABEL).map(([value, label]) => ({ value, label }))
 
 // #endregion
 
@@ -241,7 +245,9 @@ export function PlatformCompaniesPage() {
             searchInput
             searchKeys={['companyBusinessName', 'companyId', 'companyEmail', 'tinNumber']}
             defaultSort={{ accessor: 'createdAt', direction: 'desc' }}
+            filters={{ businessType: TYPE_FILTER }}
             noRecordText={current.empty}
+            noRecordTextFiltered="No companies match these filters"
             onRowClick={(c) => navigate(`/platform/companies/${c.id}`)}
             exportCsv
             exportFileName="companies"

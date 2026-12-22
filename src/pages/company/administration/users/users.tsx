@@ -34,8 +34,9 @@ import { ContractConfirmDialog } from '../../loans/contractDialogs'
 import { initials } from '../../applicants/applicantsData'
 import { useAuth } from '../../../../auth/authContext'
 import { toCompanyUser, useCompanyRoles, useCompanyUserMutations, useCompanyUsers } from '../../../../api/users'
-import { useBranchName } from '../../../../api/branches'
-import { UserDialog, type RoleChoice, type UserInput } from './userDialogs'
+import { HEAD_OFFICE, useBranchName, useBranches } from '../../../../api/branches'
+import { useMyCompany } from '../../../../api/companies'
+import { UserDialog, type Place, type RoleChoice, type UserInput } from './userDialogs'
 import { roleStyle, type CompanyUser } from './usersData'
 import { usePageAccess } from '../../../auth/usePageAccess'
 import { Can } from '../../../auth/requirePermission'
@@ -242,6 +243,18 @@ export function UsersPage() {
     branchId: r.branchId ?? null,
     branch: branchName(r.branchId),
   }))
+  // where a new user can work: Head Branch (if its roles are listed) then each branch that has roles, each with its region
+  const { data: branchList } = useBranches(hasBranches)
+  const { data: company } = useMyCompany(hasBranches)
+  const places: Place[] = !hasBranches
+    ? []
+    : [...new Set(roles.map((r) => r.branchId))]
+        .map((id) => ({
+          branchId: id,
+          name: id ? branchName(id) : HEAD_OFFICE,
+          region: (id ? branchList?.find((b) => b.branchId === id)?.region : company?.region) ?? '',
+        }))
+        .sort((a, b) => (a.branchId === null ? -1 : b.branchId === null ? 1 : a.name.localeCompare(b.name)))
   const roleOptions = [...new Set(roles.map((r) => r.name))].map((n) => ({ value: n, label: n }))
   const branchOptions = [...new Set(roles.map((r) => r.branch))].map((b) => ({ value: b, label: b }))
   const users = useMemo(() => (usersQuery.data ?? []).map(toCompanyUser), [usersQuery.data])
@@ -503,6 +516,7 @@ export function UsersPage() {
         opened={dialog?.kind === 'create' || dialog?.kind === 'edit'}
         user={dialog?.kind === 'edit' ? (dialogUser ?? null) : null}
         roles={roles}
+        places={places}
         saving={saving}
         serverError={dialogError}
         onClose={() => setDialog(null)}

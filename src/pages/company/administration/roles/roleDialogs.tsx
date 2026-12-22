@@ -6,9 +6,11 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link RoleDialog} / {@link RoleForm}: opens empty (New role) or filled in from the chosen role (Edit)
- *   2. {@link toggle}: ticking a box; any action also ticks View, unticking View clears the row
+ *   2. {@link toggle}: ticking a box; any action also ticks View, unticking View clears the row. The "All" box
+ *      ({@link toggleRow}) ticks or clears every action of that area at once
  *   3. The grid has one row per backend permission group and one column per action; a dash means the backend has
- *      no such permission (e.g. Reports can only be viewed)
+ *      no such permission (e.g. Reports can only be viewed). Only Admin's grid is locked: the built-in Manager and
+ *      Accountant keep their names but their permissions can be changed
  *   4. A branch user's New role ({@link Props}.requestOnly) has no grid: it is a request for Head Branch to approve,
  *      and the permissions are chosen after approval by editing the role
  *   5. {@link RoleInput}: what the form hands back to the Roles page, which saves it
@@ -23,6 +25,7 @@ import { Alert, Button, Checkbox, Modal, Text, TextInput, Textarea } from '@mant
 import { AppIcon } from '../../../../components/appIcon'
 import { authorityOf, type RealPermission } from '../../../../api/roles'
 import { PERMISSION_GROUPS, REAL_ACTIONS, groupLabel, type Role } from './rolesData'
+import { ADMIN_ROLE } from './rolesContext'
 
 // #region Shapes and rules
 
@@ -54,8 +57,8 @@ type Props = {
 /** The fields that can show an error. */
 type Errors = Partial<Record<'name' | 'permissions', string>>
 
-/** One row per group, one column per action. */
-const GRID = 'grid grid-cols-[minmax(0,1fr)_repeat(5,64px)] items-center gap-2'
+/** One row per group: the area, an "All" column, then one column per action. */
+const GRID = 'grid grid-cols-[minmax(0,1fr)_repeat(6,64px)] items-center gap-2'
 
 /** Ticks or unticks one box: any action also ticks View; unticking View clears the whole row. */
 function toggle(current: Set<string>, page: string, action: string, on: boolean, available: Set<string>): Set<string> {
@@ -69,6 +72,18 @@ function toggle(current: Set<string>, page: string, action: string, on: boolean,
   } else {
     next.delete(key)
   }
+  return next
+}
+
+/** The "All" box: ticks every action the area has, or clears them all. */
+function toggleRow(current: Set<string>, page: string, on: boolean, available: Set<string>): Set<string> {
+  const next = new Set(current)
+  REAL_ACTIONS.forEach((a) => {
+    const key = `${page}:${a.key}`
+    if (!available.has(key)) return
+    if (on) next.add(key)
+    else next.delete(key)
+  })
   return next
 }
 
@@ -97,8 +112,8 @@ function RoleForm({ role, existingNames, catalogue, nameLockedReason, requestOnl
   // a branch user's new role: name and description only, Head Branch approves it
   const asRequest = requestOnly && !editing
   const nameLocked = !!nameLockedReason
-  // a built-in role (Admin) keeps its permissions; only its description can change
-  const locked = !!role?.system
+  // only Admin keeps its permissions (it can always open everything); Manager and Accountant can be changed
+  const locked = !!role?.system && role.name === ADMIN_ROLE
 
   const [name, setName] = useState(role?.name ?? '')
   const [description, setDescription] = useState(role?.description ?? '')
@@ -117,6 +132,13 @@ function RoleForm({ role, existingNames, catalogue, nameLockedReason, requestOnl
   const change = (page: string, action: string, on: boolean) => {
     if (locked) return
     setChosen((c) => toggle(c, page, action, on, available))
+    setErrors((e) => ({ ...e, permissions: undefined }))
+  }
+
+  /** Ticks or clears a whole area from its "All" box. */
+  const changeRow = (page: string, on: boolean) => {
+    if (locked) return
+    setChosen((c) => toggleRow(c, page, on, available))
     setErrors((e) => ({ ...e, permissions: undefined }))
   }
 
@@ -208,7 +230,7 @@ function RoleForm({ role, existingNames, catalogue, nameLockedReason, requestOnl
 
         {locked ? (
           <Alert color="gray" variant="light" icon={<AppIcon name="lock-keyhole" />} mb={8}>
-            <Text size="xs">This is a built-in role, so its permissions cannot be changed. Admin can always open everything.</Text>
+            <Text size="xs">Admin is a built-in role that can always open everything, so its permissions cannot be changed.</Text>
           </Alert>
         ) : (
           <Text size="xs" c="dimmed" mb={8}>
@@ -218,9 +240,10 @@ function RoleForm({ role, existingNames, catalogue, nameLockedReason, requestOnl
         )}
 
         <div className="overflow-x-auto">
-          <div className="min-w-[560px] rounded-md border border-gray-200">
+          <div className="min-w-[620px] rounded-md border border-gray-200">
             <div className={`${GRID} border-b border-gray-100 bg-gray-50 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-gray-500`}>
               <span>Area</span>
+              <span className="text-center">All</span>
               {REAL_ACTIONS.map((a) => (
                 <span key={a.key} className="text-center">
                   {a.label}
@@ -231,11 +254,24 @@ function RoleForm({ role, existingNames, catalogue, nameLockedReason, requestOnl
             <div className="max-h-[46vh] overflow-y-auto">
               {rows.map((page) => {
                 const hint = PERMISSION_GROUPS.find((g) => g.page === page)?.hint
+                const keys = REAL_ACTIONS.map((a) => `${page}:${a.key}`).filter((k) => available.has(k))
+                const ticked = keys.filter((k) => chosen.has(k)).length
                 return (
                   <div key={page} className={`${GRID} border-b border-gray-100 px-3 py-2 last:border-b-0`}>
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium text-gray-800">{groupLabel(page)}</div>
                       {hint && <div className="truncate text-[11px] text-gray-500">{hint}</div>}
+                    </div>
+                    {/* All: ticked when every action is, a dash-box when only some are */}
+                    <div className="flex justify-center">
+                      <Checkbox
+                        size="xs"
+                        aria-label={`All actions for ${groupLabel(page)}`}
+                        checked={keys.length > 0 && ticked === keys.length}
+                        indeterminate={ticked > 0 && ticked < keys.length}
+                        disabled={locked}
+                        onChange={() => changeRow(page, ticked < keys.length)}
+                      />
                     </div>
                     {REAL_ACTIONS.map((a) => {
                       const key = `${page}:${a.key}`

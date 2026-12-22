@@ -7,8 +7,9 @@
  * ------------------------------------------------------------------------
  *   1. {@link UserDialog} / {@link UserForm}: opens empty (New user) or filled in from the chosen user (Edit)
  *   2. {@link findErrors}: checks the names, email, phone and role before anything is sent
- *   3. {@link roleChoices}: the Role picker lists head-office roles, then each branch's roles under its own heading;
- *      a branch role reads "Admin — Dar es Salaam Branch" so it is never mixed up with head office's Admin
+ *   3. With branches, a "Branch" picker ({@link Place}) replaces the Region box: choosing Head Branch or a branch
+ *      fills the user's region from that place and makes the Role picker ({@link roleChoices}) list only its roles.
+ *      Without branches (e.g. an Individual account) the Region box and the full role list stay
  *   4. {@link UserInput}: what the form hands back to the Users page, which calls the API
  */
 
@@ -20,7 +21,6 @@ import { useState } from 'react'
 import { Alert, Button, Modal, Select, SimpleGrid, Text, TextInput } from '@mantine/core'
 import { AppIcon } from '../../../../components/appIcon'
 import { roleStyle, type CompanyUser } from './usersData'
-import { HEAD_OFFICE } from '../../../../api/branches'
 
 // #region Shapes and checks
 
@@ -44,7 +44,7 @@ export type UserInput = {
 }
 
 /** The fields that can show an error. */
-type Errors = Partial<Record<'firstName' | 'lastName' | 'email' | 'phone' | 'roleId', string>>
+type Errors = Partial<Record<'firstName' | 'lastName' | 'email' | 'phone' | 'roleId' | 'place', string>>
 
 /** Checks the form; an empty result means it can be sent. */
 function findErrors(v: Omit<UserInput, 'roleId'> & { roleId: string | null }): Errors {
@@ -74,17 +74,18 @@ const EMPTY = {
 /** A role the user can be given, with the branch it belongs to (branchId null = head office). */
 export type RoleChoice = { id: string; name: string; branchId: string | null; branch: string }
 
-/** The Role picker's list: flat without branches; else head office first, then one group per branch. */
-function roleChoices(roles: RoleChoice[]) {
-  if (!roles.some((r) => r.branchId)) return roles.map((r) => ({ value: r.id, label: r.name }))
-  const groups = new Map<string, RoleChoice[]>([[HEAD_OFFICE, []]])
-  for (const r of roles) groups.set(r.branch, [...(groups.get(r.branch) ?? []), r])
-  return [...groups]
-    .filter(([, items]) => items.length > 0)
-    .map(([group, items]) => ({
-      group,
-      items: items.map((r) => ({ value: r.id, label: r.branchId ? `${r.name} — ${r.branch}` : r.name })),
-    }))
+/** A place a user can work: Head Branch (branchId null) or one branch, with the region it is in. */
+export type Place = { branchId: string | null; name: string; region: string }
+
+/** The Branch picker's value for Head Branch (a picker value cannot be null). */
+const HEAD = 'head'
+
+/** The picker value of a place or role's branch. */
+const placeKey = (branchId: string | null) => branchId ?? HEAD
+
+/** The Role picker's list: the roles of one place, by name. */
+function roleChoices(roles: RoleChoice[], key: string | null) {
+  return roles.filter((r) => key === null || placeKey(r.branchId) === key).map((r) => ({ value: r.id, label: r.name }))
 }
 
 // #endregion
@@ -98,6 +99,8 @@ type UserDialogProps = {
   user: CompanyUser | null
   /** the roles from GET /api/v1/roles, each with its branch */
   roles: RoleChoice[]
+  /** where a user can work (Head Branch first, then the branches); empty = no branches, the Region box shows */
+  places: Place[]
   saving?: boolean
   /** a message from the API, shown inside the dialog */
   serverError?: string | null
@@ -121,7 +124,7 @@ export function UserDialog(props: UserDialogProps) {
 }
 
 /** The form fields, filled in from the user (Edit) or empty (New user). */
-function UserForm({ user, roles, saving = false, serverError, onClose, onSubmit }: UserDialogProps) {
+function UserForm({ user, roles, places, saving = false, serverError, onClose, onSubmit }: UserDialogProps) {
   const editing = user !== null
   const [form, setForm] = useState(() =>
     user
@@ -139,6 +142,13 @@ function UserForm({ user, roles, saving = false, serverError, onClose, onSubmit 
       : EMPTY,
   )
   const [roleId, setRoleId] = useState<string | null>(user?.roleId ?? null)
+  const withBranches = places.length > 0
+  // the chosen place: the user's role's branch when editing, the only place if there is one, else none yet
+  const [place, setPlace] = useState<string | null>(() => {
+    const current = roles.find((r) => r.id === user?.roleId)
+    if (current) return placeKey(current.branchId)
+    return places.length === 1 ? placeKey(places[0].branchId) : null
+  })
   const [errors, setErrors] = useState<Errors>({})
 
   /** One text field bound to the form. */
@@ -156,21 +166,29 @@ function UserForm({ user, roles, saving = false, serverError, onClose, onSubmit 
   const submit = () => {
     const trimmed = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()])) as typeof EMPTY
     const found = findErrors({ ...trimmed, roleId })
+    if (withBranches && !place) found.place = 'Select a branch'
     setErrors(found)
     if (Object.keys(found).length > 0 || !roleId) return
-    onSubmit({ ...trimmed, roleId })
+    // with branches, the region comes from the chosen place (kept as typed when that place has none)
+    const where = places.find((p) => placeKey(p.branchId) === place)
+    onSubmit({ ...trimmed, region: where?.region || trimmed.region, roleId })
+  }
+
+  /** Picks a place; a role from another place is cleared. */
+  const choosePlace = (key: string | null) => {
+    setPlace(key)
+    if (roleId && !roles.some((r) => r.id === roleId && placeKey(r.branchId) === key)) setRoleId(null)
+    setErrors((x) => ({ ...x, place: undefined, roleId: undefined }))
   }
 
   const chosen = roles.find((r) => r.id === roleId) ?? null
-  const hasBranches = roles.some((r) => !!r.branchId)
-  // with branches, the line under the picker says where the user will work
-  const roleHint = !chosen
-    ? 'The role decides what this user can do'
-    : !hasBranches
-      ? roleStyle(chosen.name).level
-      : chosen.branchId
-        ? `Branch user: works only in ${chosen.branch}`
-        : 'Head Branch: works across all branches'
+  // the line under each picker says what the choice means
+  const placeHint = !place
+    ? 'Where this user works'
+    : place === HEAD
+      ? 'Head Branch: works across all branches'
+      : `Branch user: works only in ${places.find((p) => p.branchId === place)?.name ?? 'this branch'}`
+  const roleHint = !chosen ? 'The role decides what this user can do' : roleStyle(chosen.name).level
 
   return (
     <div className="space-y-4">
@@ -182,15 +200,33 @@ function UserForm({ user, roles, saving = false, serverError, onClose, onSubmit 
         <TextInput label="Phone" placeholder="+255700000001" inputMode="tel" maxLength={20} {...field('phone')} />
         <TextInput label="Position" placeholder="Accountant" {...field('position')} />
         <TextInput label="Country" placeholder="Tanzania" {...field('country')} />
-        <TextInput label="Region" placeholder="Dar es Salaam" {...field('region')} />
+        {withBranches ? (
+          <Select
+            label="Branch"
+            withAsterisk
+            description={placeHint}
+            placeholder="Select branch"
+            size="sm"
+            data={places.map((p) => ({ value: placeKey(p.branchId), label: p.name }))}
+            searchable={places.length > 8}
+            maxDropdownHeight={300}
+            allowDeselect={false}
+            value={place}
+            onChange={choosePlace}
+            error={errors.place}
+          />
+        ) : (
+          <TextInput label="Region" placeholder="Dar es Salaam" {...field('region')} />
+        )}
         <TextInput label="District" placeholder="Kinondoni" {...field('district')} />
         <Select
           label="Role"
           withAsterisk
           description={roleHint}
-          placeholder="Select role"
+          placeholder={withBranches && !place ? 'Select a branch first' : 'Select role'}
+          disabled={withBranches && !place}
           size="sm"
-          data={roleChoices(roles)}
+          data={roleChoices(roles, withBranches ? place : null)}
           maxDropdownHeight={300}
           allowDeselect={false}
           value={roleId}

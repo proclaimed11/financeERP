@@ -366,14 +366,18 @@ export function Sidebar({
               // the group label (Overview, Operations...) goes above the first visible section of each group
               const startsGroup = index === 0 || sections[index - 1].group !== section.group
               return (
-              // groups are set apart by space (24px, was 16px) and their label (no lines in the full sidebar)
+              // groups are set apart by a faint line with 16px of space above and below it (was 24px of space, no line);
+              // the first group sits 16px (was 8px) below the top edge
               // a tiny 3px gap between main navs, so a hovered row never looks joined to the highlighted block above it
-              <div key={section.label} className={startsGroup ? 'mt-6 first:mt-2' : 'mt-[3px]'}>
+              <div key={section.label} className={startsGroup ? 'mt-4' : 'mt-[3px]'}>
                 {startsGroup && (
                   <>
-                    {/* small uppercase label in the full sidebar (weight 450, was 600, 550, 500; its links are indented 6px under it), a thin divider on the icon rail */}
+                    {/* the faint line between groups in the full sidebar (none above the first group) */}
+                    {index > 0 && <div className={`mx-5 mb-4 border-t border-sidebar-border/40 ${expandedOnly}`} />}
+                    {/* small uppercase label in the full sidebar (weight 450, was 600, 550, 500; 12px above its first link,
+                        was 8px), a thin divider on the icon rail */}
                     <Text
-                      className={`px-5 pb-2 text-[11.5px] font-[450] uppercase tracking-[0.06em] text-sidebar-text ${expandedOnly}`}
+                      className={`px-5 pb-3 text-[11.5px] font-[450] uppercase tracking-[0.06em] text-sidebar-text ${expandedOnly}`}
                     >
                       {section.group}
                     </Text>

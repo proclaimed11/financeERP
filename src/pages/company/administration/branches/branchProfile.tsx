@@ -9,7 +9,8 @@
  *   2. {@link DetailsCard}: name, Branch ID, region, district, created, with the key figures (users, active, roles)
  *   3. Users tab: only this branch's staff ({@link useCompanyUsers} with the branch: the server sends just them,
  *      ?branchId=); a row opens the user on the Users page.
- *      "Add user to this branch" opens {@link UserDialog} offering only this branch's roles
+ *      "Add user to this branch" opens {@link UserDialog} with this branch already chosen (its region filled in)
+ *      and only this branch's roles
  *   4. Roles tab: only this branch's roles ({@link useRoleList}), plus its new-role requests still waiting
  *      ({@link useRoleRequests})
  *   5. "Enter branch" asks first ({@link branchSwitchAsk}, a pop-up), then the app works as that branch (Head Branch users)
@@ -35,7 +36,7 @@ import { useBranches } from '../../../../api/branches'
 import { toCompanyUser, useCompanyUserMutations, useCompanyUsers } from '../../../../api/users'
 import { roleRequestInfo, useRoleList, useRoleRequests } from '../../../../api/roles'
 import { usePageAccess } from '../../../auth/usePageAccess'
-import { UserDialog, type RoleChoice, type UserInput } from '../users/userDialogs'
+import { UserDialog, type Place, type RoleChoice, type UserInput } from '../users/userDialogs'
 import { roleStyle, type CompanyUser } from '../users/usersData'
 import type { Role } from '../roles/rolesData'
 import { BranchDialog } from './branches'
@@ -126,6 +127,8 @@ export function BranchProfilePage() {
   const branchRoles = roles.filter((r) => r.branchId === branchId)
   const branchRequests = requests.filter((r) => roleRequestInfo(r).branchId === branchId)
   const roleChoices: RoleChoice[] = branchRoles.map((r) => ({ id: r.id, name: r.name, branchId: r.branchId, branch: r.branch }))
+  // the only place offered: this branch, so the form starts with it chosen
+  const places: Place[] = branch ? [{ branchId: branch.branchId, name: branch.branchName, region: branch.region ?? '' }] : []
 
   const totals: TableTotal[] = [
     { label: 'Users', value: users.length },
@@ -331,6 +334,7 @@ export function BranchProfilePage() {
         opened={inviting}
         user={null}
         roles={roleChoices}
+        places={places}
         saving={create.isPending}
         serverError={inviteError}
         onClose={() => setInviting(false)}

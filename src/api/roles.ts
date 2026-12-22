@@ -169,14 +169,15 @@ export function useRoleMutations() {
     },
   })
 
-  // a built-in role keeps its permissions: only its description is sent
+  // a built-in role keeps its name (only its description is sent); only Admin also keeps its permissions
+  // (Manager and Accountant permissions can be changed)
   const update = useMutation({
     mutationFn: async ({ id, name, description, permissions, system }: RoleBody & { id: string; system: boolean }) => {
       await api(`/api/v1/roles/${id}`, {
         method: 'PUT',
         body: system ? { description } : { roleName: name, description },
       })
-      if (!system) await savePermissions(id, permissions)
+      if (name !== ADMIN_ROLE) await savePermissions(id, permissions)
     },
     onSuccess: refresh,
   })

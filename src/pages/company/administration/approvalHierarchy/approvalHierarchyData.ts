@@ -12,8 +12,9 @@
  *   2. {@link ApprovalOperation}: one action. live = the system runs this flow today; editable = the company can set
  *      its steps; money = a level can start from an amount; required = it can never be switched to "No approval"
  *   3. {@link ApprovalFlow} / {@link ApprovalLevel}: an action's chain: needs approval or not, and its levels in order
- *   4. {@link SAMPLE_FLOWS}: SAMPLE ONLY, the Accounting & Finance and Projects chains, until those modules and the
- *      backend exist (docs/BACKEND_FINANCEERP_ISSUES.md). Account deactivation is real (company profile)
+ *   4. {@link SAMPLE_FLOWS}: SAMPLE ONLY, the Users (role change, branch transfer), Accounting & Finance and Projects
+ *      chains, until the backend supports them (docs/BACKEND_FINANCEERP_ISSUES.md). Account deactivation is real
+ *      (company profile)
  */
 
 // ==========================================================================================
@@ -87,6 +88,22 @@ export const APPROVAL_CATALOG: ApprovalModule[] = [
         label: 'Company details',
         icon: 'pen-line',
         operations: [{ key: 'PROFILE_UPDATE', label: 'Change', live: true, editable: false, money: false, required: true }],
+      },
+    ],
+  },
+  {
+    key: 'users',
+    label: 'Users',
+    icon: 'users',
+    scope: 'company',
+    planned: false,
+    sections: [
+      { key: 'user-role', label: 'Role', icon: 'shield', operations: [sampleOp('USER_ROLE_CHANGE', 'Change', false)] },
+      {
+        key: 'user-transfer',
+        label: 'Branch transfer',
+        icon: 'arrow-left-right',
+        operations: [sampleOp('USER_BRANCH_MOVE', 'Move', false)],
       },
     ],
   },
@@ -203,6 +220,18 @@ const lvl = (
 
 /** SAMPLE ONLY: the company-only chains, by action key. An action not listed needs no approval. */
 export const SAMPLE_FLOWS: Record<string, ApprovalFlow> = {
+  // whoever asks never approves their own step: a Manager's request starts at Admin, an Admin's applies at once
+  USER_ROLE_CHANGE: { needsApproval: true, levels: [lvl('ur-1', 1, 'Review', 'Manager'), lvl('ur-2', 2, 'Approve', 'Admin')] },
+  // a transfer: Head Branch approves it, then the receiving branch acknowledges the person's arrival
+  USER_BRANCH_MOVE: {
+    needsApproval: true,
+    levels: [
+      lvl('ub-1', 1, 'Head Branch review', 'Manager'),
+      lvl('ub-2', 2, 'Head Branch approval', 'Admin'),
+      lvl('ub-3', 3, 'New branch acknowledges', 'Manager'),
+      lvl('ub-4', 4, 'New branch confirms arrival', 'Admin'),
+    ],
+  },
   INVOICE_APPROVE: {
     needsApproval: true,
     levels: [
