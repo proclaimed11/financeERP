@@ -274,9 +274,9 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       '--app-sidebar-background': sidebarAppearance === 'dark' ? '#2c374a' : '#ffffff',
       // light sidebar: near-black text (was #374151) so it reads sharp on white; the dark sidebar is unchanged
       '--app-sidebar-text': sidebarAppearance === 'dark' ? '#e5e7eb' : '#1f2937',
-      // nav label weight: thin (300) on the dark sidebar as before, normal (400) on the light one, where thin
-      // text looks faint
-      '--app-sidebar-text-weight': sidebarAppearance === 'dark' ? '300' : '400',
+      // nav label weight: thin on the dark sidebar (275, was 300), just under normal on the light one (350, was 400),
+      // where thinner text would look faint
+      '--app-sidebar-text-weight': sidebarAppearance === 'dark' ? '275' : '350',
       '--app-sidebar-muted': sidebarAppearance === 'dark' ? '#9ca3af' : '#6b7280',
       '--app-sidebar-border': sidebarAppearance === 'dark' ? '#404c60' : '#d1d5db',
       '--app-sidebar-highlight-text': getContrastingTextColor(surfaceColors.sidebarHighlight),

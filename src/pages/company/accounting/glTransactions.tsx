@@ -5,10 +5,10 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link GlTransactionsPage}: loads the postings and the trial balance rows
- *   2. {@link TypeCard}: one card per transaction type with its count and total; clicking one filters the table
- *   3. Transactions tab: one row per posting (debit and credit accounts in their own columns); a row opens {@link TransactionDrawerBody}
- *   4. Trial balance tab: debit and credit totals per account; clicking a row shows that account's postings
+ *   1. {@link GlTransactionsPage}: loads the postings and the trial balance rows; the key figures sit at the top right
+ *      of the table card (no cards above it). The table's own Type filter narrows it to one transaction type
+ *   2. Transactions tab: one row per posting (debit and credit accounts in their own columns); a row opens {@link TransactionDrawerBody}
+ *   3. Trial balance tab: debit and credit totals per account; clicking a row shows that account's postings
  */
 
 // ==========================================================================================
@@ -45,7 +45,6 @@ import { usePageAccess } from '../../auth/usePageAccess'
 const CARD = 'rounded-md bg-white shadow-card'
 
 type TabKey = 'transactions' | 'trial'
-type TypeFilter = GlTransactionType | 'ALL'
 type Notice = { text: string; viewId?: number } | null
 
 // #region Small pieces
@@ -86,37 +85,6 @@ function summaryOf(t: GlTransaction) {
 type GlRow = GlTransaction & { debitAccounts: string; creditAccounts: string }
 /** A trial balance row plus the side its net balance is on. */
 type TrialRow = TrialBalanceRow & { side: 'Debit' | 'Credit' | 'Nil' }
-
-// one compact card per transaction type: it is the summary and the filter at the same time
-type TypeCardProps = {
-  type: GlTransactionType
-  count: number
-  total: number
-  selected: boolean
-  onClick: () => void
-}
-
-function TypeCard({ type, count, total, selected, onClick }: TypeCardProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      className={`rounded-md border bg-white px-3 py-2.5 text-left transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 ${
-        selected ? 'border-brand ring-2 ring-brand' : 'border-gray-200'
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: GL_TYPE[type].hex }} aria-hidden="true" />
-          <span className="text-xs font-semibold text-gray-700">{GL_TYPE[type].label}</span>
-        </div>
-        <span className="text-lg font-semibold leading-none text-gray-800">{count}</span>
-      </div>
-      <div className="mt-1.5 truncate text-xs text-gray-500">{formatTzs(total)}</div>
-    </button>
-  )
-}
 
 // #endregion
 
@@ -247,7 +215,6 @@ export function GlTransactionsPage() {
   const [params, setParams] = useSearchParams()
 
   const [tab, setTab] = useState<TabKey>('transactions')
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL')
   const [entryOpen, setEntryOpen] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
 
@@ -277,7 +244,6 @@ export function GlTransactionsPage() {
 
   const visible = all.filter(
     (t) =>
-      (typeFilter === 'ALL' || t.transactionType === typeFilter) &&
       (!accountFilter || t.entries.some((e) => e.accountCode === accountFilter)),
   )
 
@@ -285,11 +251,6 @@ export function GlTransactionsPage() {
   const totalDebit = allEntries.filter((e) => e.entryType === 'DEBIT').reduce((s, e) => s + e.amount, 0)
   const totalCredit = allEntries.filter((e) => e.entryType === 'CREDIT').reduce((s, e) => s + e.amount, 0)
   const balanced = totalDebit === totalCredit
-
-  const typeTotals = GL_TYPES.map((type) => {
-    const list = all.filter((t) => t.transactionType === type)
-    return { type, count: list.length, total: list.reduce((s, t) => s + t.totalAmount, 0) }
-  })
 
   // the trial balance covers the same ledger
   const trialRows: TrialBalanceRow[] = trialBalanceFor(all).sort((a, b) => a.accountCode.localeCompare(b.accountCode))
@@ -304,26 +265,15 @@ export function GlTransactionsPage() {
     { label: 'Trial balance', value: balanced ? 'Balanced' : 'Not balanced', tone: balanced ? 'good' : 'bad' },
   ]
 
-  const pickType = (t: GlTransactionType) => setTypeFilter((current) => (current === t ? 'ALL' : t))
-
-  const clearFilters = () => {
-    setTypeFilter('ALL')
-    update({ account: null })
-  }
+  const clearFilters = () => update({ account: null })
 
   // a trial balance row shows that account's transactions
   const showAccount = (code: string) => {
     update({ account: code, view: null })
-    setTypeFilter('ALL')
     setTab('transactions')
   }
 
-  const filterLabel = [
-    typeFilter === 'ALL' ? 'All transactions' : `${GL_TYPE[typeFilter].label} transactions`,
-    accountFilter ? `on ${accountFilter}` : null,
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const filterLabel = accountFilter ? `All transactions on ${accountFilter}` : 'All transactions'
 
   /* ---------- actions ---------- */
 
@@ -361,7 +311,6 @@ export function GlTransactionsPage() {
     setTransactions((list) => [created, ...list])
     setNotice({ text: `${created.transactionNo} was posted: ${formatTzs(created.totalAmount)}. ${input.description}`, viewId: id })
     setTab('transactions')
-    setTypeFilter('ALL')
     setEntryOpen(false)
   }
 
@@ -512,23 +461,7 @@ export function GlTransactionsPage() {
           </Alert>
         )}
 
-        {/* row 1: the transaction types, they summarise the ledger and filter the table */}
-        {tab === 'transactions' && (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {typeTotals.map((t) => (
-              <TypeCard
-                key={t.type}
-                type={t.type}
-                count={t.count}
-                total={t.total}
-                selected={typeFilter === t.type}
-                onClick={() => pickType(t.type)}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* row 2: the table in a plain card; the key figures sit beside the tabs */}
+        {/* the table in a plain card; the key figures sit beside the tabs */}
         <div className={`${CARD} p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <CustomTabs
@@ -543,7 +476,7 @@ export function GlTransactionsPage() {
             />
             <TableTotals items={totals} />
 
-            {tab === 'transactions' && (typeFilter !== 'ALL' || accountFilter) && (
+            {tab === 'transactions' && accountFilter && (
               <Button size="compact-xs" variant="subtle" color="gray" onClick={clearFilters}>
                 Clear filter
               </Button>
@@ -563,7 +496,8 @@ export function GlTransactionsPage() {
                 searchInput
                 searchPlaceholder="Search transaction, loan, borrower or description"
                 searchKeys={['transactionNo', 'loanNo', 'borrower', 'description']}
-                filters={{ date: 'date' }}
+                // Type: one transaction type at a time (was the row of type cards above the table)
+                filters={{ transactionType: GL_TYPES.map((t) => ({ value: t, label: GL_TYPE[t].label })), date: 'date' }}
                 // the newest postings first
                 defaultSort={{ accessor: 'date', direction: 'desc' }}
                 noRecordText="No transactions match this filter"

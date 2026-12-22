@@ -1,11 +1,11 @@
 /**
  * ==========================================================================================
- *  BRANCH OVERVIEW: the Head Branch's dashboard of every branch at a glance
+ *  COMPANY OVERVIEW: the Head Branch's view of the whole company, every branch at a glance
  * ==========================================================================================
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link BranchOverviewPage}: the Head Branch Admin's first page after sign-in (App.tsx), with the "Hi, <name>"
+ *   1. {@link CompanyOverviewPage}: the Head Branch Admin's first page after sign-in (App.tsx), with the "Hi, <name>"
  *      greeting (Finance Overview then skips it). Reads the branches,
  *      users, roles, new-role requests and the plan
  *   2. {@link buildRows}: one line per place (Head Branch first, then each branch) with its staff counts
@@ -15,7 +15,7 @@
  *      "View all" opening the Requests page (requests.tsx) for search, filters, bulk decisions and history
  *   5. {@link BranchList}: beside the requests, a searchable, paged list card of every place (Head Branch first);
  *      an item opens that branch's profile (branchProfile.tsx), and its ⋮ menu can also switch to the branch
- *      ({@link branchScope}: the app then works as that branch). Side by side on wide screens, stacked on small ones
+ *      (after a "Switch to?" pop-up, {@link branchSwitchAsk}). Side by side on wide screens, stacked on small ones
  *   No money figures yet: the backend has no branch-level finance data
  */
 
@@ -33,7 +33,7 @@ import { HEAD_OFFICE, useBranches, type Branch } from '../../../../api/branches'
 import { toCompanyUser, useCompanyRoles, useCompanyUsers } from '../../../../api/users'
 import { roleRequestInfo, useRoleRequests } from '../../../../api/roles'
 import { useCurrentSubscription } from '../../../../api/subscriptions'
-import { branchScope } from '../../../../api/branchScope'
+import { branchSwitchAsk } from '../../../../api/branchScope'
 import { AppIcon } from '../../../../components/appIcon'
 import type { CompanyUser } from '../users/usersData'
 import type { RoleResponse } from '../../../../api/schemas'
@@ -204,10 +204,7 @@ function BranchList({ rows }: { rows: PlaceRow[] }) {
                       </Menu.Item>
                       <Menu.Item
                         leftSection={<AppIcon name="arrow-left-right" />}
-                        onClick={() => {
-                          branchScope.enter({ id: r.branchId as string, name: r.name })
-                          navigate('/')
-                        }}
+                        onClick={() => branchSwitchAsk.ask({ id: r.branchId as string, name: r.name })}
                       >
                         Switch to this branch
                       </Menu.Item>
@@ -236,8 +233,8 @@ function BranchList({ rows }: { rows: PlaceRow[] }) {
 
 // #region Page
 
-/** The Branch Overview page. */
-export function BranchOverviewPage() {
+/** The Company Overview page (route /company-overview). */
+export function CompanyOverviewPage() {
   const { user } = useAuth()
   const branchesQuery = useBranches()
   const usersQuery = useCompanyUsers()
@@ -265,7 +262,7 @@ export function BranchOverviewPage() {
         )
       }
       subtitle="Here's how your business is doing today."
-      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Branch Overview' }]}
+      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Company Overview' }]}
     >
       <PageState
         loading={branchesQuery.isLoading || usersQuery.isLoading}

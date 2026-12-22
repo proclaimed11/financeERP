@@ -110,6 +110,8 @@ import {
   TrendingUp,
   ChartPie,
   Tag,
+  // the Accounting & Finance module's icon (navItems.tsx MODULES)
+  Wallet,
 } from 'lucide-react'
 
 // #region Icon list
@@ -208,6 +210,7 @@ const icons = {
   'user-round-x': UserRoundX,
   users: Users,
   x: X,
+  wallet: Wallet,
  'notebook-pen': NotebookPen,
  'file-chart-column': FileChartColumn,
  'file-check': FileCheck2,

@@ -6,7 +6,7 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link Dashboard}: titled "Finance Overview" for everyone (more overviews, e.g. projects or inventory, will
- *      follow). Someone who has Branch Overview is greeted there; everyone else gets "Hi, <full name>" in the line under
+ *      follow). Someone who has Company or Branch Overview is greeted there; everyone else gets "Hi, <full name>" in the line under
  *      the title (the company name is in the top bar, dashboardHeader.tsx)
  *   2. Top row: a left column (about 36%) with {@link StatWidget} Net Profit and Cash & Bank, then {@link QuickActions}
  *      filling the height left; {@link TrendChart} beside it (about 64%): "Cash Flow", with revenue,
@@ -47,8 +47,8 @@ export function Dashboard() {
   const show = (widget: string) => can('dashboard', 'view', widget)
   // Dashboard -> View itself: without it the page shows only the welcome line and the quick actions
   const canViewDashboard = can('dashboard', 'view')
-  // whoever has Branch Overview is greeted there, so this page is titled plainly
-  const greetedElsewhere = can('administration', 'view', 'branch-overview')
+  // whoever has Company Overview or Branch Overview is greeted there, so this page is titled plainly
+  const greetedElsewhere = can('administration', 'view', 'company-overview') || can('administration', 'view', 'branch-overview')
   const showTrend = show('trend')
   const showProfit = show('profit')
   const showCash = show('cash')
@@ -94,7 +94,7 @@ export function Dashboard() {
       title="Finance Overview"
       breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Finance Overview' }]}
       subtitle={
-        // whoever has Branch Overview is greeted there; everyone else here: "Hi, Jane Doe. ..." (name in the theme colour)
+        // whoever has Company or Branch Overview is greeted there; everyone else here: "Hi, Jane Doe. ..." (name in the theme colour)
         greetedElsewhere ? (
           'Cash, profit and what is due'
         ) : (

@@ -11,7 +11,7 @@
  *      "Add user to this branch" opens {@link UserDialog} offering only this branch's roles
  *   4. Roles tab: only this branch's roles ({@link useRoleList}), plus its new-role requests still waiting
  *      ({@link useRoleRequests})
- *   5. "Enter branch" steps inside it ({@link branchScope}): the app then works as that branch (Head Branch users)
+ *   5. "Enter branch" asks first ({@link branchSwitchAsk}, a pop-up), then the app works as that branch (Head Branch users)
  *   6. Edit branch reuses {@link BranchDialog}; every result shows as a toast ({@link notifySuccess} / {@link notifyError})
  */
 
@@ -39,7 +39,7 @@ import { roleStyle, type CompanyUser } from '../users/usersData'
 import type { Role } from '../roles/rolesData'
 import { BranchDialog } from './branches'
 import { useAuth } from '../../../../auth/authContext'
-import { branchScope, useBranchScope } from '../../../../api/branchScope'
+import { branchSwitchAsk, useBranchScope } from '../../../../api/branchScope'
 
 // #region Helpers
 
@@ -217,10 +217,7 @@ export function BranchProfilePage() {
                 size="xs"
                 variant="light"
                 leftSection={<AppIcon name="map-pin" />}
-                onClick={() => {
-                  branchScope.enter({ id: branch.branchId, name: branch.branchName })
-                  navigate('/')
-                }}
+                onClick={() => branchSwitchAsk.ask({ id: branch.branchId, name: branch.branchName })}
               >
                 Enter branch
               </Button>

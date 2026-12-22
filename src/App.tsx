@@ -9,7 +9,8 @@
  *   2. {@link LoginRoute}: signs in; when a code was emailed it opens {@link TwoFactorRoute}
  *   3. {@link ProtectedRoute}: signed-out visitors go to the landing page or /login
  *   4. {@link HomeRoute}: platform admin -> /platform, everyone else -> company dashboard. Right after sign-in,
- *      {@link AfterSignIn} sends a Head Branch Admin of a Company to /branch-overview first (the Dashboard stays in the menu)
+ *      {@link AfterSignIn} sends a Head Branch Admin of a Company to /company-overview and a branch Admin to
+ *      /branch-overview first; everyone else starts on Finance Overview (/)
  *   5. RequirePermission: each page group checks the role may open it
  */
 
@@ -72,7 +73,8 @@ import { ApprovalHierarchyPage } from './pages/company/administration/approvalHi
 import { CompanyProfilePage } from './pages/company/administration/companyProfile/companyProfile'
 import { BranchesPage } from './pages/company/administration/branches/branches'
 import { BranchProfilePage } from './pages/company/administration/branches/branchProfile'
-import { BranchOverviewPage } from './pages/company/administration/branches/branchOverview'
+import { CompanyOverviewPage } from './pages/company/administration/branches/companyOverview'
+import { MyBranchOverviewPage } from './pages/company/administration/branches/myBranchOverview'
 import { RequestsPage } from './pages/company/administration/requests/requests'
 import { SecurityPage } from './pages/company/administration/security/security'
 import { NotificationsPage } from './pages/company/administration/notifications/notifications'
@@ -90,14 +92,19 @@ function ProtectedRoute() {
   return pathname === '/' ? <Landing /> : <Navigate to="/login" replace />
 }
 
-/** Where a user lands after signing in: a Head Branch Admin of a Company starts on Branch Overview, everyone else on Home. */
+/**
+ * Where a user lands after signing in: a Head Branch Admin of a Company on Company Overview, a branch Admin on
+ * Branch Overview, everyone else on Finance Overview.
+ */
 function AfterSignIn() {
   const { user } = useAuth()
-  const headAdmin = !!user && !user.isPlatformAdmin && !user.branchId && user.role === ADMIN_ROLE
-  // only a Company has branches, so the account type is checked first
+  const admin = !!user && !user.isPlatformAdmin && user.role === ADMIN_ROLE
+  const headAdmin = admin && !user?.branchId
+  // only a Company has branches, so the account type is checked first (a branch user is always in a Company)
   const { data: company, isLoading } = useMyCompany(headAdmin)
   if (headAdmin && isLoading) return null
-  return <Navigate to={headAdmin && company?.businessType === 'COMPANY' ? '/branch-overview' : '/'} replace />
+  if (admin && user?.branchId) return <Navigate to="/branch-overview" replace />
+  return <Navigate to={headAdmin && company?.businessType === 'COMPANY' ? '/company-overview' : '/'} replace />
 }
 
 function LoginRoute() {
@@ -302,8 +309,11 @@ function App() {
             <Route path="/branches" element={<BranchesPage />} />
             <Route path="/branches/:branchId" element={<BranchProfilePage />} />
           </Route>
+          <Route element={<RequirePermission area="administration" page="company-overview" />}>
+            <Route path="/company-overview" element={<CompanyOverviewPage />} />
+          </Route>
           <Route element={<RequirePermission area="administration" page="branch-overview" />}>
-            <Route path="/branch-overview" element={<BranchOverviewPage />} />
+            <Route path="/branch-overview" element={<MyBranchOverviewPage />} />
           </Route>
           <Route element={<RequirePermission area="administration" page="requests" />}>
             <Route path="/requests" element={<RequestsPage />} />

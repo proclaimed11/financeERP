@@ -5,7 +5,8 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link Sidebar}: lists the sections and links the role may see (full width or icon rail)
+ *   1. {@link Sidebar}: lists the sections and links the role may see (full width or icon rail); every module's group
+ *      shows at once, since work crosses modules (e.g. a project's laptops: Projects + Inventory + Finance)
  *   2. {@link RailSection}: on the icon rail, a section's links open in a small menu beside its icon
  *   3. {@link CountPill}: red counts for items waiting (KYC review, approvals)
  *   4. {@link SidebarAccount}: the footer: avatar, name and role; opens My Account / Logout
@@ -23,6 +24,8 @@ import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 import { useApplicants } from '../../api/applicants'
 import { useAwaitingApprovals } from '../../api/loanApplications'
 import { useAuth } from '../../auth/authContext'
+import { useBranchScope } from '../../api/branchScope'
+import { useMyCompany } from '../../api/companies'
 import { initials } from '../../pages/company/applicants/applicantsData'
 
 // the number of applicants waiting for a KYC decision, from GET /api/applicants (shared with the pages' cache)
@@ -119,7 +122,7 @@ function RailSection({
           >
             <AppIcon
               name={section.icon ?? 'file'}
-              strokeWidth={1.5}
+              strokeWidth={1.25}
               className={`w-4 ${here ? 'text-white' : 'text-sidebar-text'}`}
             />
             {/* a red dot while a link inside has items waiting */}
@@ -288,9 +291,13 @@ export function Sidebar({
   onLogout,
 }: SidebarProps) {
   const { can } = useRoles()
+  const { user: me } = useAuth()
+  const scope = useBranchScope()
+  const { data: company } = useMyCompany(!!me && !me.isPlatformAdmin)
 
-  // only the sections and items the current role may see
-  const sections = visibleSections(can)
+  // only the sections and items the current role may see; the first section is "Company", "Business" (Individual)
+  // or "My Branch" (branch user)
+  const sections = visibleSections(can, !!me?.branchId || !!scope, company?.businessType === 'INDIVIDUAL')
 
   // Folding: only for roles with a long menu, and only sections with 2+ links.
   const foldingOn = sections.reduce((n, s) => n + s.items.length, 0) >= FOLD_FROM_ITEMS
@@ -331,8 +338,8 @@ export function Sidebar({
             : 'relative z-20 h-full w-14'
         // a very faint shadow, only to the right: clip-path cuts it off at the top and bottom edges (none on the header)
         } flex shrink-0 flex-col overflow-hidden rounded-tr-[6px] bg-sidebar-background shadow-[1px_0_5px_rgba(15,23,42,0.025)] [clip-path:inset(0_-16px_0_0)] transition-[width,transform] duration-200 lg:relative lg:inset-auto lg:z-20 lg:h-full lg:translate-x-0 ${
-          // open width (was 13.5rem, 12.75rem, 12.7rem, 13.25rem, 12.75rem, 12.25rem, 12.5rem, 12.625rem); the header's logo area in dashboardHeader.tsx uses the same value
-          collapsed ? 'lg:w-14' : 'lg:w-[12.75rem]'
+          // open width (was 13.5rem, 12.75rem, 12.7rem, 13.25rem, 12.75rem, 12.25rem, 12.5rem, 12.625rem, 12.75rem); the header's logo area in dashboardHeader.tsx uses the same value
+          collapsed ? 'lg:w-14' : 'lg:w-[13.25rem]'
         }`}
       >
         {/* thin scrollbar that only appears while scrolling */}
@@ -362,9 +369,9 @@ export function Sidebar({
               <div key={section.label} className={startsGroup ? 'mt-4 first:mt-2' : 'mt-[3px]'}>
                 {startsGroup && (
                   <>
-                    {/* small uppercase label in the full sidebar, a thin divider on the icon rail */}
+                    {/* small uppercase label in the full sidebar (weight 450, was 600, 550, 500; its links are indented 6px under it), a thin divider on the icon rail */}
                     <Text
-                      className={`px-5 pb-2 text-[11.5px] font-[600] uppercase tracking-[0.06em] text-sidebar-text ${expandedOnly}`}
+                      className={`px-5 pb-2 text-[11.5px] font-[450] uppercase tracking-[0.06em] text-sidebar-text ${expandedOnly}`}
                     >
                       {section.group}
                     </Text>
@@ -386,7 +393,7 @@ export function Sidebar({
                     aria-expanded={isOpen}
                     // the section holding the current page shows the same active state as a single nav (Dashboard):
                     // the highlighted pill and the filled theme-coloured icon chip
-                    className={`group flex ml-3.5 mr-2 w-[calc(100%-22px)] rounded-md items-center gap-3 pl-1.5 pr-3 py-[3px] text-left transition-colors hover:bg-sidebar-highlight hover:text-sidebar-highlight-text ${
+                    className={`group flex ml-5 mr-2 w-[calc(100%-28px)] rounded-md items-center gap-3 pl-1.5 pr-3 py-[3px] text-left transition-colors hover:bg-sidebar-highlight hover:text-sidebar-highlight-text ${
                       keys.includes(active) ? 'bg-sidebar-highlight text-sidebar-highlight-text' : 'text-sidebar-text'
                     } ${grouped ? 'rounded-b-none' : ''} ${expandedOnly}`}
                   >
@@ -397,7 +404,7 @@ export function Sidebar({
                     >
                       <AppIcon
                         name={section.icon ?? 'file'}
-                        strokeWidth={1.5}
+                        strokeWidth={1.25}
                         className={`w-4 ${keys.includes(active) ? 'text-white' : ''}`}
                       />
                     </span>
@@ -439,7 +446,7 @@ export function Sidebar({
                 <div
                   className={`grid grid-rows-[1fr] transition-[grid-template-rows,visibility] duration-200 ${
                     foldable ? expandedOnly : ''
-                  } ${grouped ? 'sub-nav-group ml-3.5 mr-2 rounded-b-md bg-sidebar-highlight pb-1' : ''} ${
+                  } ${grouped ? 'sub-nav-group ml-5 mr-2 rounded-b-md bg-sidebar-highlight pb-1' : ''} ${
                     isOpen
                       ? ''
                       : `${!collapsed ? 'lg:invisible lg:grid-rows-[0fr]' : ''} ${open ? 'max-lg:invisible max-lg:grid-rows-[0fr]' : ''}`
@@ -460,7 +467,7 @@ export function Sidebar({
                       // is a soft pill (no bar on the left edge any more)
                       // the highlight starts 6px before the icon chip; on the icon rail it is centred instead
                       className={`group relative ${
-                        grouped ? 'w-full' : 'ml-3.5 mr-2 w-[calc(100%-22px)]'
+                        grouped ? 'w-full' : 'ml-5 mr-2 w-[calc(100%-28px)]'
                       } rounded-md flex items-center text-left transition-colors ${
                         // rows trimmed for a tighter menu (was 7px / 5px above and below)
                         foldable ? 'gap-2 py-[5px] pl-[50px] pr-3' : 'gap-3 pl-1.5 pr-3 py-[3px]'
@@ -498,15 +505,15 @@ export function Sidebar({
                       )}
                       {/* the icon: always for main navs; for sub navs only on the icon rail, where there is no text */}
                       <span
-                        // a small raised chip (src/index.css .sidebar-icon-box); the active one is filled with the brand
+                        // a very faint chip (src/index.css .sidebar-icon-box); the active one is filled with the brand
                         className={`sidebar-icon-box flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
                           foldable ? railOnly : ''
                         } ${isActive ? 'sidebar-icon-box--active' : ''}`}
                       >
                         <AppIcon
                           name={item.icon}
-                          // a thinner line inside the small chip (default 2)
-                          strokeWidth={1.5}
+                          // a thin line inside the small chip (default 2; was 1.5)
+                          strokeWidth={1.25}
                           className={`w-4 text-center ${
                             isActive
                               ? 'text-white'

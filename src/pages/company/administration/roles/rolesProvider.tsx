@@ -11,7 +11,8 @@
  *      without a known role name -> {@link permitsReal} (areas the backend has no permission for stay Admin only)
  *   3. The Branches page ({@link BRANCHES_PAGE}) is for Companies only: hidden for an Individual account
  *      ({@link useMyCompany}); otherwise it follows the Company Profile rights, as the backend does
- *   4. Branch Overview ({@link BRANCH_OVERVIEW_PAGE}) is for the Head Branch of a Company only
+ *   4. Company Overview ({@link COMPANY_OVERVIEW_PAGE}) is for the Head Branch of a Company only; Branch Overview
+ *      ({@link BRANCH_OVERVIEW_PAGE}) is for a branch's Admin only (also a Head Branch Admin switched into a branch)
  *   5. A branch user (role tied to a branch, even a branch Admin) may only VIEW the company-level pages
  *      ({@link COMPANY_LEVEL_PAGES}); changing them is for head office. On Branches they may edit their own branch
  *   6. A Head Branch user working inside a branch ({@link useBranchScope}) is treated like that branch's user
@@ -36,7 +37,10 @@ import { permitsReal } from './rolesData'
 /** The Branches page key; it uses the Company Profile permissions. */
 const BRANCHES_PAGE = 'branches'
 
-/** The Branch Overview page key: Head Branch of a Company only, with the Company Profile view right. */
+/** The Company Overview page key: Head Branch of a Company only, with the Company Profile view right. */
+const COMPANY_OVERVIEW_PAGE = 'company-overview'
+
+/** The Branch Overview page key: a branch's Admin only, about their own branch. */
 const BRANCH_OVERVIEW_PAGE = 'branch-overview'
 
 /** The Requests page key: for those who decide requests, and for branch users who sent one. */
@@ -75,7 +79,8 @@ export function RolesProvider({ children }: { children: ReactNode }) {
       if (area === 'platform') return false // not even a company Admin
       if (!area) return true // open to everyone
       if (page === REQUESTS_PAGE) return !individual && (decider || (branchUser && sentOne))
-      if (page === BRANCH_OVERVIEW_PAGE) {
+      if (page === BRANCH_OVERVIEW_PAGE) return !individual && branchUser && currentRole?.name === ADMIN_ROLE
+      if (page === COMPANY_OVERVIEW_PAGE) {
         if (individual || branchUser) return false
         page = 'company-profile'
       } else if (page === BRANCHES_PAGE) {

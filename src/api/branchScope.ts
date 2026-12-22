@@ -5,13 +5,15 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link branchScope}.enter: a Head Branch user picks a branch (top-bar switcher or "Enter branch"); it is saved
- *      for this sign-in only, and every screen reloads its data
- *   2. {@link branchScope}.get: every API call reads it, and client.ts sends it as the X-Branch-Id header
- *   3. {@link useBranchScope}: pages and the top bar read the chosen branch, and update when it changes
- *   4. {@link useBranchScopeActive}: asks the server (GET /users/me) whether it really worked in that branch
+ *   1. {@link branchSwitchAsk}.ask: picking a branch (top-bar switcher, Company Overview, branch profile) first opens
+ *      the confirmation pop-up (switchBranchDialog.tsx, read with {@link useBranchSwitchAsk})
+ *   2. {@link branchScope}.enter: once confirmed, the branch is saved for this sign-in only, and every screen reloads
+ *      its data
+ *   3. {@link branchScope}.get: every API call reads it, and client.ts sends it as the X-Branch-Id header
+ *   4. {@link useBranchScope}: pages and the top bar read the chosen branch, and update when it changes
+ *   5. {@link useBranchScopeActive}: asks the server (GET /users/me) whether it really worked in that branch
  *      (actingBranchId); until the backend supports the header it says no, and the banner says so
- *   5. {@link branchScope}.leave: back to Head Branch (all branches). A new sign-in starts at Head Branch too
+ *   6. {@link branchScope}.leave: back to Head Branch (all branches). A new sign-in starts at Head Branch too
  */
 
 // ==========================================================================================
@@ -86,9 +88,43 @@ export const branchScope = {
   },
 }
 
+// #region Asking first
+
+/** The branch waiting to be confirmed in the pop-up, or null. */
+let asked: BranchChoice | null = null
+
+/** Who is told when a switch is asked for or answered. */
+const askListeners = new Set<() => void>()
+
+/** A switch waiting for the user's yes: the pop-up in the top bar shows it. */
+export const branchSwitchAsk = {
+  /** Opens the confirmation pop-up for this branch. */
+  ask(choice: BranchChoice) {
+    asked = choice
+    askListeners.forEach((fn) => fn())
+  },
+  /** Closes the pop-up (after Switch or Cancel). */
+  clear() {
+    asked = null
+    askListeners.forEach((fn) => fn())
+  },
+  /** Calls fn whenever the asked branch changes; returns the stop function. */
+  subscribe(fn: () => void) {
+    askListeners.add(fn)
+    return () => {
+      askListeners.delete(fn)
+    }
+  },
+}
+
 // #endregion
 
 // #region Hooks
+
+/** The branch waiting for confirmation, for the pop-up (null = nothing asked). */
+export function useBranchSwitchAsk(): BranchChoice | null {
+  return useSyncExternalStore(branchSwitchAsk.subscribe, () => asked)
+}
 
 /** The chosen branch for a component, updated when it changes (null = Head Branch). */
 export function useBranchScope(): BranchChoice | null {

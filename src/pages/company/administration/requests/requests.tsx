@@ -11,10 +11,11 @@
  *      - {@link WaitingRequests}: every request waiting for this user, of any kind. Branches' new roles are approved /
  *        rejected here ({@link RequestDecisionDialog}, or many at once with {@link BulkDecisionDialog}); company
  *        requests are reviewed on Company Profile. A role asked twice in one branch is flagged Duplicate.
- *        Branch Overview shows the same table capped to the latest few, with "View all" linking here
+ *        Company Overview shows the same table capped to the latest few, with "View all" linking here
  *      - {@link RequestHistory}: every request, any status, with who decided and why
  *   3. A branch user gets {@link RequestHistory} of only the requests they sent ({@link sentBy}), to follow their status
  *   4. {@link requestStatus}: Waiting (and at which step), Approved or Rejected, as a coloured badge
+ *      ({@link RequestStatusBadge}, also used on the branch Admin's Branch Overview)
  */
 
 // ==========================================================================================
@@ -255,7 +256,7 @@ export function WaitingRequests({
   ]
 
   const options = (values: string[]) => [...new Set(values.filter(Boolean))].map((v) => ({ value: v, label: v }))
-  // a preview (Branch Overview) shows only the newest few, with fewer columns and no search, filters or ticks
+  // a preview (Company Overview) shows only the newest few, with fewer columns and no search, filters or ticks
   const preview = limit !== undefined
   const shown = preview ? [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit) : rows
   const duplicates = rows.filter((r) => r.flag === DUPLICATE).length
@@ -469,6 +470,16 @@ function requestStatus(r: ChangeRequest): { label: string; color: string } {
   }
   const at = step[(r.approvalStage ?? '').toUpperCase()]
   return { label: at ? `Waiting: ${at}` : 'Waiting', color: 'yellow' }
+}
+
+/** A request's status as a coloured badge (also used on the branch Admin's Branch Overview). */
+export function RequestStatusBadge({ request }: { request: ChangeRequest }) {
+  const s = requestStatus(request)
+  return (
+    <Badge variant="light" radius="sm" size="sm" color={s.color}>
+      {s.label}
+    </Badge>
+  )
 }
 
 /** One request of any status as a table row. */

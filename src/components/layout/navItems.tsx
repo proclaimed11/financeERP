@@ -5,10 +5,18 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link navSections}: every menu section and its links (Overview, Accounting, Insights & Workspace, System, Platform)
- *   2. {@link visibleSections}: keeps only the links the signed-in role may open
- *   3. {@link getActiveKey}: finds which link to highlight for the current page
- *   4. {@link navItems}: the same links as one flat list, for quick lookups
+ *   1. {@link navSections}: every menu section and its links (Overview, Accounting & Finance, Insights & Workspace, System, Platform).
+ *      Module formula: each module (Finance today; Projects, Inventory, Procurement... later) is one group with the
+ *      module's name, its "<Name> Overview" as the first link, then its own sections. The top group holds only the
+ *      cross-module pages (Company / Branch Overview); Administration is shared by every module
+ *   2. {@link MODULES}: the business modules (Finance live; Projects, Inventory... planned). A module's sections carry
+ *      its key ({@link NavSection} module), so a plan can later switch a whole module on or off. All modules show
+ *      together, since work crosses modules (e.g. a project's laptops: Projects + Inventory + Finance)
+ *   3. {@link visibleSections}: keeps only the links the signed-in role may open; the first section is named
+ *      "Company" for a Company's Head Branch users, "Business" for an Individual account (building icon both), and
+ *      "My Branch" (branch diagram icon) for branch users ({@link NavSection} individualLabel / branchLabel / branchIcon)
+ *   4. {@link getActiveKey}: finds which link to highlight for the current page
+ *   5. {@link navItems}: the same links as one flat list, for quick lookups
  */
 
 // ==========================================================================================
@@ -30,7 +38,36 @@ export type NavItem = {
 }
 // icon: shown on the section's own row when it folds (the main nav); its links then show no icon (the sub navs).
 // group: the small grey label above a run of sections (Overview, Accounting...), never the same word as a nav
-export type NavSection = { label: string; group: string; icon?: string; items: NavItem[] }
+// branchLabel / branchIcon: the section's name and icon for a branch user (or a Head Branch user switched into a branch)
+// individualLabel: the section's name for an Individual account (no company)
+// module: the business module the section belongs to (MODULES); none = shown for every module
+export type NavSection = {
+  label: string
+  module?: string
+  individualLabel?: string
+  branchLabel?: string
+  group: string
+  icon?: string
+  branchIcon?: string
+  items: NavItem[]
+}
+
+// #endregion
+
+// #region Modules
+
+/** One business module: its icon (used on its overview link), live (it has pages) or planned (not built yet). */
+export type AppModule = { key: string; name: string; icon: string; status: 'live' | 'planned' }
+
+/** Every business module, in menu order. A plan will later decide which ones a company has. */
+export const MODULES: AppModule[] = [
+  { key: 'finance', name: 'Accounting & Finance', icon: 'wallet', status: 'live' },
+  // planned: add each icon to appIcon.tsx when the module is built
+  { key: 'projects', name: 'Projects', icon: 'folder-kanban', status: 'planned' },
+  { key: 'inventory', name: 'Inventory', icon: 'package', status: 'planned' },
+  { key: 'loans-savings', name: 'Loans & Savings', icon: 'piggy-bank', status: 'planned' },
+  { key: 'procurement', name: 'Procurement', icon: 'shopping-cart', status: 'planned' },
+]
 
 // #endregion
 
@@ -40,15 +77,22 @@ export type NavSection = { label: string; group: string; icon?: string; items: N
 /** Every sidebar section, top to bottom. */
 export const navSections: NavSection[] = [
   {
-    label: 'Main', group: 'Overview', icon: 'layout-dashboard',
+    label: 'Company', individualLabel: 'Business', branchLabel: 'My Branch', group: 'Overview', icon: 'building-2', branchIcon: 'diagram-flow-vertical',
     items: [
       // Head Branch of a Company only (rolesProvider.tsx); first, as the master view
-      { key: 'branch-overview', label: 'Branch Overview', icon: 'network', path: '/branch-overview', area: 'administration', page: 'branch-overview' },
-      { key: 'dashboard', label: 'Finance Overview', icon: 'monitor', path: '/' },
+      { key: 'company-overview', label: 'Company Overview', icon: 'network', path: '/company-overview', area: 'administration', page: 'company-overview' },
+      // a branch's Admin only: their own branch
+      { key: 'branch-overview', label: 'Branch Overview', icon: 'map-pin', path: '/branch-overview', area: 'administration', page: 'branch-overview' },
     ],
   },
+  // ---- the Finance module: its overview first, then its sections ----
   {
-    label: 'General Ledger', group: 'Accounting', icon: 'book',
+    label: 'Finance Overview', group: 'Accounting & Finance', module: 'finance', icon: 'wallet',
+    // a module's overview uses the module's own icon (MODULES)
+    items: [{ key: 'dashboard', label: 'Finance Overview', icon: 'wallet', path: '/' }],
+  },
+  {
+    label: 'General Ledger', group: 'Accounting & Finance', module: 'finance', icon: 'book',
     items: [
       { key: 'chart-of-accounts', label: 'Chart of Accounts', icon: 'list-ordered', path: '/chart-of-accounts', area: 'accounting', page: 'chart-of-accounts' },
       { key: 'gl-transactions', label: 'Ledger Transactions', icon: 'book', path: '/gl-transactions', area: 'accounting', page: 'gl-transactions' },
@@ -57,7 +101,7 @@ export const navSections: NavSection[] = [
     ],
   },
   {
-    label: 'Receivables', group: 'Accounting', icon: 'banknote-arrow-down',
+    label: 'Receivables', group: 'Accounting & Finance', module: 'finance', icon: 'banknote-arrow-down',
     items: [
       { key: 'customers', label: 'Customers', icon: 'users', path: '/customers', area: 'receivables', page: 'customers' },
       { key: 'invoices', label: 'Invoices', icon: 'file-text', path: '/invoices', area: 'receivables', page: 'invoices' },
@@ -65,7 +109,7 @@ export const navSections: NavSection[] = [
     ],
   },
   {
-    label: 'Payables', group: 'Accounting', icon: 'banknote-arrow-up',
+    label: 'Payables', group: 'Accounting & Finance', module: 'finance', icon: 'banknote-arrow-up',
     items: [
       { key: 'suppliers', label: 'Suppliers', icon: 'building-2', path: '/suppliers', area: 'payables', page: 'suppliers' },
       { key: 'bills', label: 'Bills', icon: 'file-check', path: '/bills', area: 'payables', page: 'bills' },
@@ -73,7 +117,7 @@ export const navSections: NavSection[] = [
     ],
   },
   {
-    label: 'Cash & Bank', group: 'Accounting', icon: 'landmark',
+    label: 'Cash & Bank', group: 'Accounting & Finance', module: 'finance', icon: 'landmark',
     items: [
       { key: 'bank-accounts', label: 'Bank Accounts', icon: 'landmark', path: '/bank-accounts', area: 'cash-bank', page: 'bank-accounts' },
       { key: 'reconciliation', label: 'Reconciliation', icon: 'arrow-left-right', path: '/reconciliation', area: 'cash-bank', page: 'reconciliation' },
@@ -128,12 +172,24 @@ export const navSections: NavSection[] = [
 
 // #region Lookups
 
-/** The sections and links a role may see; a section with no visible link is dropped. */
+/** The sections and links a role may see (named for a branch user or an Individual account); an empty section is dropped. */
 export function visibleSections(
   can: (area?: string | null, action?: string, page?: string) => boolean,
+  branchUser = false,
+  individual = false,
 ): NavSection[] {
   return navSections
-    .map((section) => ({ ...section, items: section.items.filter((item) => can(item.area, 'view', item.page)) }))
+    .map((section) => ({
+      ...section,
+      label:
+        branchUser && section.branchLabel
+          ? section.branchLabel
+          : individual && section.individualLabel
+            ? section.individualLabel
+            : section.label,
+      icon: branchUser && section.branchIcon ? section.branchIcon : section.icon,
+      items: section.items.filter((item) => can(item.area, 'view', item.page)),
+    }))
     .filter((section) => section.items.length > 0)
 }
 

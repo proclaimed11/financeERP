@@ -9,7 +9,7 @@
  *   2. {@link financeAlerts}: pinned bell alerts (overdue invoices, bills to approve, unposted journals)
  *   3. {@link CompanyName}: the signed-in user's company and its plan, just before the bell; a second line
  *      under it shows where the user works (their branch, or Head Branch) in the theme colour; click for the details card (real data)
- *   4. {@link BranchSwitch}: in that card, a Head Branch user steps into a branch or back ({@link branchScope});
+ *   4. {@link BranchSwitch}: in that card, a Head Branch user steps into a branch (after the {@link SwitchBranchDialog} pop-up) or back ({@link branchScope});
  *      while inside one, {@link BranchScopeBanner} shows on every page, and says when the system does not support it yet
  *   4. the account menu (name, role, My Account, Logout) is at the bottom of the sidebar (sidebar.tsx)
  */
@@ -31,7 +31,8 @@ import { AppIcon } from '../appIcon'
 import { NavSearch } from './navSearch'
 import { useAppTheme } from '../../theme/themeContext'
 import { HEAD_OFFICE, useBranches } from '../../api/branches'
-import { branchScope, useBranchScope, useBranchScopeActive } from '../../api/branchScope'
+import { branchScope, branchSwitchAsk, useBranchScope, useBranchScopeActive } from '../../api/branchScope'
+import { SwitchBranchDialog } from './switchBranchDialog'
 import { EVENT, SAMPLE_NOTIFICATIONS } from '../../pages/company/administration/notifications/notificationsData'
 import { useRoles } from '../../pages/company/administration/roles/rolesContext'
 import {
@@ -194,10 +195,13 @@ function BranchSwitch() {
   const { data: branches = [] } = useBranches()
   if (branches.length === 0 && !scope) return null
 
-  /** Steps into a branch (or back), then opens the Dashboard so every figure is the new branch's. */
+  /** A branch: asks first (SwitchBranchDialog). Back to Head Branch: at once, then Finance Overview opens. */
   const pick = (choice: { id: string; name: string } | null) => {
-    if (choice) branchScope.enter(choice)
-    else branchScope.leave()
+    if (choice) {
+      if (choice.id !== scope?.id) branchSwitchAsk.ask(choice)
+      return
+    }
+    branchScope.leave()
     navigate('/')
   }
 
@@ -362,8 +366,12 @@ export function DashboardHeader({
   // key is 'default' when this page is the first one opened in the tab, so there is nothing to go back to
   const location = useLocation()
   const { can } = useRoles()
-  // the landing page: Branch Overview for whoever has it, the Dashboard for everyone else
-  const home = can('administration', 'view', 'branch-overview') ? '/branch-overview' : '/'
+  // the landing page: Company Overview or Branch Overview for whoever has one, Finance Overview for everyone else
+  const home = can('administration', 'view', 'company-overview')
+    ? '/company-overview'
+    : can('administration', 'view', 'branch-overview')
+      ? '/branch-overview'
+      : '/'
   const alerts = financeAlerts(can)
 
   // the same sample data as the Notifications page, newest first
@@ -414,7 +422,7 @@ export function DashboardHeader({
       <header ref={headerRef} className="relative z-30 flex h-12 shrink-0 items-center text-slate-700">
         <div
           className={`relative flex shrink-0 items-center px-3 transition-[width] duration-200 lg:justify-start lg:px-4 ${
-            collapsed ? 'lg:w-14 lg:justify-center lg:px-0' : 'lg:w-[12.75rem]'
+            collapsed ? 'lg:w-14 lg:justify-center lg:px-0' : 'lg:w-[13.25rem]'
           }`}
         >
           <BrandLogo
@@ -600,6 +608,8 @@ export function DashboardHeader({
       {/* a Head Branch user working inside a branch: full width, under the top bar */}
       <div className="relative z-20">
         <BranchScopeBanner />
+        {/* "Switch to <branch>?": one pop-up for every switch button in the app */}
+        <SwitchBranchDialog />
       </div>
 
       <div className="flex min-h-0 flex-1">
