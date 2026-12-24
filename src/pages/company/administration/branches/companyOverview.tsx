@@ -6,7 +6,7 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link CompanyOverviewPage}: the Head Branch Admin's first page after sign-in (App.tsx), with the "Hi, <name>"
- *      greeting (Accounting Overview then skips it). Reads the branches,
+ *      greeting (Accounting Dashboard then skips it). Reads the branches,
  *      users, roles, new-role requests and the plan
  *   2. {@link buildRows}: one line per place (Head Branch first, then each branch) with its staff counts
  *   3. Stat cards ({@link StatWidget}): branches and staff (with the plan's limits as a hint), active staff, invites pending,
@@ -233,7 +233,7 @@ function BranchList({ rows }: { rows: PlaceRow[] }) {
 
 // #region Page
 
-/** The Company Overview page (route /company-overview). */
+/** The Company Dashboard page (route /company-overview). */
 export function CompanyOverviewPage() {
   const { user } = useAuth()
   const branchesQuery = useBranches()
@@ -252,7 +252,7 @@ export function CompanyOverviewPage() {
   return (
     <DashboardLayout
       title={
-        // "Hi, Jane Doe": the greeting lives here for whoever has this page (Accounting Overview then skips it)
+        // "Hi, Jane Doe": the greeting lives here for whoever has this page (Accounting Dashboard then skips it)
         user?.name ? (
           <>
             Hi, <span className="font-semibold text-brand">{user.name}</span>
@@ -261,13 +261,13 @@ export function CompanyOverviewPage() {
           'Hi'
         )
       }
-      // same wording as Branch Overview; Individual accounts never reach this page, so they keep "your business"
+      // same wording as Branch Dashboard; Individual accounts never reach this page, so they keep "your business"
       subtitle={
         <>
           Here's how <span className="font-semibold text-gray-800">{HEAD_OFFICE}</span> is doing today.
         </>
       }
-      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Company Overview' }]}
+      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Company Dashboard' }]}
     >
       <PageState
         loading={branchesQuery.isLoading || usersQuery.isLoading}

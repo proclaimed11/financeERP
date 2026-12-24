@@ -95,9 +95,9 @@ const SETTLE_MS = 600
 
 /** The page names the switch can open. */
 const PAGE_NAME: Record<string, string> = {
-  '/branch-overview': 'Branch Overview',
-  '/company-overview': 'Company Overview',
-  '/accounting-overview': 'Accounting Overview',
+  '/branch-overview': 'Branch Dashboard',
+  '/company-overview': 'Company Dashboard',
+  '/accounting-overview': 'Accounting Dashboard',
 }
 
 /** The steps of a switch, in order, with their words ({place} = the branch, or Head Branch). */

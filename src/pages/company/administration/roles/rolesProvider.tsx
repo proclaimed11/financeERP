@@ -11,16 +11,16 @@
  *      without a known role name -> {@link permitsReal} (areas the backend has no permission for stay Admin only)
  *   3. The Branches page ({@link BRANCHES_PAGE}) is for Companies only: hidden for an Individual account
  *      ({@link useMyCompany}); otherwise it follows the Company Profile rights, as the backend does
- *   4. Company Overview ({@link COMPANY_OVERVIEW_PAGE}) is for the Head Branch of a Company only; Branch Overview
+ *   4. Company Dashboard ({@link COMPANY_OVERVIEW_PAGE}) is for the Head Branch of a Company only; Branch Dashboard
  *      ({@link BRANCH_OVERVIEW_PAGE}) is for a branch's Admin only (also a Head Branch Admin switched into a branch)
  *   5. A branch user (role tied to a branch, even a branch Admin) may only VIEW the company-level pages
  *      ({@link COMPANY_LEVEL_PAGES}); changing them is for head office. On Branches they may edit their own branch
  *   6. A Head Branch user switched into a branch ({@link useBranchScope}) is treated like that branch's user, with
  *      that branch role's permissions (read again after the switch)
  *   7. Approval Hierarchy ({@link APPROVAL_HIERARCHY_PAGE}): a Company's Head Branch only (an Individual has no internal
- *      steps; a branch user gets 403); it follows the Company Profile rights, as the backend does
+ *      steps; a branch user gets 403); the Head Admin only, whatever the role's boxes say
  *   8. The Requests page ({@link REQUESTS_PAGE}): Head Branch Admin / Manager ({@link isRequestDecider}) always;
- *      a branch user once they have sent a request ({@link sentBy}), to follow its status, or when a request
+ *      anyone else (a branch user, or a Head Accountant / custom head office role) once they have sent a request ({@link sentBy}), to follow its status, or when a request
  *      waits at their approval step ({@link useWaitingForMe}, e.g. a Branch Admin approving a transfer in), or
  *      when a request has a step for their role in their branch (so the page stays open after they decide it)
  */
@@ -42,10 +42,10 @@ import { permitsReal } from './rolesData'
 /** The Branches page key; it uses the Company Profile permissions. */
 const BRANCHES_PAGE = 'branches'
 
-/** The Company Overview page key: Head Branch of a Company only, with the Company Profile view right. */
+/** The Company Dashboard page key: Head Branch of a Company only, with the Company Profile view right. */
 const COMPANY_OVERVIEW_PAGE = 'company-overview'
 
-/** The Branch Overview page key: a branch's Admin only, about their own branch. */
+/** The Branch Dashboard page key: a branch's Admin only, about their own branch. */
 const BRANCH_OVERVIEW_PAGE = 'branch-overview'
 
 /** The Approval Hierarchy page key: a Company's Head Branch only, with the Company Profile rights. */
@@ -76,12 +76,13 @@ export function RolesProvider({ children }: { children: ReactNode }) {
   // a branch user, or a Head Branch user who stepped into a branch
   const scope = useBranchScope()
   const branchUser = !!user?.branchId || !!scope
-  // a branch user sees Requests only after sending one, so their requests are read
+  // anyone who is not a decider sees Requests only when one is theirs, so their requests are read
   const decider = isRequestDecider(user?.roleCode, branchUser)
-  const { data: changeRequests } = useMyChangeRequests(isCompanyUser && branchUser && !individual)
+  const checkMine = isCompanyUser && !decider && !individual
+  const { data: changeRequests } = useMyChangeRequests(checkMine)
   const sentOne = !!user && (changeRequests ?? []).some((r) => sentBy(r, user))
   // a request (e.g. a role change or transfer) waiting at this user's approval step
-  const { data: waitingIds } = useWaitingForMe(isCompanyUser && branchUser && !individual)
+  const { data: waitingIds } = useWaitingForMe(checkMine)
   const myTurn = (waitingIds?.size ?? 0) > 0
   // a request with a step for this user's role in this user's branch (waiting, or already decided by them)
   const myBranch = user?.activeBranchId ?? user?.branchId ?? null
@@ -95,12 +96,10 @@ export function RolesProvider({ children }: { children: ReactNode }) {
       if (user?.isPlatformAdmin) return area === 'platform'
       if (area === 'platform') return false // not even a company Admin
       if (!area) return true // open to everyone
-      if (page === REQUESTS_PAGE) return !individual && (decider || (branchUser && (sentOne || myTurn || hasMyStep)))
+      if (page === REQUESTS_PAGE) return !individual && (decider || sentOne || myTurn || hasMyStep)
       if (page === APPROVAL_HIERARCHY_PAGE) {
-        if (individual || branchUser) return false
-        // the backend asks COMPANY_PROFILE:READ to see the chain and COMPANY_PROFILE:UPDATE to change it
-        if (action !== 'view') action = 'edit'
-        page = 'company-profile'
+        // the Head Admin only (the backend lets only the Head Admin change a hierarchy)
+        return !individual && !branchUser && currentRole?.code === ADMIN_CODE
       }
       if (page === BRANCH_OVERVIEW_PAGE) return !individual && branchUser && currentRole?.code === ADMIN_CODE
       if (page === COMPANY_OVERVIEW_PAGE) {

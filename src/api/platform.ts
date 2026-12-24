@@ -27,7 +27,7 @@
  *      step 1 belongs to the Admin
  *  15. Step-based requests (v5: role change, branch transfer, step-configured chains) carry their own
  *      {@link ApprovalStep} list: {@link waitingStep} is the one deciding now, {@link isStepBased} tells them apart,
- *      {@link roleChangeInfo} reads who a role change is about and the role asked for
+ *      {@link roleChangeInfo} reads who a role change is about, and its from → to ({@link RoleSide}: role and branch)
  */
 
 // ==========================================================================================
@@ -132,8 +132,20 @@ export const isStepBased = (r: ChangeRequest) => (r.steps?.length ?? 0) > 0
 export const waitingStep = (r: ChangeRequest): ApprovalStep | null =>
   r.steps?.find((s) => s.status === 'WAITING') ?? r.steps?.find((s) => s.stepNo === r.currentStep) ?? null
 
-/** Who a role change is about and the role asked for (the payload's shape is read loosely: it is not documented). */
-export function roleChangeInfo(r: ChangeRequest): { userName: string; roleId: string | null; reason: string | null } {
+/** One side of a role change: the role, and the branch (null = Head Branch). */
+export type RoleSide = { roleId: string | null; roleName: string | null; branchName: string | null }
+
+/**
+ * Who a role change is about, and its from → to. The server sends them in the payload
+ * ({ userName, from: { roleId, roleName, branchName }, to: {...}, reason }); the v5 doc still says null, so it is read loosely.
+ */
+export function roleChangeInfo(r: ChangeRequest): {
+  userName: string
+  roleId: string | null
+  reason: string | null
+  from: RoleSide | null
+  to: RoleSide | null
+} {
   let data: Record<string, unknown> = {}
   try {
     data = r.payload ? (JSON.parse(r.payload) as Record<string, unknown>) : {}
@@ -144,10 +156,20 @@ export function roleChangeInfo(r: ChangeRequest): { userName: string; roleId: st
     for (const k of keys) if (typeof data[k] === 'string' && data[k]) return data[k] as string
     return null
   }
+  const side = (key: string): RoleSide | null => {
+    const v = data[key]
+    if (!v || typeof v !== 'object') return null
+    const o = v as Record<string, unknown>
+    const str = (k: string) => (typeof o[k] === 'string' && o[k] ? (o[k] as string) : null)
+    return { roleId: str('roleId'), roleName: str('roleName'), branchName: str('branchName') }
+  }
+  const to = side('to')
   return {
     userName: r.targetUserName ?? text('userName', 'targetUserName') ?? 'A user',
-    roleId: text('roleId', 'newRoleId', 'toRoleId'),
+    roleId: to?.roleId ?? text('roleId', 'newRoleId', 'toRoleId'),
     reason: text('reason'),
+    from: side('from'),
+    to,
   }
 }
 

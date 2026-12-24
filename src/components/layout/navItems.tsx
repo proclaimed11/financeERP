@@ -8,7 +8,7 @@
  *   1. {@link navSections}: every menu section and its links (Overview, Accounting, Insights & Workspace, System, Platform).
  *      Module formula: each module (Accounting today; Projects, Inventory, Procurement... later) is one group with the
  *      module's name, its "<Name> Overview" as the first link, then its own sections. The top group holds only the
- *      cross-module pages (Company / Branch Overview); Administration is shared by every module
+ *      cross-module pages (Company / Branch Dashboard); Administration is shared by every module
  *   2. {@link MODULES}: the business modules (Accounting live; Projects, Inventory... planned). A module's sections carry
  *      its key ({@link NavSection} module), so a plan can later switch a whole module on or off. All modules show
  *      together, since work crosses modules (e.g. a project's laptops: Projects + Inventory + Accounting)
@@ -80,16 +80,16 @@ export const navSections: NavSection[] = [
     label: 'Company', individualLabel: 'Business', branchLabel: 'My Branch', group: 'Overview', icon: 'building-2', branchIcon: 'diagram-flow-vertical',
     items: [
       // Head Branch of a Company only (rolesProvider.tsx); first, as the master view
-      { key: 'company-overview', label: 'Company Overview', icon: 'network', path: '/company-overview', area: 'administration', page: 'company-overview' },
+      { key: 'company-overview', label: 'Company Dashboard', icon: 'network', path: '/company-overview', area: 'administration', page: 'company-overview' },
       // a branch's Admin only: their own branch
-      { key: 'branch-overview', label: 'Branch Overview', icon: 'map-pin', path: '/branch-overview', area: 'administration', page: 'branch-overview' },
+      { key: 'branch-overview', label: 'Branch Dashboard', icon: 'map-pin', path: '/branch-overview', area: 'administration', page: 'branch-overview' },
     ],
   },
-  // ---- the Accounting module: its overview first, then its sections ----
+  // ---- the Accounting module: its dashboard first, then its sections ----
   {
-    label: 'Accounting Overview', group: 'Accounting', module: 'finance', icon: 'wallet',
-    // a module's overview uses the module's own icon (MODULES)
-    items: [{ key: 'dashboard', label: 'Accounting Overview', icon: 'wallet', path: '/accounting-overview' }],
+    label: 'Accounting Dashboard', group: 'Accounting', module: 'finance', icon: 'wallet',
+    // a module's dashboard uses the module's own icon (MODULES)
+    items: [{ key: 'dashboard', label: 'Accounting Dashboard', icon: 'wallet', path: '/accounting-overview' }],
   },
   {
     label: 'General Ledger', group: 'Accounting', module: 'finance', icon: 'book-open-text',
@@ -158,7 +158,7 @@ export const navSections: NavSection[] = [
     // Admin role sees it (Admin passes every check); later it follows the user's platform-admin flag
     label: 'Platform', group: 'Master', icon: 'landmark',
     items: [
-      { key: 'platform-overview', label: 'Overview', icon: 'gauge', path: '/platform', area: 'platform' },
+      { key: 'platform-overview', label: 'Dashboard', icon: 'gauge', path: '/platform', area: 'platform' },
       { key: 'platform-companies', label: 'Companies', icon: 'building-2', path: '/platform/companies', area: 'platform' },
       { key: 'platform-change-requests', label: 'Change Requests', icon: 'file-check', path: '/platform/change-requests', area: 'platform' },
       { key: 'platform-subscriptions', label: 'Subscriptions', icon: 'credit-card', path: '/platform/subscriptions', area: 'platform' },

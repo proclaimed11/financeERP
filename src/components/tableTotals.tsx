@@ -7,7 +7,8 @@
  * ------------------------------------------------------------------------
  *   1. A page builds its figures as {@link TableTotal} items (they replace the old stat cards)
  *   2. {@link TableTotals}: draws each as a small label over a bold value, split by thin vertical lines;
- *      money gets a tiny "TZS"
+ *      money gets a tiny "TZS"; the first figure in a row is never clipped (the row is pulled left by
+ *      exactly the line + padding)
  *   3. {@link valueClass}: a figure's tone colours its value: bad (rejected, overdue...) light red,
  *      good (approved, active...) green, pending (waiting, in review...) amber; no tone stays dark grey.
  *      The colour shows even at zero
@@ -49,9 +50,11 @@ export function TableTotals({ items }: { items: TableTotal[] }) {
   if (items.length === 0) return null
   return (
     // every figure has a line on its left; the inner row is pulled left by that line plus its padding and the
-    // outer box clips it, so whichever figure starts a row (also after wrapping) shows no line and no indent
+    // outer box clips it, so whichever figure starts a row (also after wrapping) shows no line and no indent.
+    // The pull is exactly the line (1px) + the padding (1rem): a fixed 17px cut the first letter ("nvites")
+    // because the app's 1rem is 15.1px, not 16px
     <div className="overflow-hidden">
-      <div className="-ml-[17px] -mr-4 flex flex-wrap items-center gap-y-2">
+      <div className="-mr-4 -ml-[calc(1rem+1px)] flex flex-wrap items-center gap-y-2">
         {items.map((t) => (
           <div key={t.label} className="whitespace-nowrap border-l border-gray-200 px-4 leading-tight">
             <div className="text-xs text-gray-500">{t.label}</div>

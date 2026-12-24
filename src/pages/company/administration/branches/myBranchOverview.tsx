@@ -13,7 +13,7 @@
  *   4. {@link MyRequests}: the branch's newest 5 role requests with their status ({@link RequestStatusBadge});
  *      "View all" opens the Requests page
  *   5. {@link StaffPreview}: the newest 5 staff with role and status; "View all" opens Users
- *   No plan limits or company figures: those belong to the Head Branch (Company Overview)
+ *   No plan limits or company figures: those belong to the Head Branch (Company Dashboard)
  */
 
 // ==========================================================================================
@@ -218,7 +218,7 @@ function StaffPreview({ staff, loading, onViewAll }: { staff: CompanyUser[]; loa
 
 // #region Page
 
-/** The branch Admin's Branch Overview (route /branch-overview). */
+/** The branch Admin's Branch Dashboard (route /branch-overview). */
 export function MyBranchOverviewPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -264,7 +264,7 @@ export function MyBranchOverviewPage() {
           today.
         </>
       }
-      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Branch Overview' }]}
+      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Branch Dashboard' }]}
     >
       <PageState
         loading={branchesQuery.isLoading}

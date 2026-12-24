@@ -25,9 +25,8 @@
  *  12. {@link useCompanyProfileMutations}.requestDeactivate asks to switch the account off (never deleted; the platform
  *      admin can switch it back on); for a Company it is approved inside the company first (Manager, then Admin:
  *      .review), then by the platform admin
- *  13. {@link useCompanyProfileMutations}.setApprovalChain asks to change that internal chain (up to 2 Head Branch role
- *      names, in order: step 1 = MANAGER stage, step 2 = ADMIN stage); it applies after the platform admin approves.
- *      The chain in force is on the profile ({@link CompanyProfile} approvalHierarchy)
+ *  13. Approval chains are saved on the Approval Hierarchy page (api/approvalChains.ts); the profile still reports the old
+ *      chain in force ({@link CompanyProfile} approvalHierarchy)
  */
 
 // ==========================================================================================
@@ -276,18 +275,7 @@ export function useCompanyProfileMutations() {
     onSuccess: () => void refresh(),
   })
 
-  // asks to change the internal approval chain (PUT /profile/approval-hierarchy); applies after platform approval
-  const setApprovalChain = useMutation({
-    mutationFn: (roles: string[]) =>
-      api<ChangeRequest>('/api/v1/companies/profile/approval-hierarchy', {
-        method: 'PUT',
-        body: { roles },
-        schema: changeRequestSchema,
-      }),
-    onSuccess: () => void refresh(),
-  })
-
-  return { update, upload, changeType, requestEmail, verifyEmail, requestDeactivate, review, setApprovalChain }
+  return { update, upload, changeType, requestEmail, verifyEmail, requestDeactivate, review }
 }
 
 // #endregion

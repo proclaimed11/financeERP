@@ -13,7 +13,10 @@
  *   5. {@link useRefreshing}: while any save / create / delete runs, and until the lists it changed have loaded
  *      again, the rows turn into grey placeholder bars (skeleton); also while the page passes loading
  *   6. Ticked rows (selectCheckbox) get a selection bar: Clear, the page's own buttons (selectionActions, e.g.
- *      Approve / Reject many at once) and Delete; isRowSelectable says which rows can be ticked
+ *      Approve / Reject many at once) and Delete, all less rounded (4px) than other buttons; isRowSelectable says which
+ *      rows can be ticked
+ *   7. Long text columns ({@link LONG_TEXT_COLUMNS}: details, description, message, reason, notes) wrap to a new line
+ *      after about 12 words ({@link LONG_TEXT_CLASS}) instead of stretching the table
  */
 
 // ==========================================================================================
@@ -21,7 +24,8 @@
 // ==========================================================================================
 
 import { AppIcon } from '../appIcon'
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { LONG_TEXT_CLASS, LONG_TEXT_COLUMNS } from './longText'
+import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useIsFetching, useIsMutating } from '@tanstack/react-query'
 import {
   ActionIcon,
@@ -848,7 +852,12 @@ export function CustomTable<T extends object>({
           ) : (
           // a fixed pixel size: Mantine's size prop scales with the root font (15.1px), which drew this
           // smaller than the 15.5px other cells get from src/index.css
-          <Text style={{ fontSize: s.text }} className={col.nowrap === false ? undefined : 'whitespace-nowrap'}>
+          <Text
+            style={{ fontSize: s.text }}
+            className={
+              LONG_TEXT_COLUMNS.has(col.accessor) ? LONG_TEXT_CLASS : col.nowrap === false ? undefined : 'whitespace-nowrap'
+            }
+          >
             {cellText(row, col, dateFormat)}
           </Text>
           ),
@@ -1036,6 +1045,8 @@ export function CustomTable<T extends object>({
         <Group
           justify="space-between"
           className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2"
+          // every button in the bar (Clear, the page's Approve / Reject, Delete) is less rounded than the theme's 8px
+          style={{ '--button-radius': 'var(--mantine-radius-sm)' } as CSSProperties}
         >
           <Group gap="xs">
             <Text size="xs" fw={600}>

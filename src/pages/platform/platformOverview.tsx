@@ -63,9 +63,9 @@ export function PlatformOverviewPage() {
 
   return (
     <DashboardLayout
-      title="Platform Overview"
+      title="Platform Dashboard"
       subtitle="Every company using Finance ERP"
-      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Platform' }, { label: 'Overview' }]}
+      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Platform' }, { label: 'Dashboard' }]}
       actions={
         <Button size="xs" leftSection={<AppIcon name="building-2" />} onClick={() => navigate('/platform/companies')}>
           All companies

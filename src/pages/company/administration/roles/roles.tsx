@@ -16,6 +16,8 @@
  *      Branch Admin approves (the role is created in that branch) or rejects them in {@link RequestDecisionDialog}
  *   5. Safety: Admin cannot be renamed or deleted; a role with users, or used by an approval level, cannot be
  *      deleted ({@link deleteBlockReason})
+ *      A Head Branch user may make the new role in every branch at once (createInAllBranches): the toast says where it
+ *      was created and which branches were skipped and why
  *   6. After each action a toast pops up at the top right ({@link notifySuccess} / {@link notifyError})
  */
 
@@ -384,7 +386,7 @@ export function RolesPage() {
 
   const { roles, loading, error, refetch } = useRoleList()
   const usersQuery = useCompanyUsers()
-  const { create, update, remove: removeRole, catalogue, catalogueReady } = useRoleMutations()
+  const { create, createInAllBranches, update, remove: removeRole, catalogue, catalogueReady } = useRoleMutations()
   // the company's approval chain (Head Branch role names, in order): a role in it keeps its name and cannot be deleted
   const { data: company } = useMyCompany()
   const chain = company?.approvalHierarchy ?? []
@@ -439,7 +441,14 @@ export function RolesPage() {
   /** New role: create it with its permissions; Edit: save the name, description and permissions. */
   const save = async (input: RoleInput) => {
     try {
-      if (dialog?.kind === 'create') {
+      if (dialog?.kind === 'create' && input.allBranches) {
+        const result = await createInAllBranches.mutateAsync(input)
+        const skipped = result.skipped.map((s) => `${s.branch} (${s.reason})`).join(', ')
+        if (result.created.length > 0) {
+          notifySuccess(`${input.name} was created in ${result.created.join(', ')}.`, 'Role created')
+        }
+        if (skipped) notifyInfo(`Skipped: ${skipped}.`, result.created.length > 0 ? 'Some branches skipped' : 'Not created')
+      } else if (dialog?.kind === 'create') {
         const result = await create.mutateAsync(input)
         if (result === 'requested') {
           notifyInfo(`${input.name} was sent to Head Branch for approval.`, 'Request sent')
@@ -629,6 +638,7 @@ export function RolesPage() {
         role={dialog?.kind === 'edit' ? (dialogRow ?? null) : null}
         existingNames={roles.filter((r) => r.branchId === nameScope).map((r) => r.name)}
         requestOnly={branchUser}
+        canAllBranches={!branchUser}
         catalogue={catalogue}
         nameLockedReason={dialog?.kind === 'edit' && dialogRow ? nameLockReason(dialogRow) : null}
         onClose={() => setDialog(null)}

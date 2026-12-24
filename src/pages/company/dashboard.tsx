@@ -5,8 +5,8 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link Dashboard}: titled "Accounting Overview" for everyone (more overviews, e.g. projects or inventory, will
- *      follow). Someone who has Company or Branch Overview is greeted there; everyone else gets "Hi, <full name>" in the line under
+ *   1. {@link Dashboard}: titled "Accounting Dashboard" for everyone (more overviews, e.g. projects or inventory, will
+ *      follow). Someone who has Company or Branch Dashboard is greeted there; everyone else gets "Hi, <full name>" in the line under
  *      the title (the company name is in the top bar, dashboardHeader.tsx)
  *   2. Top row: a left column (about 36%) with {@link StatWidget} Net Profit and Cash & Bank, then {@link QuickActions}
  *      filling the height left; {@link TrendChart} beside it (about 64%): "Cash Flow", with revenue,
@@ -47,7 +47,7 @@ export function Dashboard() {
   const show = (widget: string) => can('dashboard', 'view', widget)
   // Dashboard -> View itself: without it the page shows only the welcome line and the quick actions
   const canViewDashboard = can('dashboard', 'view')
-  // whoever has Company Overview or Branch Overview is greeted there, so this page is titled plainly
+  // whoever has Company Dashboard or Branch Dashboard is greeted there, so this page is titled plainly
   const greetedElsewhere = can('administration', 'view', 'company-overview') || can('administration', 'view', 'branch-overview')
   const showTrend = show('trend')
   const showProfit = show('profit')
@@ -91,10 +91,10 @@ export function Dashboard() {
   /** The page frame: the title, the greeting line, and "+ New" (it hides itself when the role may create nothing). */
   const frame = (children: React.ReactNode) => (
     <DashboardLayout
-      title="Accounting Overview"
-      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Accounting Overview' }]}
+      title="Accounting Dashboard"
+      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Accounting Dashboard' }]}
       subtitle={
-        // whoever has Company or Branch Overview is greeted there; everyone else here: "Hi, Jane Doe. ..." (name in the theme colour)
+        // whoever has Company or Branch Dashboard is greeted there; everyone else here: "Hi, Jane Doe. ..." (name in the theme colour)
         greetedElsewhere ? (
           'Cash, profit and what is due'
         ) : (

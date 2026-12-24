@@ -599,6 +599,16 @@ h6 {
   text-overflow: clip;
 }
 
+/* the one exception: long text (details, description, message, reason, notes) wraps to a new line after
+   about 12 words instead of stretching the column (see src/components/customTable/longText.ts) */
+.custom-table tbody td .long-text-cell {
+  display: block;
+  min-width: 12rem;
+  max-width: 30rem;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 /* header titles are never cut to "…" either: a column with a fixed width (e.g. width: 80) grows to fit
    its title, so "Actions" no longer shows as "Acti…" */
 .custom-table thead .mantine-datatable-ellipsis {

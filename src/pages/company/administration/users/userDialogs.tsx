@@ -5,14 +5,19 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link UserDialog} / {@link UserForm}: opens empty (New user) or filled in from the chosen user (Edit)
+ *   1. {@link UserDialog} / {@link UserForm}: opens empty (New user, with the company's country filled in) or filled in
+ *      from the chosen user (Edit)
  *   2. {@link findErrors}: checks the names, email, phone and role before anything is sent
  *   3. With branches, a "Branch" picker ({@link Place}) replaces the Region box: choosing Head Branch or a branch
  *      fills the user's region from that place and makes the Role picker ({@link roleChoices}) list only its roles.
  *      Without branches (e.g. an Individual account) the Region box and the full role list stay
  *   4. Edit only: a new role or branch is a request that waits for approval (v5), so an optional "Reason" box
  *      appears when the role changes; your own role and branch are locked ({@link UserDialogProps}.roleLockedReason)
- *   5. {@link UserInput}: what the form hands back to the Users page, which calls the API
+ *   5. {@link ExpectedApprovals}: under the reason, one short bold line of who approves, in order, from the agreed rules
+ *      ({@link expectedChain}); a blocked change (e.g. the last Admin of a branch) cannot be saved
+ *   6. {@link ShareRoleDialog}: a role someone else already holds asks "Give it to another person too?" before
+ *      saving (a role can be held by many people; this only catches a wrong pick)
+ *   7. {@link UserInput}: what the form hands back to the Users page, which calls the API
  */
 
 // ==========================================================================================
@@ -23,6 +28,10 @@ import { useState } from 'react'
 import { Alert, Button, Modal, Select, SimpleGrid, Text, TextInput, Textarea } from '@mantine/core'
 import { AppIcon } from '../../../../components/appIcon'
 import { roleStyle, type CompanyUser } from './usersData'
+import { expectedChain, type ExpectedChain } from './roleChangeFlows'
+import { useAuth } from '../../../../auth/authContext'
+import { useCompanyRoles, useCompanyUsers } from '../../../../api/users'
+import { useMyCompany } from '../../../../api/companies'
 
 // #region Shapes and checks
 
@@ -132,6 +141,8 @@ export function UserDialog(props: UserDialogProps) {
 /** The form fields, filled in from the user (Edit) or empty (New user). */
 function UserForm({ user, roles, places, saving = false, serverError, roleLockedReason, onClose, onSubmit }: UserDialogProps) {
   const editing = user !== null
+  // a new user starts in the company's country (e.g. Tanzania); it can still be changed
+  const { data: company } = useMyCompany()
   const [form, setForm] = useState(() =>
     user
       ? {
@@ -145,7 +156,7 @@ function UserForm({ user, roles, places, saving = false, serverError, roleLocked
           region: user.region,
           district: user.district,
         }
-      : EMPTY,
+      : { ...EMPTY, country: company?.country ?? '' },
   )
   const [roleId, setRoleId] = useState<string | null>(user?.roleId ?? null)
   const withBranches = places.length > 0
@@ -160,6 +171,33 @@ function UserForm({ user, roles, places, saving = false, serverError, roleLocked
   const locked = !!roleLockedReason
   // a changed role on an existing user is sent for approval
   const roleChanged = editing && !!roleId && roleId !== user?.roleId
+  const { user: me } = useAuth()
+  // the role codes and the users (to count a place's Admins); both are already loaded by the Users page
+  const { data: apiRoles = [] } = useCompanyRoles()
+  const { data: apiUsers = [] } = useCompanyUsers()
+  const codeOf = (id: string | null) => apiRoles.find((r) => r.id === id)?.roleCode ?? null
+  const target = roles.find((r) => r.id === roleId)
+  const nameOfBranch = (id: string | null) =>
+    places.find((p) => p.branchId === id)?.name ?? roles.find((r) => r.branchId === id)?.branch ?? id ?? 'Head Branch'
+  const expected =
+    roleChanged && user && target
+      ? expectedChain({
+          person: { code: user.roleCode ?? codeOf(user.roleId), branchId: user.branchId },
+          target: { code: codeOf(target.id), branchId: target.branchId },
+          requester: { code: me?.roleCode ?? null, branchId: me?.activeBranchId ?? me?.branchId ?? null },
+          adminsAtFrom: apiUsers.filter(
+            (u) => u.roleCode === 'ADMIN' && (u.active ?? true) && (u.branchId ?? null) === user.branchId,
+          ).length,
+          branchName: nameOfBranch,
+        })
+      : null
+  const blocked = expected?.blocked ?? null
+  // other active people who already hold the chosen role (only asked about for a new user or a changed role)
+  const holders =
+    roleId && (!editing || roleChanged)
+      ? apiUsers.filter((u) => u.roleId === roleId && (u.active ?? true) && u.id !== user?.id)
+      : []
+  const [askShare, setAskShare] = useState(false)
 
   /** One text field bound to the form. */
   const field = (key: keyof typeof EMPTY) => ({
@@ -173,12 +211,17 @@ function UserForm({ user, roles, places, saving = false, serverError, roleLocked
     },
   })
 
-  const submit = () => {
+  /** Checks the form; a role someone else holds asks first ({@link ShareRoleDialog}). */
+  const submit = (shareConfirmed = false) => {
     const trimmed = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()])) as typeof EMPTY
     const found = findErrors({ ...trimmed, roleId })
     if (withBranches && !place) found.place = 'Select a branch'
     setErrors(found)
-    if (Object.keys(found).length > 0 || !roleId) return
+    if (Object.keys(found).length > 0 || !roleId || blocked) return
+    if (holders.length > 0 && !shareConfirmed) {
+      setAskShare(true)
+      return
+    }
     // with branches, the region comes from the chosen place (kept as typed when that place has none)
     const where = places.find((p) => placeKey(p.branchId) === place)
     onSubmit({ ...trimmed, region: where?.region || trimmed.region, roleId, reason: roleChanged ? reason.trim() : undefined })
@@ -267,11 +310,7 @@ function UserForm({ user, roles, places, saving = false, serverError, roleLocked
             value={reason}
             onChange={(e) => setReason(e.currentTarget.value)}
           />
-          <Alert color="blue" variant="light" icon={<AppIcon name="list-ordered" />}>
-            <Text size="sm">
-              A new role or branch needs approval. The user keeps their current role until the last approver agrees.
-            </Text>
-          </Alert>
+          <ExpectedApprovals expected={expected} />
         </>
       )}
 
@@ -291,10 +330,103 @@ function UserForm({ user, roles, places, saving = false, serverError, roleLocked
         <Button size="xs" variant="default" onClick={onClose} disabled={saving}>
           Cancel
         </Button>
-        <Button size="xs" loading={saving} leftSection={<AppIcon name={editing ? 'check' : 'send'} />} onClick={submit}>
+        <Button
+          size="xs"
+          loading={saving}
+          disabled={!!blocked}
+          leftSection={<AppIcon name={editing ? 'check' : 'send'} />}
+          onClick={() => submit()}
+        >
           {editing ? 'Save changes' : 'Send invitation'}
         </Button>
       </div>
+
+      <ShareRoleDialog
+        opened={askShare}
+        roleName={chosen?.name ?? 'This role'}
+        holders={holders.map((h) => [h.firstName, h.lastName].filter(Boolean).join(' ') || h.email)}
+        person={[form.firstName.trim(), form.lastName.trim()].filter(Boolean).join(' ') || 'this user'}
+        onCancel={() => setAskShare(false)}
+        onConfirm={() => {
+          setAskShare(false)
+          submit(true)
+        }}
+      />
+    </div>
+  )
+}
+
+/** Asks before giving a role someone else already holds: "Give it to another person too?". */
+function ShareRoleDialog(props: {
+  opened: boolean
+  roleName: string
+  holders: string[]
+  person: string
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const shown = props.holders.slice(0, 3)
+  const more = props.holders.length - shown.length
+  const names = `${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+  return (
+    <Modal opened={props.opened} onClose={props.onCancel} title="Role already assigned" centered size="sm">
+      <div className="space-y-4">
+        <Text size="sm">
+          <b>{props.roleName}</b> is already assigned to {names}. Give it to {props.person} too?
+        </Text>
+        <Text size="xs" c="dimmed">
+          Several people can share a role. Choose Cancel if you picked this role by mistake.
+        </Text>
+        <div className="flex justify-end gap-2">
+          <Button size="xs" variant="default" onClick={props.onCancel}>
+            Cancel
+          </Button>
+          <Button size="xs" onClick={props.onConfirm}>
+            Yes, add
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+// #endregion
+
+// #region Expected approvals
+
+/** Who approves a new role or branch, in order (from the agreed rules), in large bold text; red when blocked. */
+function ExpectedApprovals({ expected }: { expected: ExpectedChain | null }) {
+  if (expected?.blocked) {
+    return (
+      <Alert color="red" variant="light" icon={<AppIcon name="circle-x" />} title="This change cannot be sent">
+        <Text size="sm" fw={500} c="dark">
+          {expected.blocked}
+        </Text>
+      </Alert>
+    )
+  }
+  const steps = expected?.steps ?? []
+  return (
+    <div className="rounded-md border border-[color-mix(in_srgb,var(--app-brand)_35%,white)] bg-[color-mix(in_srgb,var(--app-brand)_8%,white)] px-3 py-2.5">
+      <div className="mb-1.5 text-sm font-semibold text-[var(--app-brand-deep)]">Approvals needed</div>
+      {steps.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {steps.map((s, i) => (
+            <span key={`${s.label}-${i}`} className="inline-flex items-center gap-1.5">
+              {i > 0 && (
+                <span className="text-[var(--app-brand)]">
+                  <AppIcon name="chevron-right" size={14} />
+                </span>
+              )}
+              <span className="rounded bg-white px-2 py-1 text-sm font-semibold text-gray-900 ring-1 ring-[color-mix(in_srgb,var(--app-brand)_35%,white)]">
+                {i + 1}. {s.label}
+              </span>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <div className="text-sm font-medium text-[var(--app-brand-deep)]">{expected?.notes[0] ?? 'The server decides who approves.'}</div>
+      )}
     </div>
   )
 }

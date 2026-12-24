@@ -10,9 +10,12 @@
  *      and the branch each belongs to ({@link useBranchName})
  *   3. {@link useRoleMutations}: create, edit (name, description, permissions) and delete a role. A branch user's new
  *      role is not made at once: the reply is a request ({@link CreateResult} "requested") for Head Branch to approve
+ *      {@link useRoleMutations}.createInAllBranches makes one role, with its permissions, in every branch at once
+ *      (POST /roles/all-branches); branches that already have it are skipped, with the reason
  *   4. {@link useRoleRequests}: the branches' new-role requests waiting for a Head Branch Admin ({@link roleRequestInfo}
  *      reads the asked-for name and branch); approve creates the role in that branch, reject closes it.
- *      {@link reviewManyRequests} decides many at once, one after another, and reports which failed
+ *      {@link reviewManyRequests} decides many at once (POST /companies/profile/change-requests/review, up to 100 a
+ *      call, each decided on its own so one failure never stops the rest) and reports which failed
  *   5. {@link isRequestDecider} / {@link sentBy}: who may decide requests (Head Branch Admin or Manager, the backend's
  *      default approval chain) and which requests a person sent (the Requests page and its menu item)
  *   6. {@link useMyPermissions}: the signed-in user's own permissions, read again so a role change shows
@@ -133,6 +136,15 @@ export type CreateResult = 'created' | 'requested'
 /** The reply of POST /roles: a role (created), or a change request (changeType set: waiting for approval). */
 const createReplySchema = z.object({ id: z.string(), changeType: z.string().nullish() })
 
+/** The reply of POST /roles/all-branches: where the role was made, and where not (and why). */
+const allBranchesReplySchema = z.object({
+  created: z.array(z.object({ branchId: z.string(), branchName: z.string().nullish(), roleId: z.string().nullish() })).nullish(),
+  skipped: z.array(z.object({ branchId: z.string(), branchName: z.string().nullish(), reason: z.string().nullish() })).nullish(),
+})
+
+/** Where a role made in every branch was created, and which branches were skipped and why. */
+export type AllBranchesResult = { created: string[]; skipped: { branch: string; reason: string }[] }
+
 /** Create, edit and delete; each refreshes the role list afterwards. */
 export function useRoleMutations() {
   const client = useQueryClient()
@@ -170,6 +182,22 @@ export function useRoleMutations() {
     },
   })
 
+  // one role with its permissions in every branch; the reply lists created and skipped branches
+  const createInAllBranches = useMutation({
+    mutationFn: async ({ name, description, permissions }: RoleBody): Promise<AllBranchesResult> => {
+      const reply = await api('/api/v1/roles/all-branches', {
+        method: 'POST',
+        body: { roleName: name, description, permissionIds: idsFor(permissions) },
+        schema: allBranchesReplySchema,
+      })
+      return {
+        created: (reply.created ?? []).map((c) => c.branchName ?? c.branchId),
+        skipped: (reply.skipped ?? []).map((s) => ({ branch: s.branchName ?? s.branchId, reason: s.reason ?? 'Skipped' })),
+      }
+    },
+    onSuccess: refresh,
+  })
+
   // a built-in role keeps its name (only its description is sent); only Admin also keeps its permissions
   // (Manager and Accountant permissions can be changed)
   const update = useMutation({
@@ -188,7 +216,7 @@ export function useRoleMutations() {
     onSuccess: refresh,
   })
 
-  return { create, update, remove, catalogue: catalogue.data ?? [], catalogueReady: !!catalogue.data }
+  return { create, createInAllBranches, update, remove, catalogue: catalogue.data ?? [], catalogueReady: !!catalogue.data }
 }
 
 // #endregion
@@ -233,9 +261,18 @@ export function roleRequestInfo(r: ChangeRequest): { roleName: string; descripti
 /** The result of deciding many requests: which worked and which failed (with the server's reason). */
 export type ManyResult = { done: string[]; failed: { id: string; message: string }[] }
 
+/** The most requests the bulk call takes at once. */
+const BULK_MAX = 100
+
+/** The bulk call's answer: which ids were decided, and why the others were not. */
+const bulkResultSchema = z.object({
+  done: z.array(z.string()).nullish(),
+  failed: z.array(z.object({ id: z.string(), message: z.string().nullish() })).nullish(),
+})
+
 /**
- * Approves or rejects many requests, one after another (the backend decides one per call), calling onProgress after
- * each; the lists refresh once at the end, not after every request.
+ * Approves or rejects many requests with the bulk call (100 per call), calling onProgress after each call; a reject
+ * needs a reason. The lists refresh once at the end, not after every request.
  */
 export async function reviewManyRequests(
   ids: string[],
@@ -244,18 +281,22 @@ export async function reviewManyRequests(
   onProgress: (finished: number) => void,
 ): Promise<ManyResult> {
   const result: ManyResult = { done: [], failed: [] }
-  for (const [i, id] of ids.entries()) {
+  for (let i = 0; i < ids.length; i += BULK_MAX) {
+    const chunk = ids.slice(i, i + BULK_MAX)
     try {
-      await api(`/api/v1/companies/profile/change-requests/${id}/review`, {
+      const res = await api('/api/v1/companies/profile/change-requests/review', {
         method: 'POST',
-        body: { action, reason },
-        schema: changeRequestSchema,
+        body: { ids: chunk, action, reason },
+        schema: bulkResultSchema,
       })
-      result.done.push(id)
+      result.done.push(...(res.done ?? []))
+      result.failed.push(...(res.failed ?? []).map((f) => ({ id: f.id, message: f.message ?? 'Could not be saved' })))
     } catch (err) {
-      result.failed.push({ id, message: err instanceof Error ? err.message : 'Could not be saved' })
+      // the whole call was refused (e.g. no reason to reject): every id in it failed for that reason
+      const message = err instanceof Error ? err.message : 'Could not be saved'
+      result.failed.push(...chunk.map((id) => ({ id, message })))
     }
-    onProgress(i + 1)
+    onProgress(Math.min(i + BULK_MAX, ids.length))
   }
   return result
 }

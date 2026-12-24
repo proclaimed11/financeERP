@@ -5,11 +5,11 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link branchSwitchAsk}.ask: picking a branch (top-bar switcher, Company Overview, branch profile) first opens
+ *   1. {@link branchSwitchAsk}.ask: picking a branch (top-bar switcher, Company Dashboard, branch profile) first opens
  *      the confirmation pop-up (switchBranchDialog.tsx, read with {@link useBranchSwitchAsk})
  *   2. {@link useBranchSwitcher}: once confirmed, the server switches the session (authContext switchBranch): the
- *      user's branch, data and permissions become that branch's. An Admin lands on Branch Overview; switching back
- *      lands on Company Overview; everyone else on Accounting Overview
+ *      user's branch, data and permissions become that branch's. An Admin lands on Branch Dashboard; switching back
+ *      lands on Company Dashboard; everyone else on Accounting Dashboard
  *   3. {@link useBranchScope}: the switched branch, read from the signed-in user (activeBranchId from GET /users/me),
  *      so it survives a page refresh; null = not switched. A new sign-in starts at Head Branch
  *   4. {@link useBranchSwitching}: the switch in progress (where it goes, and whether it has moved there); the page

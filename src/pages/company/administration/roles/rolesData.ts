@@ -6,7 +6,7 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link PERMISSION_GROUPS} / {@link REAL_ACTIONS}: the backend's permissions (e.g. USER_MANAGEMENT:READ),
- *      as rows and columns on the Roles page
+ *      as rows and columns on the Roles page, each row under its sidebar section ({@link PERMISSION_SECTIONS})
  *   2. {@link Role}: one real role with the permissions it holds ("PAGE:ACTION" strings)
  *   3. {@link permitsReal}: answers "may these permissions do this action here?" for can() (rolesProvider.tsx);
  *      areas the backend has no permission for (loans, cash & bank, audit...) answer no, so only Admin sees them
@@ -28,18 +28,24 @@ export const REAL_ACTIONS = [
   { key: 'DELETE', label: 'Delete' },
 ] as const
 
-/** The backend's permission groups (the "page" column of the permissions table), in the order they are listed. */
+/** The sidebar sections, in sidebar order; the Roles grid groups its rows under them. */
+export const PERMISSION_SECTIONS = ['Accounting', 'Insights & Workspace', 'Administration', 'Other'] as const
+
+/** The backend's permission groups (the "page" column of the permissions table), in sidebar order. */
 export const PERMISSION_GROUPS = [
-  { page: 'DASHBOARD', label: 'Dashboard', hint: 'Open the dashboard; each widget also needs its own area' },
-  { page: 'GENERAL_LEDGER', label: 'General Ledger', hint: 'Chart of accounts, journals, ledger, trial balance' },
-  { page: 'ACCOUNTS_RECEIVABLE', label: 'Receivables', hint: 'Customers, invoices, receipts' },
-  { page: 'ACCOUNTS_PAYABLE', label: 'Payables', hint: 'Suppliers, bills, supplier payments' },
-  { page: 'REPORTS', label: 'Reports', hint: 'Financial reports' },
-  { page: 'USER_MANAGEMENT', label: 'Users', hint: 'Invite and manage staff accounts' },
-  { page: 'ROLE_MANAGEMENT', label: 'Roles', hint: 'Create roles and choose their permissions' },
-  { page: 'COMPANY_PROFILE', label: 'Company Profile', hint: 'The company details' },
-  { page: 'SUBSCRIPTION', label: 'Subscription', hint: 'The plan and its payment' },
+  { page: 'DASHBOARD', section: 'Accounting', label: 'Accounting Dashboard', hint: 'Open the dashboard; each widget also needs its own area' },
+  { page: 'GENERAL_LEDGER', section: 'Accounting', label: 'General Ledger', hint: 'Chart of accounts, journals, ledger, trial balance' },
+  { page: 'ACCOUNTS_RECEIVABLE', section: 'Accounting', label: 'Receivables', hint: 'Customers, invoices, receipts' },
+  { page: 'ACCOUNTS_PAYABLE', section: 'Accounting', label: 'Payables', hint: 'Suppliers, bills, supplier payments' },
+  { page: 'REPORTS', section: 'Insights & Workspace', label: 'Reports', hint: 'Financial reports' },
+  { page: 'USER_MANAGEMENT', section: 'Administration', label: 'Users', hint: 'Invite and manage staff accounts' },
+  { page: 'ROLE_MANAGEMENT', section: 'Administration', label: 'Roles', hint: 'Create roles and choose their permissions' },
+  { page: 'COMPANY_PROFILE', section: 'Administration', label: 'Company Profile', hint: 'The company details' },
+  { page: 'SUBSCRIPTION', section: 'Administration', label: 'Subscription', hint: 'The plan and its payment' },
 ]
+
+/** A group's sidebar section; a group the backend adds later goes under "Other" until it is placed. */
+export const sectionOf = (page: string) => PERMISSION_GROUPS.find((g) => g.page === page)?.section ?? 'Other'
 
 /** A group's name on screen; an unknown one is tidied up (NEW_THING -> New Thing). */
 export const groupLabel = (page: string) =>

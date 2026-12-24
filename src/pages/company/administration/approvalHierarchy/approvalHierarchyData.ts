@@ -1,25 +1,26 @@
 /**
  * ==========================================================================================
- *  APPROVAL HIERARCHY DATA: which actions need approval, grouped module → section → action, and the sample chains
+ *  APPROVAL HIERARCHY DATA: the server's actions as module → section → action, and levels to and from the API
  * ==========================================================================================
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link APPROVAL_CATALOG}: every action that can need approval, from the system (never typed by a user), as
- *      module → section → action (e.g. Accounting → Invoices → Approve). A module's scope says who approves
- *      last: "platform" (company account matters, the platform admin always approves last) or "company" (private
- *      matters, the company's last level decides)
- *   2. {@link ApprovalOperation}: one action. live = the system runs this flow today; editable = the company can set
- *      its steps; money = a level can start from an amount; required = it can never be switched to "No approval"
- *   3. {@link ApprovalFlow} / {@link ApprovalLevel}: an action's chain: needs approval or not, and its levels in order
- *   4. {@link SAMPLE_FLOWS}: SAMPLE ONLY, the Users (role change, branch transfer), Accounting and Projects
- *      chains, until the backend supports them (docs/BACKEND_FINANCEERP_ISSUES.md). Account deactivation is real
- *      (company profile)
+ *   1. {@link buildCatalog}: turns the server's action list (api/approvalChains.ts) into modules → sections →
+ *      actions. An action the platform admin must approve goes in the "platform" tab, the rest in "company"
+ *   2. {@link ApprovalOperation}: one action. editable = the Head Admin can set its levels; system = role change and
+ *      branch transfer, whose chains are fixed (users/roleChangeFlows.ts) and shown read-only
+ *   3. {@link approverOptions}: who can approve a level: Head roles (head office), Branch roles (the request's own
+ *      branch) and the company's custom roles
+ *   4. {@link toFlow}: a saved chain → the page's levels; {@link toLevelBody}: a level → what the save sends
+ *   5. {@link SAMPLE_FLOWS}: SAMPLE ONLY. Accounting actions ({@link SAMPLE_MODULES}) are shown with sample chains and
+ *      are never sent to the API (or tested) until the accounting modules are built
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
+
+import type { ActionChain, ApprovalAction, ChainLevel, ChainLevelBody } from '../../../../api/approvalChains'
 
 // #region Catalog
 
@@ -28,233 +29,241 @@ export type ApprovalScope = 'platform' | 'company'
 
 /** One action that can need approval. */
 export type ApprovalOperation = {
-  /** unique key, e.g. INVOICE_APPROVE */
+  /** the server's action key, e.g. INVOICE_APPROVE */
   key: string
   /** the verb, e.g. "Approve" */
   label: string
-  /** the system runs this flow today (false = sample) */
-  live: boolean
-  /** the company can set its steps (false = fixed, e.g. straight to the platform admin) */
+  /** the Head Admin can set its levels */
   editable: boolean
   /** a level can start from an amount (TZS) */
   money: boolean
-  /** can never be set to "No approval" */
+  /** can never be set to "No approval" (platform actions) */
   required: boolean
+  /** the chain is set by the system's rules (users/roleChangeFlows.ts): shown read-only */
+  system?: boolean
+  /** SAMPLE ONLY: the feature is not built yet, so its chain stays in this browser tab and is never saved */
+  sample?: boolean
 }
 
 /** One section of a module (a kind of document), with its own icon and its actions. */
 export type ApprovalSection = { key: string; label: string; icon: string; operations: ApprovalOperation[] }
 
 /** One module, with who approves last and its sections. */
-export type ApprovalModule = {
-  key: string
-  label: string
-  icon: string
-  scope: ApprovalScope
-  /** not built yet: shown with a Planned badge */
-  planned: boolean
-  sections: ApprovalSection[]
-}
-
-/** A sample action: editable, not live, can be switched off. */
-const sampleOp = (key: string, label: string, money = true): ApprovalOperation => ({
-  key,
-  label,
-  live: false,
-  editable: true,
-  money,
-  required: false,
-})
-
-/** Every action that can need approval, module → section → action. */
-export const APPROVAL_CATALOG: ApprovalModule[] = [
-  {
-    key: 'company-account',
-    label: 'Company account',
-    icon: 'building-2',
-    scope: 'platform',
-    planned: false,
-    sections: [
-      {
-        key: 'account',
-        label: 'Account',
-        icon: 'user-round-x',
-        operations: [
-          { key: 'ACCOUNT_DEACTIVATION', label: 'Deactivate', live: true, editable: true, money: false, required: true },
-        ],
-      },
-      {
-        key: 'details',
-        label: 'Company details',
-        icon: 'pen-line',
-        operations: [{ key: 'PROFILE_UPDATE', label: 'Change', live: true, editable: false, money: false, required: true }],
-      },
-    ],
-  },
-  {
-    key: 'users',
-    label: 'Users',
-    icon: 'users',
-    scope: 'company',
-    planned: false,
-    sections: [
-      { key: 'user-role', label: 'Role', icon: 'shield', operations: [sampleOp('USER_ROLE_CHANGE', 'Change', false)] },
-      {
-        key: 'user-transfer',
-        label: 'Branch transfer',
-        icon: 'arrow-left-right',
-        operations: [sampleOp('USER_BRANCH_MOVE', 'Move', false)],
-      },
-    ],
-  },
-  {
-    key: 'finance',
-    label: 'Accounting',
-    icon: 'wallet',
-    scope: 'company',
-    planned: false,
-    sections: [
-      {
-        key: 'invoices',
-        label: 'Invoices',
-        icon: 'file-text',
-        operations: [
-          sampleOp('INVOICE_CREATE', 'Create'),
-          sampleOp('INVOICE_APPROVE', 'Approve'),
-          sampleOp('INVOICE_DELETE', 'Delete'),
-        ],
-      },
-      {
-        key: 'bills',
-        label: 'Bills',
-        icon: 'banknote',
-        operations: [sampleOp('BILL_CREATE', 'Create'), sampleOp('BILL_APPROVE', 'Approve'), sampleOp('BILL_DELETE', 'Delete')],
-      },
-      {
-        key: 'supplier-payments',
-        label: 'Supplier payments',
-        icon: 'hand-coins',
-        operations: [sampleOp('PAYMENT_CREATE', 'Create'), sampleOp('PAYMENT_RELEASE', 'Release')],
-      },
-      {
-        key: 'journals',
-        label: 'Journal entries',
-        icon: 'book',
-        operations: [sampleOp('JOURNAL_POST', 'Post'), sampleOp('JOURNAL_REVERSE', 'Reverse')],
-      },
-    ],
-  },
-  {
-    key: 'projects',
-    label: 'Projects',
-    // the sidebar will use folder-kanban once it is added to appIcon.tsx
-    icon: 'clipboard',
-    scope: 'company',
-    planned: true,
-    sections: [
-      {
-        key: 'projects',
-        label: 'Projects',
-        icon: 'flag',
-        operations: [sampleOp('PROJECT_CREATE', 'Create', false), sampleOp('PROJECT_CLOSE', 'Close', false)],
-      },
-      { key: 'budgets', label: 'Project budgets', icon: 'calculator', operations: [sampleOp('BUDGET_CHANGE', 'Change')] },
-    ],
-  },
-]
+export type ApprovalModule = { key: string; label: string; icon: string; scope: ApprovalScope; sections: ApprovalSection[] }
 
 /** One action with where it sits (module and section), for lookups. */
 export type CatalogEntry = { module: ApprovalModule; section: ApprovalSection; op: ApprovalOperation }
 
+/** The actions whose chains are fixed by the system (the agreed role-change and transfer rules). */
+const SYSTEM_ACTIONS = new Set(['USER_ROLE_CHANGE', 'USER_BRANCH_MOVE'])
+
+/** Modules whose features are not built yet: their actions are sample data only (never saved, never tested). */
+const SAMPLE_MODULES = new Set(['FINANCE'])
+
+/** The most levels a chain may have (the backend refuses more). */
+export const MAX_LEVELS = 5
+
+/** An icon per module the server sends; anything new gets a plain one. */
+const MODULE_ICONS: Record<string, string> = { COMPANY_ACCOUNT: 'building-2', FINANCE: 'wallet' }
+
+/** An icon per section the server sends; anything new gets a plain one. */
+const SECTION_ICONS: Record<string, string> = {
+  ACCOUNT: 'user-round-x',
+  USERS: 'users',
+  INVOICES: 'file-text',
+  BILLS: 'banknote',
+  PAYMENTS: 'hand-coins',
+  JOURNALS: 'book',
+  PROJECTS: 'flag',
+}
+
+/** The server's flat list → modules → sections → actions, split by who approves last, in the server's order. */
+export function buildCatalog(actions: ApprovalAction[]): ApprovalModule[] {
+  const modules: ApprovalModule[] = []
+  for (const a of actions) {
+    const scope: ApprovalScope = a.platformApproval ? 'platform' : 'company'
+    let m = modules.find((x) => x.key === `${scope}:${a.module}`)
+    if (!m) {
+      m = { key: `${scope}:${a.module}`, label: a.moduleLabel, icon: MODULE_ICONS[a.module] ?? 'layers', scope, sections: [] }
+      modules.push(m)
+    }
+    let s = m.sections.find((x) => x.key === a.section)
+    if (!s) {
+      s = { key: a.section, label: a.sectionLabel, icon: SECTION_ICONS[a.section] ?? 'list', operations: [] }
+      m.sections.push(s)
+    }
+    const system = SYSTEM_ACTIONS.has(a.action)
+    s.operations.push({
+      key: a.action,
+      label: a.actionLabel,
+      editable: !system,
+      money: a.money,
+      required: system || a.platformApproval,
+      system,
+      sample: SAMPLE_MODULES.has(a.module),
+    })
+  }
+  return modules
+}
+
 /** Every action, flat, in catalog order. */
-export const CATALOG_ENTRIES: CatalogEntry[] = APPROVAL_CATALOG.flatMap((module) =>
-  module.sections.flatMap((section) => section.operations.map((op) => ({ module, section, op }))),
-)
-
-/** The most steps the backend allows for account deactivation (PUT /profile/approval-hierarchy). */
-export const LIVE_MAX_LEVELS = 2
-
-/** The key of the one action whose chain the backend stores today. */
-export const LIVE_KEY = 'ACCOUNT_DEACTIVATION'
+export const entriesOf = (modules: ApprovalModule[]): CatalogEntry[] =>
+  modules.flatMap((module) => module.sections.flatMap((section) => section.operations.map((op) => ({ module, section, op }))))
 
 // #endregion
 
-// #region Shapes
+// #region Levels
 
-/** One level of a chain: who approves at this step. */
+/** One level of a chain, as the page shows it. */
 export type ApprovalLevel = {
   id: string
   /** 1 = asked first */
   levelNo: number
   levelName: string
-  /** a role name: Head Branch roles for platform actions; any company role (custom too) for company ones */
-  requiredRole: string
-  /** a skipped level is kept but not asked */
-  isActive: boolean
+  /** who approves, as shown (e.g. "Head Admin", "Branch Manager", "Supervisor") */
+  approver: string
   /** money actions: asked only from this amount up (TZS); null = always */
   minAmount: number | null
+  /** what is sent back on save */
+  roleCode: string | null
+  customRoleName: string | null
+  where: 'SAME_BRANCH' | 'HEAD_BRANCH'
+  /** a level pinned to one branch keeps it */
+  branchId: string | null
+  branchName: string | null
 }
 
-/** An action's chain: whether it needs approval, and its levels. */
-export type ApprovalFlow = { needsApproval: boolean; levels: ApprovalLevel[] }
+/** An action's chain: whether it needs approval, its levels, and whether a change waits for the platform admin. */
+export type ApprovalFlow = { needsApproval: boolean; levels: ApprovalLevel[]; pending: boolean }
+
+/** A role code as a word: ADMIN → Admin. */
+const codeWord = (code: string) => code.charAt(0) + code.slice(1).toLowerCase()
+
+/** Who approves a saved level, as shown: "Head Admin", "Branch Manager", or a custom role's name. */
+function approverOf(l: ChainLevel): string {
+  if (l.roleCode) return `${l.where === 'HEAD_BRANCH' ? 'Head' : 'Branch'} ${codeWord(l.roleCode)}`
+  return l.customRoleName ?? l.label ?? 'Unknown role'
+}
+
+/** A saved chain → the page's flow. The platform admin's own level is left out: the page always shows it last. */
+export function toFlow(chain: ActionChain | undefined): ApprovalFlow {
+  if (!chain) return { needsApproval: false, levels: [], pending: false }
+  const levels = chain.levels
+    .filter((l) => !l.platform)
+    .sort((a, b) => a.levelNo - b.levelNo)
+    .map(
+      (l, i): ApprovalLevel => ({
+        id: `${chain.action}-${i}`,
+        levelNo: i + 1,
+        levelName: l.levelName || `Step ${i + 1}`,
+        approver: approverOf(l),
+        minAmount: l.minAmount ?? null,
+        roleCode: l.roleCode ?? null,
+        customRoleName: l.customRoleName ?? null,
+        where: l.where === 'HEAD_BRANCH' ? 'HEAD_BRANCH' : 'SAME_BRANCH',
+        branchId: l.branchId ?? null,
+        branchName: l.branchName ?? null,
+      }),
+    )
+  return { needsApproval: chain.needsApproval, levels, pending: !!chain.pending }
+}
+
+/** A level → what the save sends (exactly one of roleCode or customRoleName). */
+export function toLevelBody(l: ApprovalLevel, money: boolean): ChainLevelBody {
+  return {
+    levelName: l.levelName,
+    ...(l.roleCode ? { roleCode: l.roleCode } : { customRoleName: l.customRoleName ?? l.approver }),
+    where: l.where,
+    minAmount: money ? l.minAmount : null,
+    ...(l.branchId ? { branchId: l.branchId } : {}),
+  }
+}
 
 // #endregion
 
 // #region Sample data
 
-/** A sample level. */
+/** A sample level, approved by a system role. */
 const lvl = (
   id: string,
   levelNo: number,
   levelName: string,
-  requiredRole: string,
+  roleCode: 'ADMIN' | 'MANAGER' | 'ACCOUNTANT',
+  where: 'SAME_BRANCH' | 'HEAD_BRANCH',
   minAmount: number | null = null,
 ): ApprovalLevel => ({
   id,
   levelNo,
   levelName,
-  requiredRole,
-  isActive: true,
+  approver: `${where === 'HEAD_BRANCH' ? 'Head' : 'Branch'} ${codeWord(roleCode)}`,
   minAmount,
+  roleCode,
+  customRoleName: null,
+  where,
+  branchId: null,
+  branchName: null,
 })
 
-/** SAMPLE ONLY: the company-only chains, by action key. An action not listed needs no approval. */
+/** SAMPLE ONLY: the accounting chains, by the server's action key. An action not listed needs no approval. */
 export const SAMPLE_FLOWS: Record<string, ApprovalFlow> = {
-  // whoever asks never approves their own step: a Manager's request starts at Admin, an Admin's applies at once
-  USER_ROLE_CHANGE: { needsApproval: true, levels: [lvl('ur-1', 1, 'Review', 'Manager'), lvl('ur-2', 2, 'Approve', 'Admin')] },
-  // a transfer: Head Branch approves it, then the receiving branch acknowledges the person's arrival
-  USER_BRANCH_MOVE: {
-    needsApproval: true,
-    levels: [
-      lvl('ub-1', 1, 'Head Branch review', 'Manager'),
-      lvl('ub-2', 2, 'Head Branch approval', 'Admin'),
-      lvl('ub-3', 3, 'New branch acknowledges', 'Manager'),
-      lvl('ub-4', 4, 'New branch confirms arrival', 'Admin'),
-    ],
-  },
   INVOICE_APPROVE: {
     needsApproval: true,
+    pending: false,
     levels: [
-      lvl('ia-1', 1, 'Check', 'Accountant'),
-      lvl('ia-2', 2, 'Review', 'Accounts Manager', 5_000_000),
-      lvl('ia-3', 3, 'Large invoices', 'Admin', 10_000_000),
+      lvl('ia-1', 1, 'Check', 'ACCOUNTANT', 'SAME_BRANCH'),
+      lvl('ia-2', 2, 'Review', 'MANAGER', 'SAME_BRANCH', 5_000_000),
+      lvl('ia-3', 3, 'Large invoices', 'ADMIN', 'HEAD_BRANCH', 10_000_000),
     ],
   },
   INVOICE_DELETE: {
     needsApproval: true,
-    levels: [lvl('id-1', 1, 'Confirm', 'Accounts Manager'), lvl('id-2', 2, 'Final', 'Admin')],
+    pending: false,
+    levels: [lvl('id-1', 1, 'Confirm', 'MANAGER', 'SAME_BRANCH'), lvl('id-2', 2, 'Final', 'ADMIN', 'HEAD_BRANCH')],
   },
-  BILL_APPROVE: { needsApproval: true, levels: [lvl('ba-1', 1, 'Check', 'Accountant'), lvl('ba-2', 2, 'Approve', 'Manager')] },
-  BILL_DELETE: { needsApproval: true, levels: [lvl('bd-1', 1, 'Confirm', 'Accounts Manager')] },
-  PAYMENT_RELEASE: {
+  BILL_APPROVE: {
     needsApproval: true,
-    levels: [lvl('pr-1', 1, 'Prepare', 'Accounts Manager'), lvl('pr-2', 2, 'Release', 'Admin', 20_000_000)],
+    pending: false,
+    levels: [lvl('ba-1', 1, 'Check', 'ACCOUNTANT', 'SAME_BRANCH'), lvl('ba-2', 2, 'Approve', 'MANAGER', 'SAME_BRANCH')],
   },
-  JOURNAL_REVERSE: { needsApproval: true, levels: [lvl('jr-1', 1, 'Approve', 'Accounts Manager')] },
-  BUDGET_CHANGE: {
+  PAYMENT_APPROVE: {
     needsApproval: true,
-    levels: [lvl('bc-1', 1, 'Review', 'Project Manager'), lvl('bc-2', 2, 'Approve', 'Admin', 50_000_000)],
+    pending: false,
+    levels: [lvl('pa-1', 1, 'Prepare', 'MANAGER', 'SAME_BRANCH'), lvl('pa-2', 2, 'Release', 'ADMIN', 'HEAD_BRANCH', 20_000_000)],
   },
+  JOURNAL_APPROVE: { needsApproval: true, pending: false, levels: [lvl('ja-1', 1, 'Approve', 'MANAGER', 'HEAD_BRANCH')] },
+}
+
+// #endregion
+
+// #region Approvers
+
+/** One choice in "Approved by". */
+export type ApproverOption = {
+  label: string
+  roleCode: string | null
+  customRoleName: string | null
+  where: 'SAME_BRANCH' | 'HEAD_BRANCH'
+}
+
+/** The system roles: Head ones approve at head office, Branch ones in the request's own branch. */
+const SYSTEM_APPROVERS: ApproverOption[] = (['ADMIN', 'MANAGER', 'ACCOUNTANT'] as const).flatMap((code) => [
+  { label: `Head ${codeWord(code)}`, roleCode: code, customRoleName: null, where: 'HEAD_BRANCH' as const },
+  { label: `Branch ${codeWord(code)}`, roleCode: code, customRoleName: null, where: 'SAME_BRANCH' as const },
+])
+
+/** Who can approve a level: the six system roles, then each custom role once (head office if it exists there). */
+export function approverOptions(
+  roles: { roleName: string; roleCode?: string | null; branchId?: string | null }[],
+): ApproverOption[] {
+  const custom = new Map<string, ApproverOption>()
+  for (const r of roles) {
+    if (r.roleCode) continue
+    const where = r.branchId ? 'SAME_BRANCH' : 'HEAD_BRANCH'
+    const had = custom.get(r.roleName)
+    if (!had || where === 'HEAD_BRANCH')
+      custom.set(r.roleName, { label: r.roleName, roleCode: null, customRoleName: r.roleName, where })
+  }
+  return [...SYSTEM_APPROVERS, ...[...custom.values()].sort((a, b) => a.label.localeCompare(b.label))]
 }
 
 // #endregion

@@ -11,7 +11,8 @@
  *   3. New user: {@link UserDialog} sends an invitation email; the user sets their own password
  *   4. Edit: saves the details, then the role if it changed; Activate / Deactivate; Resend invitation
  *      (for users who have not set their password yet)
- *   5. Safety: you cannot deactivate yourself or the last active Admin ({@link blockReason})
+ *   5. Safety: you cannot deactivate yourself or the last active Admin ({@link blockReason}); only an Admin (Head
+ *      Admin, or a Branch Admin for their own branch) may change a role or branch, and never their own
  *   6. After each action a toast pops up at the top right ({@link notifySuccess} / {@link notifyError})
  */
 
@@ -526,11 +527,13 @@ export function UsersPage() {
         roles={roles}
         places={places}
         saving={saving}
-        // nobody can change their own role or branch (backend: 403)
+        // nobody can change their own role or branch (backend: 403), and only an Admin may change anyone's
         roleLockedReason={
           dialogUser && me?.email && dialogUser.email.toLowerCase() === me.email.toLowerCase()
             ? 'You cannot change your own role or branch. Another admin can.'
-            : null
+            : dialogUser && me?.roleCode !== ADMIN_CODE
+              ? 'Only an Admin can change a user\'s role or branch.'
+              : null
         }
         serverError={dialogError}
         onClose={() => setDialog(null)}

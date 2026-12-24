@@ -8,8 +8,8 @@
  *   1. {@link App}: matches the address to a page
  *   2. {@link LoginRoute}: signs in; when a code was emailed it opens {@link TwoFactorRoute}
  *   3. {@link ProtectedRoute}: signed-out visitors go to the landing page or /login
- *   4. {@link useHomePath}: each person's own home: platform admin -> /platform, whoever may see Company Overview
- *      -> /company-overview, else Branch Overview -> /branch-overview, else Accounting Overview (/accounting-overview)
+ *   4. {@link useHomePath}: each person's own home: platform admin -> /platform, whoever may see Company Dashboard
+ *      -> /company-overview, else Branch Dashboard -> /branch-overview, else Accounting Dashboard (/accounting-overview)
  *   5. {@link HomeRoute} (the address "/") and {@link AfterSignIn} (right after sign-in) both send the user there,
  *      so sign-in, a refresh, a typed address and every "Home" link land on the same page
  *   6. RequirePermission: each page group checks the role may open it
@@ -94,7 +94,7 @@ function ProtectedRoute() {
   return pathname === '/' ? <Landing /> : <Navigate to="/login" replace />
 }
 
-/** Accounting Overview's own address ("/" now means "my home"). */
+/** Accounting Dashboard's own address ("/" now means "my home"). */
 export const ACCOUNTING_OVERVIEW_PATH = '/accounting-overview'
 
 /** The signed-in user's home page, or null while the account type is still loading. */
