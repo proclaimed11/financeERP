@@ -18,6 +18,9 @@
  *      ({@link RequestStatusBadge}, also used on the branch Admin's Branch Overview)
  *   5. A company request waits for the role at its step of the company's approval chain ({@link isMyStep}), not for a
  *      role with the step's name: with the chain ["Admin"], step 1 belongs to the Admin
+ *   6. Role changes and branch transfers (v5) carry their own steps. The server says whose turn it is
+ *      ({@link useWaitingForMe}), so branch users who hold a step (e.g. the new branch acknowledging an arrival) see it
+ *      too. They are approved / rejected here ({@link StepDecisionDialog}, with the step list); rejecting needs a reason
  */
 
 // ==========================================================================================
@@ -33,12 +36,22 @@ import { AppIcon } from '../../../../components/appIcon'
 import { CustomTabs } from '../../../../components/customTabs'
 import { HEAD_OFFICE, useBranches } from '../../../../api/branches'
 import { isRequestDecider, reviewManyRequests, roleRequestInfo, sentBy, useRoleRequests } from '../../../../api/roles'
-import { useMyChangeRequests, useMyCompany } from '../../../../api/companies'
-import { isDeactivation, isMyStep, stageRole, type ChangeRequest } from '../../../../api/platform'
+import { useCompanyProfileMutations, useMyChangeRequests, useMyCompany, useWaitingForMe } from '../../../../api/companies'
+import {
+  ROLE_CHANGE_TYPES,
+  isDeactivation,
+  isMyStep,
+  isStepBased,
+  roleChangeInfo,
+  stageRole,
+  waitingStep,
+  type ChangeRequest,
+} from '../../../../api/platform'
+import { useCompanyRoles } from '../../../../api/users'
 import { useBranchScope } from '../../../../api/branchScope'
-import { notifySuccess } from '../../../../utils/notify'
+import { notifyError, notifyInfo, notifySuccess } from '../../../../utils/notify'
 import { useAuth } from '../../../../auth/authContext'
-import { ADMIN_ROLE } from '../roles/rolesContext'
+import { ADMIN_CODE } from '../roles/rolesContext'
 import { RequestDecisionDialog, type Decision } from '../roles/roles'
 
 // #region Requests
@@ -50,7 +63,30 @@ const REQUEST_NAME: Record<string, string> = {
   CERTIFICATE: 'New registration certificate',
   BUSINESS_TYPE: 'Business type change',
   APPROVAL_HIERARCHY: 'Approval chain change',
+  USER_ROLE_CHANGE: 'Role change',
+  USER_BRANCH_MOVE: 'Branch transfer',
 }
+
+/** True for a role change or branch transfer. */
+const isRoleChange = (r: ChangeRequest) => ROLE_CHANGE_TYPES.includes(r.changeType ?? '')
+
+/** The role names by id, to say which role a role change asks for. */
+function useRoleNames() {
+  const { data = [] } = useCompanyRoles()
+  return (id: string | null) => {
+    const role = data.find((x) => x.id === id)
+    return role ? role.roleName : 'a new role'
+  }
+}
+
+/** "Asha Mrema → Branch Accountant", plus the reason when one was given. */
+const roleChangeText = (r: ChangeRequest, roleName: (id: string | null) => string) => {
+  const info = roleChangeInfo(r)
+  return `${info.userName} → ${roleName(info.roleId)}${info.reason ? ` (${info.reason})` : ''}`
+}
+
+/** Where a role change is heading: the last step's branch (the receiving one), or Head Branch. */
+const roleChangeBranch = (r: ChangeRequest) => [...(r.steps ?? [])].reverse().find((s) => s.branchName)?.branchName ?? HEAD_OFFICE
 
 /** A request's kind in words (older deletion requests read as deactivation). */
 const requestKind = (r: ChangeRequest) =>
@@ -75,6 +111,8 @@ type RequestRow = {
   createdAt: string
   /** a branch's new role: decided right here; anything else is reviewed on Company Profile */
   isRole: boolean
+  /** a role change or branch transfer: decided right here, step by step */
+  isStep?: boolean
   request: ChangeRequest
 }
 
@@ -209,12 +247,19 @@ export function WaitingRequests({
   const [decision, setDecision] = useState<Decision>(null)
   const [bulk, setBulk] = useState<BulkDecision>(null)
   // only a Head Branch Admin decides on new roles from branches
-  const headAdmin = !user?.branchId && user?.role === ADMIN_ROLE
+  const headAdmin = !user?.branchId && user?.roleCode === ADMIN_CODE
   // company requests (e.g. account deactivation) waiting at this user's step: MANAGER or ADMIN
   const { data: company } = useMyCompany()
+  const { data: waitingIds } = useWaitingForMe()
+  const roleName = useRoleNames()
+  // a request with its own steps waits for whoever the server says; older ones by the company's chain
+  const myTurn = (r: ChangeRequest) =>
+    isStepBased(r) ? !!waitingIds?.has(r.id) : isMyStep(r, company?.approvalHierarchy, user)
   const internal = all.filter(
-    (r) => r.status === 'PENDING' && r.changeType !== 'ROLE_UPDATE' && isMyStep(r, company?.approvalHierarchy, user),
+    (r) => r.status === 'PENDING' && r.changeType !== 'ROLE_UPDATE' && !isRoleChange(r) && myTurn(r),
   )
+  const stepChanges = all.filter((r) => r.status === 'PENDING' && isRoleChange(r) && myTurn(r))
+  const [stepDecision, setStepDecision] = useState<Decision>(null)
 
   // the same role asked for twice in one branch is a duplicate; the same role from many branches gets a count
   const asked = roleRequests.map((r) => ({ r, info: roleRequestInfo(r) }))
@@ -242,6 +287,20 @@ export function WaitingRequests({
       requestedBy: r.requestedByName ?? '',
       createdAt: r.createdAt ? r.createdAt.slice(0, 10) : '',
       isRole: true,
+      request: r,
+    })),
+    ...stepChanges.map((r) => ({
+      id: r.id,
+      kind: requestKind(r),
+      roleName: requestKind(r),
+      details: roleChangeText(r, roleName),
+      branch: roleChangeBranch(r),
+      flag: '',
+      branchesAsking: 0,
+      requestedBy: r.requestedByName ?? '',
+      createdAt: r.createdAt ? r.createdAt.slice(0, 10) : '',
+      isRole: false,
+      isStep: true,
       request: r,
     })),
     ...internal.map((r) => ({
@@ -274,7 +333,7 @@ export function WaitingRequests({
           variant="light"
           radius="sm"
           size="sm"
-          color={isDeactivation(r.request.changeType) ? 'red' : r.isRole ? 'blue' : 'gray'}
+          color={isDeactivation(r.request.changeType) ? 'red' : r.isRole ? 'blue' : r.isStep ? 'violet' : 'gray'}
         >
           {r.kind}
         </Badge>
@@ -342,7 +401,23 @@ export function WaitingRequests({
                 </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
-                {r.isRole ? (
+                {r.isStep ? (
+                  <>
+                    <Menu.Item
+                      leftSection={<AppIcon name="check" />}
+                      onClick={() => setStepDecision({ request: r.request, action: 'APPROVE' })}
+                    >
+                      Approve
+                    </Menu.Item>
+                    <Menu.Item
+                      color="red"
+                      leftSection={<AppIcon name="x" />}
+                      onClick={() => setStepDecision({ request: r.request, action: 'REJECT' })}
+                    >
+                      Reject
+                    </Menu.Item>
+                  </>
+                ) : r.isRole ? (
                   <>
                     <Menu.Item
                       leftSection={<AppIcon name="check" />}
@@ -444,18 +519,123 @@ export function WaitingRequests({
         />
       )}
       <RequestDecisionDialog
-        key={decision?.request.id ?? 'none'}
+        key={decision?.request.id ?? 'decision-none'}
         decision={decision}
         branchOf={branchOf}
         onClose={() => setDecision(null)}
       />
+      <StepDecisionDialog
+        key={stepDecision ? `${stepDecision.request.id}-${stepDecision.action}` : 'step-none'}
+        decision={stepDecision}
+        text={stepDecision ? roleChangeText(stepDecision.request, roleName) : ''}
+        onClose={() => setStepDecision(null)}
+      />
       {/* key: a fresh dialog (no old progress) for every bulk decision */}
       <BulkDecisionDialog
-        key={bulk ? `${bulk.action}-${bulk.rows.length}-${bulk.rows[0]?.id}` : 'none'}
+        key={bulk ? `${bulk.action}-${bulk.rows.length}-${bulk.rows[0]?.id}` : 'bulk-none'}
         bulk={bulk}
         onClose={() => setBulk(null)}
       />
     </div>
+  )
+}
+
+/** The steps of a role change, in order: approved, deciding now, later, skipped (each with its own icon). */
+function StepList({ request }: { request: ChangeRequest }) {
+  const mark: Record<string, { icon: string; color: string; word: string }> = {
+    APPROVED: { icon: 'circle-check', color: 'text-green-600', word: 'Approved' },
+    REJECTED: { icon: 'circle-x', color: 'text-red-600', word: 'Rejected' },
+    WAITING: { icon: 'hourglass', color: 'text-amber-500', word: 'Deciding now' },
+    PENDING: { icon: 'chevron-right', color: 'text-gray-400', word: 'Later' },
+    SKIPPED: { icon: 'minus', color: 'text-gray-400', word: 'Skipped' },
+  }
+  return (
+    <ol className="space-y-1.5 rounded-md border border-gray-100 bg-gray-50 p-3">
+      {(request.steps ?? []).map((s, i) => {
+        const m = mark[s.status ?? ''] ?? mark.PENDING
+        return (
+          <li key={s.stepNo ?? i} className="flex items-start gap-2 text-sm">
+            <AppIcon name={m.icon} size={15} className={`mt-0.5 shrink-0 ${m.color}`} />
+            <span className="min-w-0">
+              <span className="font-medium text-gray-800">
+                {s.platform ? 'Platform admin' : (s.label ?? `Step ${s.stepNo ?? i + 1}`)}
+                {s.branchName ? ` · ${s.branchName}` : ''}
+              </span>
+              <span className="block text-xs text-gray-500">
+                {m.word}
+                {s.reviewerName ? ` by ${s.reviewerName}` : ''}
+                {s.skipReason ? `: ${s.skipReason}` : ''}
+              </span>
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** Approves or rejects one step of a role change or transfer; rejecting needs a reason (red button). */
+function StepDecisionDialog({ decision, text, onClose }: { decision: Decision; text: string; onClose: () => void }) {
+  const { review } = useCompanyProfileMutations()
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const reject = decision?.action === 'REJECT'
+  const kind = decision ? requestKind(decision.request) : ''
+
+  /** Sends the decision, then a toast. */
+  const send = () => {
+    if (!decision) return
+    if (reject && reason.trim().length === 0) {
+      setError('Give a reason to reject')
+      return
+    }
+    review.mutate(
+      { id: decision.request.id, action: decision.action, reason: reason.trim() || undefined },
+      {
+        onSuccess: (next) => {
+          if (reject) notifyInfo(`The ${kind.toLowerCase()} was rejected: ${text}.`, 'Request rejected')
+          else if (next.status === 'APPROVED') notifySuccess(`Done: ${text}.`, `${kind} approved`)
+          else notifySuccess(`Your step is approved. It now waits for ${stageRole(next) ?? 'the next step'}.`, 'Step approved')
+          onClose()
+        },
+        onError: (err) => notifyError(err instanceof Error ? err.message : 'The decision could not be saved.'),
+      },
+    )
+  }
+
+  return (
+    <Modal opened={!!decision} onClose={onClose} title={`${reject ? 'Reject' : 'Approve'} ${kind.toLowerCase()}`} centered size="md">
+      <div className="space-y-3">
+        <Text size="sm">
+          {reject ? 'Reject ' : 'Approve '}
+          <b>{text}</b>?{' '}
+          {reject ? 'Nothing changes; the requester and the user are told.' : 'The change applies after the last step.'}
+        </Text>
+        {decision && <StepList request={decision.request} />}
+        <Textarea
+          label={reject ? 'Reason' : 'Note (optional)'}
+          withAsterisk={reject}
+          placeholder={reject ? 'Why it is rejected' : 'e.g. Welcome to Arusha'}
+          autosize
+          minRows={2}
+          maxLength={500}
+          value={reason}
+          error={error}
+          onChange={(e) => {
+            setReason(e.currentTarget.value)
+            setError(null)
+          }}
+        />
+        <div className="flex justify-end gap-2 pt-1">
+          <Button size="xs" variant="default" onClick={onClose} disabled={review.isPending}>
+            Cancel
+          </Button>
+          <Button size="xs" color={reject ? 'red' : undefined} loading={review.isPending} onClick={send}>
+            {reject ? 'Reject' : 'Approve'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 
@@ -467,6 +647,10 @@ export function WaitingRequests({
 function requestStatus(r: ChangeRequest, chain?: string[] | null): { label: string; color: string } {
   if (r.status === 'APPROVED') return { label: 'Approved', color: 'green' }
   if (r.status === 'REJECTED') return { label: 'Rejected', color: 'red' }
+  if (isStepBased(r)) {
+    const step = waitingStep(r)
+    return { label: step ? `Waiting: ${step.platform ? 'Platform' : (step.label ?? 'next step')}` : 'Waiting', color: 'yellow' }
+  }
   if (!r.approvalStage) return { label: 'Waiting', color: 'yellow' }
   const role = stageRole(r, chain)
   const at = !role ? 'Platform' : r.changeType === 'ROLE_UPDATE' ? 'Head Branch' : role
@@ -499,7 +683,8 @@ type HistoryRow = {
 }
 
 /** A short description of what a request asks for. */
-const detailsOf = (r: ChangeRequest) => {
+const detailsOf = (r: ChangeRequest, roleName: (id: string | null) => string) => {
+  if (isRoleChange(r)) return roleChangeText(r, roleName)
   if (r.changeType === 'ROLE_UPDATE') {
     const info = roleRequestInfo(r)
     return info.description ? `${info.roleName}: ${info.description}` : info.roleName
@@ -524,13 +709,18 @@ function RequestHistory({
   tabs?: ReactNode
 }) {
   const { data: company } = useMyCompany()
+  const roleName = useRoleNames()
   const rows: HistoryRow[] = requests.map((r) => {
     const s = requestStatus(r, company?.approvalHierarchy)
     return {
       id: r.id,
       kind: requestKind(r),
-      details: detailsOf(r),
-      branch: r.changeType === 'ROLE_UPDATE' ? branchOf(roleRequestInfo(r).branchId) : HEAD_OFFICE,
+      details: detailsOf(r, roleName),
+      branch: isRoleChange(r)
+        ? roleChangeBranch(r)
+        : r.changeType === 'ROLE_UPDATE'
+          ? branchOf(roleRequestInfo(r).branchId)
+          : HEAD_OFFICE,
       requestedBy: r.requestedByName ?? '',
       createdAt: r.createdAt ? r.createdAt.slice(0, 10) : '',
       status: s.label,
@@ -647,7 +837,9 @@ export function RequestsPage() {
   const { user } = useAuth()
   const scope = useBranchScope()
   const branchUser = !!user?.branchId || !!scope
-  const decider = isRequestDecider(user?.role, branchUser)
+  const { data: waitingIds } = useWaitingForMe()
+  // Head Branch Admin / Manager, or anyone who holds a waiting step (e.g. a branch acknowledging an arrival)
+  const decider = isRequestDecider(user?.roleCode, branchUser) || (waitingIds?.size ?? 0) > 0
   const { data: all = [], isLoading } = useMyChangeRequests()
   const { data: branches = [] } = useBranches(decider)
   const [tab, setTab] = useState('waiting')
@@ -659,7 +851,11 @@ export function RequestsPage() {
   // the same requests the Waiting table lists: branches' new roles, and company requests at this user's step
   const { data: company } = useMyCompany()
   const waiting = all.filter(
-    (r) => r.status === 'PENDING' && (r.changeType === 'ROLE_UPDATE' || isMyStep(r, company?.approvalHierarchy, user)),
+    (r) =>
+      r.status === 'PENDING' &&
+      (isStepBased(r)
+        ? !!waitingIds?.has(r.id)
+        : r.changeType === 'ROLE_UPDATE' || isMyStep(r, company?.approvalHierarchy, user)),
   ).length
   const mine = useMemo(() => (user ? all.filter((r) => sentBy(r, user)) : []), [all, user])
 

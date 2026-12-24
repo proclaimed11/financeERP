@@ -91,6 +91,8 @@ export const userResponseSchema = z.object({
   companyPosition: z.string().nullish(),
   roleId: z.string().nullish(),
   roleName: z.string().nullish(),
+  /** the fixed role key (ADMIN / MANAGER / ACCOUNTANT); null for a custom role */
+  roleCode: z.string().nullish(),
   /** the branch of the user's role; null = head office (all branches) */
   branchId: z.string().nullish(),
   branchName: z.string().nullish(),
@@ -104,6 +106,8 @@ export type UserResponse = z.infer<typeof userResponseSchema>
 export const roleResponseSchema = z.object({
   id: z.string(),
   roleName: z.string(),
+  /** the fixed role key (ADMIN / MANAGER / ACCOUNTANT); null for a custom role */
+  roleCode: z.string().nullish(),
   description: z.string().nullish(),
   systemRole: z.boolean().nullish(),
   branchId: z.string().nullish(),

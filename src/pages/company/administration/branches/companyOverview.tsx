@@ -6,7 +6,7 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link CompanyOverviewPage}: the Head Branch Admin's first page after sign-in (App.tsx), with the "Hi, <name>"
- *      greeting (Finance Overview then skips it). Reads the branches,
+ *      greeting (Accounting Overview then skips it). Reads the branches,
  *      users, roles, new-role requests and the plan
  *   2. {@link buildRows}: one line per place (Head Branch first, then each branch) with its staff counts
  *   3. Stat cards ({@link StatWidget}): branches and staff (with the plan's limits as a hint), active staff, invites pending,
@@ -252,7 +252,7 @@ export function CompanyOverviewPage() {
   return (
     <DashboardLayout
       title={
-        // "Hi, Jane Doe": the greeting lives here for whoever has this page (Finance Overview then skips it)
+        // "Hi, Jane Doe": the greeting lives here for whoever has this page (Accounting Overview then skips it)
         user?.name ? (
           <>
             Hi, <span className="font-semibold text-brand">{user.name}</span>

@@ -38,6 +38,7 @@ import { HEAD_OFFICE, useBranchName, useBranches } from '../../../../api/branche
 import { useMyCompany } from '../../../../api/companies'
 import { UserDialog, type Place, type RoleChoice, type UserInput } from './userDialogs'
 import { roleStyle, type CompanyUser } from './usersData'
+import { ADMIN_CODE } from '../roles/rolesContext'
 import { usePageAccess } from '../../../auth/usePageAccess'
 import { Can } from '../../../auth/requirePermission'
 
@@ -268,12 +269,12 @@ export function UsersPage() {
   const totals: TableTotal[] = [{ label: 'Invites pending', value: pending.length, tone: 'pending' }]
 
   const isMe = (u: CompanyUser) => !!me && (u.id === me.userId || u.email.toLowerCase() === me.email.toLowerCase())
-  const activeAdmins = active.filter((u) => u.role === 'Admin')
+  const activeAdmins = active.filter((u) => u.roleCode === ADMIN_CODE)
 
   /** Why a user cannot be deactivated (yourself, or the last active Admin), or null. */
   const blockReason = (u: CompanyUser): string | null => {
     if (isMe(u)) return 'You cannot deactivate your own account.'
-    if (u.role === 'Admin' && u.active && activeAdmins.length <= 1) return 'This is the last active Admin, so it cannot be deactivated.'
+    if (u.roleCode === ADMIN_CODE && u.active && activeAdmins.length <= 1) return 'This is the last active Admin, so it cannot be deactivated.'
     return null
   }
 
@@ -294,7 +295,7 @@ export function UsersPage() {
   /** New user: invite; Edit: save the details, then the role if it changed. */
   const save = async (input: UserInput) => {
     setDialogError(null)
-    const { roleId, phone, position, ...rest } = input
+    const { roleId, phone, position, reason, ...rest } = input
     const details = { ...rest, phoneNumber: phone, companyPosition: position }
     try {
       if (dialog?.kind === 'create') {
@@ -302,8 +303,15 @@ export function UsersPage() {
         notifySuccess(`An invitation was sent to ${input.email}.`, 'User invited')
       } else if (dialogUser) {
         await update.mutateAsync({ id: dialogUser.id, details })
-        if (roleId !== dialogUser.roleId) await setRole.mutateAsync({ id: dialogUser.id, roleId })
-        notifySuccess(`${input.firstName} ${input.lastName} was updated.`, 'User updated')
+        const name = `${input.firstName} ${input.lastName}`
+        if (roleId !== dialogUser.roleId) {
+          // v5: usually a request that waits for approval; applied at once only when no one else can approve
+          const result = await setRole.mutateAsync({ id: dialogUser.id, roleId, reason })
+          if (result.applied) notifySuccess(`${name} was updated, including the new role.`, 'User updated')
+          else notifyInfo(`${name}'s details were saved. The new role was sent for approval.`, 'Role change requested')
+        } else {
+          notifySuccess(`${name} was updated.`, 'User updated')
+        }
       }
       setDialog(null)
     } catch (err) {
@@ -518,6 +526,12 @@ export function UsersPage() {
         roles={roles}
         places={places}
         saving={saving}
+        // nobody can change their own role or branch (backend: 403)
+        roleLockedReason={
+          dialogUser && me?.email && dialogUser.email.toLowerCase() === me.email.toLowerCase()
+            ? 'You cannot change your own role or branch. Another admin can.'
+            : null
+        }
         serverError={dialogError}
         onClose={() => setDialog(null)}
         onSubmit={save}

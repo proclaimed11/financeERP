@@ -2,10 +2,31 @@
 @import "tailwindcss";
 
 html {
-  /* every rem size (Mantine and Tailwind) scales from this (the same 15.1px as the Fundora app; was 15px) */
+  /* every rem size (Mantine and Tailwind) scales from this */
   font-size: 14.5px;
+  /* Inter draws taller letters than most fonts at the same size: this shrinks every text (also the fixed px sizes in
+     tables and labels) to a calmer height, about 92% of Inter's own (0.5 = the small letters are half the font size) */
+  font-size-adjust: 0.5;
   /* tabular figures: every digit the same width, so amounts in columns line up like a bank statement */
   font-variant-numeric: tabular-nums;
+}
+
+/* form fields and buttons keep the same text height as the page */
+input,
+button,
+textarea,
+select {
+  font-size-adjust: inherit;
+}
+
+/* headings a little tighter, as Inter is meant to be set at large sizes */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  letter-spacing: -0.01em;
 }
 
 /* a hand pointer on everything clickable: buttons, tabs, menu items, links (Tailwind's reset leaves a plain arrow) */

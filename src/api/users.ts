@@ -9,7 +9,8 @@
  *      (?branchId=, the v4 view filter for Head Branch users; the server ignores it for a branch user)
  *   2. {@link useCompanyRoles}: reads the roles a user can be given (GET /api/v1/roles), also with an optional branch
  *   3. {@link toCompanyUser}: turns one server user into what the Users page shows (with its branch, or Head Branch)
- *   4. {@link useCompanyUserMutations}: invite, edit, change role, activate / deactivate, resend the invitation
+ *   4. {@link useCompanyUserMutations}: invite, edit, change role, activate / deactivate, resend the invitation.
+ *      A role change (v5) usually waits for approval: {@link RoleChangeResult} says if it was sent or applied
  *   5. Demo section ({@link useApiUsers}, {@link toUser}, {@link useUserNames}): number-id sample users still
  *      used by the demo pages (audit, loans, applicants, roles, approval hierarchy) until they move to the real API
  */
@@ -30,6 +31,7 @@ import {
   type UserResponse,
 } from './schemas'
 import { HEAD_OFFICE } from './branches'
+import { changeRequestSchema, type ChangeRequest } from './platform'
 import type { CompanyUser, User } from '../pages/company/administration/users/usersData'
 import { formatUserName } from '../utils/userName'
 
@@ -73,6 +75,7 @@ export function toCompanyUser(u: UserResponse): CompanyUser {
     district: u.district ?? '',
     roleId: u.roleId ?? null,
     role: u.roleName ?? null,
+    roleCode: u.roleCode ?? null,
     branchId: u.branchId ?? null,
     branch: u.branchId ? (u.branchName ?? u.branchId) : HEAD_OFFICE,
     active: u.active ?? true,
@@ -98,6 +101,9 @@ export type CompanyUserDetails = {
 const withoutBlanks = (body: Record<string, string>) =>
   Object.fromEntries(Object.entries(body).filter(([, v]) => v !== ''))
 
+/** What a role change did: sent for approval (202, the request) or applied at once (200). */
+export type RoleChangeResult = { applied: true } | { applied: false; request: ChangeRequest }
+
 /** Every change to a user; each one refreshes the list afterwards. */
 export function useCompanyUserMutations() {
   const client = useQueryClient()
@@ -118,10 +124,20 @@ export function useCompanyUserMutations() {
     onSuccess: refresh,
   })
 
+  // usually sent for approval (202 change request); applied at once (200 user) when no one else can approve
   const setRole = useMutation({
-    mutationFn: (v: { id: string; roleId: string }) =>
-      api<UserResponse>(`/api/v1/users/${v.id}/role`, { method: 'PATCH', body: { roleId: v.roleId }, ...one }),
-    onSuccess: refresh,
+    mutationFn: async (v: { id: string; roleId: string; reason?: string }): Promise<RoleChangeResult> => {
+      const reply = await api<unknown>(`/api/v1/users/${v.id}/role`, {
+        method: 'PATCH',
+        body: { roleId: v.roleId, reason: v.reason || undefined },
+      })
+      const request = changeRequestSchema.safeParse(reply)
+      return request.success && request.data.changeType ? { applied: false, request: request.data } : { applied: true }
+    },
+    onSuccess: () => {
+      void refresh()
+      void client.invalidateQueries({ queryKey: ['companies', 'profile', 'change-requests'] })
+    },
   })
 
   // inactive users cannot sign in; their history stays

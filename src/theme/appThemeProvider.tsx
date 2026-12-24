@@ -49,10 +49,9 @@ import type {
 const PALETTE_STORAGE_KEY = 'project-tracker-theme'
 const COLORS_STORAGE_KEY = 'project-tracker-theme-colors'
 const SIDEBAR_APPEARANCE_STORAGE_KEY = 'project-tracker-sidebar-appearance'
-// the same font as src/main.tsx loads and src/index.css names (was 'Geist Variable')
-// the app font: Source Sans 3 (see main.tsx, which loads it)
-const BODY_FONT = "'Source Sans 3 Variable', sans-serif"
-const HEADING_FONT = "'Source Sans 3 Variable', sans-serif"
+// the app font: Inter, for text, tables and headings (main.tsx loads it)
+const BODY_FONT = "'Inter Variable', sans-serif"
+const HEADING_FONT = "'Inter Variable', sans-serif"
 const HEADER_STYLE_STORAGE_KEY = 'project-tracker-header-style'
 
 type ThemeVariables = CSSProperties & {

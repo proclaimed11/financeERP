@@ -73,6 +73,10 @@ export type AuthUser = {
   phone: string
   /** role name from the server, e.g. "Admin" */
   role: string | null
+  /** v5 fixed role code: ADMIN / MANAGER / ACCOUNTANT (null = custom role or not known yet); safer than the name */
+  roleCode: string | null
+  /** COMPANY or INDIVIDUAL; null = not known yet */
+  businessType: string | null
   /** the user's company name (from /auth/me), shown in the top bar; empty when not known */
   companyName: string
   /** the branch the user works in now (their own, or the one they switched into); null = head office, every branch */
@@ -134,6 +138,8 @@ function loadUser(): AuthUser | null {
       email: saved.email,
       phone: saved.phone ?? '',
       role: saved.role ?? null,
+      roleCode: saved.roleCode ?? null,
+      businessType: saved.businessType ?? null,
       companyName: saved.companyName ?? '',
       branchId: saved.branchId ?? null,
       branchName: saved.branchName ?? null,
@@ -202,6 +208,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const [me, branch] = await Promise.all([meRequest(), myBranchRequest().catch(() => null)])
       return {
         ...me,
+        roleCode: branch?.roleCode ?? me.roleCode ?? null,
+        businessType: branch?.businessType ?? me.businessType ?? null,
         branchId: branch?.branchId ?? null,
         branchName: branch?.branchName ?? null,
         activeBranchId: branch?.activeBranchId ?? null,
@@ -225,6 +233,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: formatUserName(parts, current.email),
       phone: me.phoneNumber ?? current.phone,
       role: isPlatformAdmin ? PLATFORM_ADMIN_LABEL : (me.roleName ?? current.role),
+      roleCode: isPlatformAdmin ? null : (me.roleCode ?? current.roleCode),
+      businessType: me.businessType ?? current.businessType,
       companyName: me.companyBusinessName ?? current.companyName,
       branchId: me.branchId ?? null,
       branchName: me.branchId ? (me.branchName ?? me.branchId) : null,
@@ -325,6 +335,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       phone: '',
       role: isPlatformAdmin ? PLATFORM_ADMIN_LABEL : null,
+      roleCode: null,
+      businessType: null,
       companyName: '',
       branchId: null,
       branchName: null,

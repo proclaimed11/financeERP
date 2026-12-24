@@ -6,7 +6,7 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link Sidebar}: lists the sections and links the role may see (full width or icon rail); every module's group
- *      shows at once, since work crosses modules (e.g. a project's laptops: Projects + Inventory + Finance)
+ *      shows at once, since work crosses modules (e.g. a project's laptops: Projects + Inventory + Accounting)
  *   2. {@link RailSection}: on the icon rail, a section's links open in a small menu beside its icon
  *   3. {@link CountPill}: red counts for items waiting (KYC review, approvals)
  *   4. {@link SidebarAccount}: the footer: avatar, name and role; opens My Account / Logout
@@ -334,14 +334,14 @@ export function Sidebar({
       <aside
         className={`${
           open
-            ? 'fixed bottom-0 left-0 top-12 z-40 w-[13.25rem]'
+            ? 'fixed bottom-0 left-0 top-12 z-40 w-[13.5rem]'
             : 'relative z-20 h-full w-14'
         // a very faint shadow, only to the right: clip-path cuts it off at the top and bottom edges (none on the header).
         // On desktop the sidebar floats (as in the Fundora app): 4px clear of the window's left and bottom edges,
         // rounded, with a soft shadow all round
         } flex shrink-0 flex-col overflow-hidden rounded-tr-[6px] bg-sidebar-background shadow-[1px_0_5px_rgba(15,23,42,0.025)] [clip-path:inset(0_-16px_0_0)] transition-[width,transform] duration-200 lg:relative lg:inset-auto lg:z-20 lg:mb-1 lg:ml-1 lg:h-auto lg:translate-x-0 lg:rounded-lg lg:shadow-[0_2px_10px_rgba(15,23,42,0.08)] lg:[clip-path:none] ${
-          // open width (was 13.5rem, 12.75rem, 12.7rem, 13.25rem, 12.75rem, 12.25rem, 12.5rem, 12.625rem, 12.75rem); the header's logo area in dashboardHeader.tsx uses the same value
-          collapsed ? 'lg:w-14' : 'lg:w-[13.25rem]'
+          // open width (was 13.75rem, 14rem, 13.25rem, 13.5rem, 12.75rem, 12.7rem, 13.25rem, 12.75rem, 12.25rem, 12.5rem, 12.625rem, 12.75rem); the header's logo area in dashboardHeader.tsx uses the same value
+          collapsed ? 'lg:w-14' : 'lg:w-[13.5rem]'
         }`}
       >
         {/* thin scrollbar that only appears while scrolling */}

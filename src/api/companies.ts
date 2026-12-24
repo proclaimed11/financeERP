@@ -16,7 +16,8 @@
  *      and uploads the logo or the registration certificate
  *   8. {@link useCompanyFile}: downloads the logo or certificate to show it (the stored path is not a link)
  *   9. Saving the details does not change them at once: it sends a change request that waits for the platform
- *      admin ({@link ChangeRequest}); {@link useMyChangeRequests} lists the company's own requests
+ *      admin ({@link ChangeRequest}); {@link useMyChangeRequests} lists the company's own requests, and
+ *      {@link useWaitingForMe} the ids whose current step this user may decide (?waitingForMe=true, v5)
  *  10. {@link useCompanyProfileMutations}.changeType asks to switch Company <-> Individual (a new certificate is
  *      sent along when becoming a Company); it also waits for the platform admin
  *  11. {@link useCompanyProfileMutations}.requestEmail / .verifyEmail: changes the company email in two steps, a
@@ -162,6 +163,21 @@ export const useMyChangeRequests = (enabled = true) =>
     queryKey: [...MY_COMPANY, 'change-requests'],
     queryFn: () =>
       api<ChangeRequest[]>('/api/v1/companies/profile/change-requests', { schema: z.array(changeRequestSchema) }),
+    enabled,
+    retry: false,
+  })
+
+/** The ids of the requests whose current step this user may decide (the server decides, branch steps included). */
+export const useWaitingForMe = (enabled = true) =>
+  useQuery({
+    queryKey: [...MY_COMPANY, 'change-requests', 'waiting-for-me'],
+    queryFn: async () => {
+      const list = await api<ChangeRequest[]>('/api/v1/companies/profile/change-requests', {
+        params: { waitingForMe: true },
+        schema: z.array(changeRequestSchema),
+      })
+      return new Set(list.map((r) => r.id))
+    },
     enabled,
     retry: false,
   })

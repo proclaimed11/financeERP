@@ -29,7 +29,7 @@ import { useCompanyRoles } from './users'
 import { useBranchName } from './branches'
 import { useMyChangeRequests } from './companies'
 import { changeRequestSchema, type ChangeRequest } from './platform'
-import { ADMIN_ROLE } from '../pages/company/administration/roles/rolesContext'
+import { ADMIN_CODE, MANAGER_CODE } from '../pages/company/administration/roles/rolesContext'
 import type { Role } from '../pages/company/administration/roles/rolesData'
 
 // #region Shapes and keys
@@ -88,9 +88,10 @@ export function useRoleList(branchId?: string) {
   const roles: Role[] = apiRoles.map((r, i) => ({
     id: r.id,
     name: r.roleName,
+    code: r.roleCode ?? null,
     description: r.description ?? '',
     // Admin always counts as built in, even if its flag is missing
-    system: !!r.systemRole || r.roleName === ADMIN_ROLE,
+    system: !!r.systemRole || r.roleCode === ADMIN_CODE,
     permissions: (grantQueries[i]?.data ?? []).map(authorityOf),
     created: r.createdAt ? r.createdAt.slice(0, 10) : '',
     branchId: r.branchId ?? null,
@@ -172,12 +173,12 @@ export function useRoleMutations() {
   // a built-in role keeps its name (only its description is sent); only Admin also keeps its permissions
   // (Manager and Accountant permissions can be changed)
   const update = useMutation({
-    mutationFn: async ({ id, name, description, permissions, system }: RoleBody & { id: string; system: boolean }) => {
+    mutationFn: async ({ id, name, description, permissions, system, code }: RoleBody & { id: string; system: boolean; code: string | null }) => {
       await api(`/api/v1/roles/${id}`, {
         method: 'PUT',
         body: system ? { description } : { roleName: name, description },
       })
-      if (name !== ADMIN_ROLE) await savePermissions(id, permissions)
+      if (code !== ADMIN_CODE) await savePermissions(id, permissions)
     },
     onSuccess: refresh,
   })
@@ -197,12 +198,12 @@ export function useRoleMutations() {
 /** The company's change requests cache key (shared with Company Profile). */
 const REQUESTS_KEY = ['companies', 'profile', 'change-requests']
 
-/** Roles that decide requests: the backend's default approval chain is Manager, then Admin. */
-const DECIDER_ROLES = ['admin', 'manager']
+/** Role codes that decide requests: the backend's default approval chain is Manager, then Admin. */
+const DECIDER_CODES: string[] = [MANAGER_CODE, ADMIN_CODE]
 
 /** True for a Head Branch Admin or Manager: they decide requests (a branch user never does). */
-export const isRequestDecider = (role: string | null | undefined, branchUser: boolean) =>
-  !branchUser && DECIDER_ROLES.includes((role ?? '').trim().toLowerCase())
+export const isRequestDecider = (roleCode: string | null | undefined, branchUser: boolean) =>
+  !branchUser && DECIDER_CODES.includes(roleCode ?? '')
 
 /** Lower-case, single spaces: so "Jane  Doe" and "jane doe" match. */
 const plain = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase()

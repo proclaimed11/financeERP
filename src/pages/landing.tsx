@@ -5,7 +5,7 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link Landing}: a see-through top bar with Register / Sign in
+ *   1. {@link Landing}: a see-through top bar with Register (outline button) / Sign in
  *   2. Hero: soft coloured glow behind the logo, the headline (key words in a brand gradient) and two buttons
  *   3. {@link doors}: the three ways in (register, activate an invitation, unlock), each with its own colour
  *   4. {@link features}: what the app covers, each with a coloured icon tile
@@ -89,7 +89,7 @@ export function Landing() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <BrandLogo size={30} />
           <div className="flex items-center gap-2">
-            <Button component={Link} to="/register" variant="subtle" size="xs" visibleFrom="sm">
+            <Button component={Link} to="/register" variant="outline" size="xs" visibleFrom="sm">
               Register
             </Button>
             <Button component={Link} to="/login" size="xs">

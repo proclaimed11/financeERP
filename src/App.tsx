@@ -8,10 +8,11 @@
  *   1. {@link App}: matches the address to a page
  *   2. {@link LoginRoute}: signs in; when a code was emailed it opens {@link TwoFactorRoute}
  *   3. {@link ProtectedRoute}: signed-out visitors go to the landing page or /login
- *   4. {@link HomeRoute}: platform admin -> /platform, everyone else -> company dashboard. Right after sign-in,
- *      {@link AfterSignIn} sends a Head Branch Admin of a Company to /company-overview and a branch Admin to
- *      /branch-overview first; everyone else starts on Finance Overview (/)
- *   5. RequirePermission: each page group checks the role may open it
+ *   4. {@link useHomePath}: each person's own home: platform admin -> /platform, whoever may see Company Overview
+ *      -> /company-overview, else Branch Overview -> /branch-overview, else Accounting Overview (/accounting-overview)
+ *   5. {@link HomeRoute} (the address "/") and {@link AfterSignIn} (right after sign-in) both send the user there,
+ *      so sign-in, a refresh, a typed address and every "Home" link land on the same page
+ *   6. RequirePermission: each page group checks the role may open it
  */
 
 // ==========================================================================================
@@ -22,7 +23,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react
 import { useAuth } from './auth/authContext'
 import { RequirePermission } from './pages/auth/requirePermission'
 import { BranchSwitchWatcher } from './components/layout/switchBranchDialog'
-import { ADMIN_ROLE, useRoles } from './pages/company/administration/roles/rolesContext'
+import { useRoles } from './pages/company/administration/roles/rolesContext'
 import { useMyCompany } from './api/companies'
 import { Login } from './pages/auth/login'
 import { TwoFactor } from './pages/auth/twoFactor'
@@ -93,19 +94,31 @@ function ProtectedRoute() {
   return pathname === '/' ? <Landing /> : <Navigate to="/login" replace />
 }
 
-/**
- * Where a user lands after signing in: a Head Branch Admin of a Company on Company Overview, a branch Admin on
- * Branch Overview, everyone else on Finance Overview.
- */
-function AfterSignIn() {
+/** Accounting Overview's own address ("/" now means "my home"). */
+export const ACCOUNTING_OVERVIEW_PATH = '/accounting-overview'
+
+/** The signed-in user's home page, or null while the account type is still loading. */
+function useHomePath(): string | null {
   const { user } = useAuth()
-  const admin = !!user && !user.isPlatformAdmin && user.role === ADMIN_ROLE
-  const headAdmin = admin && !user?.branchId
-  // only a Company has branches, so the account type is checked first (a branch user is always in a Company)
-  const { data: company, isLoading } = useMyCompany(headAdmin)
-  if (headAdmin && isLoading) return null
-  if (admin && user?.branchId) return <Navigate to="/branch-overview" replace />
-  return <Navigate to={headAdmin && company?.businessType === 'COMPANY' ? '/company-overview' : '/'} replace />
+  const { can } = useRoles()
+  const companyUser = !!user && !user.isPlatformAdmin
+  // only a Company has overviews; the type comes with the user (GET /users/me), the company is read only if missing
+  const { data: company, isLoading } = useMyCompany(companyUser && !user?.businessType)
+  if (!user) return null
+  if (user.isPlatformAdmin) return '/platform'
+  const businessType = user.businessType ?? company?.businessType
+  if (!businessType && isLoading) return null
+  // an Individual account has no overviews (checked here too, in case can() has not read the type yet)
+  if (businessType === 'INDIVIDUAL') return ACCOUNTING_OVERVIEW_PATH
+  if (can('administration', 'view', 'company-overview')) return '/company-overview'
+  if (can('administration', 'view', 'branch-overview')) return '/branch-overview'
+  return ACCOUNTING_OVERVIEW_PATH
+}
+
+/** Right after sign-in: opens the user's home page. */
+function AfterSignIn() {
+  const home = useHomePath()
+  return home ? <Navigate to={home} replace /> : null
 }
 
 function LoginRoute() {
@@ -149,11 +162,10 @@ function ResetPasswordRoute() {
   return <ResetPassword />
 }
 
-// the home page after sign-in: a platform admin ("PLATFORM:ADMIN" in the login reply) goes to the master
-// dashboard, everyone else gets the company dashboard
+/** The address "/": opens the user's home page, whichever way they arrived. */
 function HomeRoute() {
-  const { can } = useRoles()
-  return can('platform') ? <Navigate to="/platform" replace /> : <Dashboard />
+  const home = useHomePath()
+  return home ? <Navigate to={home} replace /> : null
 }
 
 // public pages for signed-out visitors only: a signed-in user goes to the dashboard instead
@@ -185,6 +197,7 @@ function App() {
           <Route element={<ProtectedRoute />}>
           {/* open to every signed-in user, whatever the role (the 403 page must stay here or it would redirect forever) */}
           <Route path="/" element={<HomeRoute />} />
+          <Route path={ACCOUNTING_OVERVIEW_PATH} element={<Dashboard />} />
           <Route path="/account" element={<MyAccountPage />} />
           <Route path="/no-access" element={<NoAccess />} />
           <Route path="/notifications" element={<NotificationsPage />} />

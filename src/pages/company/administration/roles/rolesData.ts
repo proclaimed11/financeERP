@@ -53,6 +53,8 @@ export const realActionLabel = (key: string) => REAL_ACTIONS.find((a) => a.key =
 export type Role = {
   id: string
   name: string
+  /** the fixed role key (ADMIN / MANAGER / ACCOUNTANT); null for a custom role */
+  code: string | null
   description: string
   /** a built-in role (Admin): it cannot be renamed or deleted, and its permissions stay as they are */
   system: boolean

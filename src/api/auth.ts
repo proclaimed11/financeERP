@@ -74,6 +74,10 @@ export const meResponseSchema = z.object({
   email: z.string().nullish(),
   phoneNumber: z.string().nullish(),
   roleName: z.string().nullish(),
+  /** v5: ADMIN / MANAGER / ACCOUNTANT for built-in roles, null for custom ones (from GET /users/me) */
+  roleCode: z.string().nullish(),
+  /** COMPANY or INDIVIDUAL (from GET /users/me) */
+  businessType: z.string().nullish(),
   companyId: z.string().nullish(),
   companyBusinessName: z.string().nullish(),
   twoFaEnabled: z.boolean().nullish(),
@@ -93,6 +97,8 @@ export const meRequest = () => api<MeResponse>('/api/v1/auth/me', { schema: meRe
 
 /** The user's branch fields: the effective branch (switched or own), and the switched branch (null when not switched). */
 const branchFieldsSchema = z.object({
+  roleCode: z.string().nullish(),
+  businessType: z.string().nullish(),
   branchId: z.string().nullish(),
   branchName: z.string().nullish(),
   activeBranchId: z.string().nullish(),

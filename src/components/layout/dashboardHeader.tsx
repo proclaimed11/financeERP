@@ -341,7 +341,7 @@ export function DashboardHeader({
   // key is 'default' when this page is the first one opened in the tab, so there is nothing to go back to
   const location = useLocation()
   const { can } = useRoles()
-  // the landing page: Company Overview or Branch Overview for whoever has one, Finance Overview for everyone else
+  // the landing page: Company Overview or Branch Overview for whoever has one, Accounting Overview for everyone else
   const home = can('administration', 'view', 'company-overview')
     ? '/company-overview'
     : can('administration', 'view', 'branch-overview')
@@ -397,7 +397,7 @@ export function DashboardHeader({
       <header ref={headerRef} className="relative z-30 flex h-12 shrink-0 items-center text-slate-700">
         <div
           className={`relative flex shrink-0 items-center px-3 transition-[width] duration-200 lg:justify-start lg:px-4 ${
-            collapsed ? 'lg:w-14 lg:justify-center lg:px-0' : 'lg:w-[13.25rem]'
+            collapsed ? 'lg:w-14 lg:justify-center lg:px-0' : 'lg:w-[13.5rem]'
           }`}
         >
           <BrandLogo

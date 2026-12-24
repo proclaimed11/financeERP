@@ -25,6 +25,9 @@
  *  14. {@link stageRole} / {@link isMyStep}: which role a company approval step belongs to. The backend names steps by
  *      position (MANAGER = step 1, ADMIN = step 2), so the role comes from the company's chain: with ["Admin"],
  *      step 1 belongs to the Admin
+ *  15. Step-based requests (v5: role change, branch transfer, step-configured chains) carry their own
+ *      {@link ApprovalStep} list: {@link waitingStep} is the one deciding now, {@link isStepBased} tells them apart,
+ *      {@link roleChangeInfo} reads who a role change is about and the role asked for
  */
 
 // ==========================================================================================
@@ -59,7 +62,7 @@ const platformKeys = {
 /**
  * A company's request that waits for approval (GET /platform/change-requests). Every field but id may be missing,
  * so a reply with fewer fields still shows. changeType: PROFILE_UPDATE, CERTIFICATE, BUSINESS_TYPE,
- * ACCOUNT_DEACTIVATION, ROLE_UPDATE, APPROVAL_HIERARCHY. status: PENDING, APPROVED, REJECTED.
+ * ACCOUNT_DEACTIVATION, ROLE_UPDATE, APPROVAL_HIERARCHY, USER_ROLE_CHANGE, USER_BRANCH_MOVE. status: PENDING, APPROVED, REJECTED.
  * approvalStage: MANAGER / ADMIN (still inside the company) or PLATFORM (waiting for the platform admin).
  */
 export const changeRequestSchema = z.object({
@@ -78,6 +81,28 @@ export const changeRequestSchema = z.object({
   /** the proposed change as JSON text (company details edit, role change, approval chain); null otherwise */
   payload: z.string().nullish(),
   createdAt: z.string().nullish(),
+  /** the user a role change or transfer is about (null on other types) */
+  targetUserId: z.string().nullish(),
+  targetUserName: z.string().nullish(),
+  /** step-based requests: the stepNo deciding now, and every step in order */
+  currentStep: z.number().nullish(),
+  steps: z
+    .array(
+      z.object({
+        stepNo: z.number().nullish(),
+        label: z.string().nullish(),
+        roleCode: z.string().nullish(),
+        branchId: z.string().nullish(),
+        branchName: z.string().nullish(),
+        platform: z.boolean().nullish(),
+        /** WAITING (deciding now), PENDING (later), APPROVED, REJECTED, SKIPPED */
+        status: z.string().nullish(),
+        skipReason: z.string().nullish(),
+        reviewerName: z.string().nullish(),
+        decidedAt: z.string().nullish(),
+      }),
+    )
+    .nullish(),
   /** every decision so far, oldest first (skipped steps leave no entry) */
   reviews: z
     .array(
@@ -94,6 +119,38 @@ export const changeRequestSchema = z.object({
 /** One change request. */
 export type ChangeRequest = z.infer<typeof changeRequestSchema>
 
+/** One approver step of a step-based request. */
+export type ApprovalStep = NonNullable<ChangeRequest['steps']>[number]
+
+/** The two role-change request types (same place, or another place). */
+export const ROLE_CHANGE_TYPES = ['USER_ROLE_CHANGE', 'USER_BRANCH_MOVE']
+
+/** True for a request that carries its own step list. */
+export const isStepBased = (r: ChangeRequest) => (r.steps?.length ?? 0) > 0
+
+/** The step deciding now, or null. */
+export const waitingStep = (r: ChangeRequest): ApprovalStep | null =>
+  r.steps?.find((s) => s.status === 'WAITING') ?? r.steps?.find((s) => s.stepNo === r.currentStep) ?? null
+
+/** Who a role change is about and the role asked for (the payload's shape is read loosely: it is not documented). */
+export function roleChangeInfo(r: ChangeRequest): { userName: string; roleId: string | null; reason: string | null } {
+  let data: Record<string, unknown> = {}
+  try {
+    data = r.payload ? (JSON.parse(r.payload) as Record<string, unknown>) : {}
+  } catch {
+    data = {}
+  }
+  const text = (...keys: string[]) => {
+    for (const k of keys) if (typeof data[k] === 'string' && data[k]) return data[k] as string
+    return null
+  }
+  return {
+    userName: r.targetUserName ?? text('userName', 'targetUserName') ?? 'A user',
+    roleId: text('roleId', 'newRoleId', 'toRoleId'),
+    reason: text('reason'),
+  }
+}
+
 /** True for a request to switch the account off (older requests still carry the old name ACCOUNT_DELETION). */
 export const isDeactivation = (type?: string | null) => type === 'ACCOUNT_DEACTIVATION' || type === 'ACCOUNT_DELETION'
 
@@ -106,6 +163,11 @@ export const DEFAULT_CHAIN = ['Manager', 'Admin']
 
 /** The role a company step belongs to (MANAGER = step 1, ADMIN = step 2 of the chain); null = the platform admin. */
 export function stageRole(r: ChangeRequest, chain?: string[] | null, stage = r.approvalStage): string | null {
+  // a step-based request names its own waiting step
+  if (isStepBased(r)) {
+    const step = waitingStep(r)
+    return !step || step.platform ? null : (step.label ?? null)
+  }
   const s = (stage ?? 'PLATFORM').toUpperCase()
   if (s === 'PLATFORM') return null
   if (r.changeType === 'ROLE_UPDATE') return 'Admin'

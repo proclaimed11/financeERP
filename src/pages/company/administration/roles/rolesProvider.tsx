@@ -20,7 +20,9 @@
  *   7. Approval Hierarchy ({@link APPROVAL_HIERARCHY_PAGE}): a Company's Head Branch only (an Individual has no internal
  *      steps; a branch user gets 403); it follows the Company Profile rights, as the backend does
  *   8. The Requests page ({@link REQUESTS_PAGE}): Head Branch Admin / Manager ({@link isRequestDecider}) always;
- *      a branch user only once they have sent a request ({@link sentBy}), to follow its status
+ *      a branch user once they have sent a request ({@link sentBy}), to follow its status, or when a request
+ *      waits at their approval step ({@link useWaitingForMe}, e.g. a Branch Admin approving a transfer in), or
+ *      when a request has a step for their role in their branch (so the page stays open after they decide it)
  */
 
 // ==========================================================================================
@@ -30,9 +32,9 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useAuth } from '../../../../auth/authContext'
 import { isRequestDecider, sentBy, useMyPermissions } from '../../../../api/roles'
-import { useMyChangeRequests, useMyCompany } from '../../../../api/companies'
+import { useMyChangeRequests, useMyCompany, useWaitingForMe } from '../../../../api/companies'
 import { useBranchScope } from '../../../../api/branchScope'
-import { ADMIN_ROLE, RolesContext, type RolesContextValue } from './rolesContext'
+import { ADMIN_CODE, RolesContext, type RolesContextValue } from './rolesContext'
 import { permitsReal } from './rolesData'
 
 // #region Provider
@@ -61,11 +63,11 @@ export function RolesProvider({ children }: { children: ReactNode }) {
   const isCompanyUser = !!user && !user.isPlatformAdmin
 
   // the signed-in user's role comes from the login response
-  const currentRole = useMemo(() => (user?.role ? { name: user.role } : null), [user])
+  const currentRole = useMemo(() => (user?.role ? { name: user.role, code: user.roleCode } : null), [user])
 
   // the latest permissions from the server (so a role change shows after a refresh), else the login reply's
   // an Admin uses the sign-in list, except after a branch switch: then the branch Admin's permissions apply
-  const { data: fresh } = useMyPermissions(isCompanyUser && (user?.role !== ADMIN_ROLE || !!user?.activeBranchId))
+  const { data: fresh } = useMyPermissions(isCompanyUser && (user?.roleCode !== ADMIN_CODE || !!user?.activeBranchId))
   const granted = useMemo(() => new Set(fresh ?? user?.authorities ?? []), [fresh, user])
 
   // only a Company may have branches
@@ -75,9 +77,17 @@ export function RolesProvider({ children }: { children: ReactNode }) {
   const scope = useBranchScope()
   const branchUser = !!user?.branchId || !!scope
   // a branch user sees Requests only after sending one, so their requests are read
-  const decider = isRequestDecider(user?.role, branchUser)
+  const decider = isRequestDecider(user?.roleCode, branchUser)
   const { data: changeRequests } = useMyChangeRequests(isCompanyUser && branchUser && !individual)
   const sentOne = !!user && (changeRequests ?? []).some((r) => sentBy(r, user))
+  // a request (e.g. a role change or transfer) waiting at this user's approval step
+  const { data: waitingIds } = useWaitingForMe(isCompanyUser && branchUser && !individual)
+  const myTurn = (waitingIds?.size ?? 0) > 0
+  // a request with a step for this user's role in this user's branch (waiting, or already decided by them)
+  const myBranch = user?.activeBranchId ?? user?.branchId ?? null
+  const hasMyStep = !!user?.roleCode && (changeRequests ?? []).some((r) =>
+    (r.steps ?? []).some((s) => !s.platform && s.roleCode === user.roleCode && (s.branchId ?? null) === myBranch),
+  )
 
   const can = useCallback(
     (area?: string | null, action = 'view', page?: string) => {
@@ -85,14 +95,14 @@ export function RolesProvider({ children }: { children: ReactNode }) {
       if (user?.isPlatformAdmin) return area === 'platform'
       if (area === 'platform') return false // not even a company Admin
       if (!area) return true // open to everyone
-      if (page === REQUESTS_PAGE) return !individual && (decider || (branchUser && sentOne))
+      if (page === REQUESTS_PAGE) return !individual && (decider || (branchUser && (sentOne || myTurn || hasMyStep)))
       if (page === APPROVAL_HIERARCHY_PAGE) {
         if (individual || branchUser) return false
         // the backend asks COMPANY_PROFILE:READ to see the chain and COMPANY_PROFILE:UPDATE to change it
         if (action !== 'view') action = 'edit'
         page = 'company-profile'
       }
-      if (page === BRANCH_OVERVIEW_PAGE) return !individual && branchUser && currentRole?.name === ADMIN_ROLE
+      if (page === BRANCH_OVERVIEW_PAGE) return !individual && branchUser && currentRole?.code === ADMIN_CODE
       if (page === COMPANY_OVERVIEW_PAGE) {
         if (individual || branchUser) return false
         page = 'company-profile'
@@ -106,11 +116,11 @@ export function RolesProvider({ children }: { children: ReactNode }) {
       } else if (branchUser && action !== 'view' && COMPANY_LEVEL_PAGES.includes(page ?? '')) {
         return false
       }
-      if (currentRole?.name === ADMIN_ROLE) return true // Admin never gets locked out of the UI
+      if (currentRole?.code === ADMIN_CODE) return true // Admin never gets locked out of the UI
       // the permissions decide, even when the role's name is unknown (reading it needs Users -> View)
       return permitsReal(granted, area, action, page)
     },
-    [currentRole, granted, individual, branchUser, decider, sentOne, user?.isPlatformAdmin],
+    [currentRole, granted, individual, branchUser, decider, sentOne, myTurn, hasMyStep, user?.isPlatformAdmin],
   )
 
   const value = useMemo<RolesContextValue>(() => ({ currentRole, can }), [currentRole, can])

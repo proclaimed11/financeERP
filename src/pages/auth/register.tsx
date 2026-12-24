@@ -465,7 +465,7 @@ export function Register() {
                   : 'No certificate needed. You can sign in right after verifying the email, as the only user.'}
               </Text>
             </div>
-            <TextInput label="Business name" withAsterisk placeholder="Test Finance Co" autoFocus {...companyField('companyBusinessName')} />
+            <TextInput label="Business name" withAsterisk placeholder="Test Trading Co" autoFocus {...companyField('companyBusinessName')} />
             <TextInput label="Company email" withAsterisk type="email" placeholder="company@example.com" description="The verification code is sent here" leftSection={<AppIcon name="mail" />} {...companyField('companyEmail')} />
             <SimpleGrid cols={2} spacing="sm">
               <TextInput

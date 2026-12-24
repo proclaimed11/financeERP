@@ -32,6 +32,8 @@ export type CompanyUser = {
   district: string
   roleId: string | null
   role: string | null
+  /** the fixed role key (ADMIN / MANAGER / ACCOUNTANT); null for a custom role */
+  roleCode: string | null
   /** the branch of the user's role; null = head office */
   branchId: string | null
   /** the branch name, or "Head Branch" */

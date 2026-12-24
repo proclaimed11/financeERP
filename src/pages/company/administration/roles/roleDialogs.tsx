@@ -25,7 +25,7 @@ import { Alert, Button, Checkbox, Modal, Text, TextInput, Textarea } from '@mant
 import { AppIcon } from '../../../../components/appIcon'
 import { authorityOf, type RealPermission } from '../../../../api/roles'
 import { PERMISSION_GROUPS, REAL_ACTIONS, groupLabel, type Role } from './rolesData'
-import { ADMIN_ROLE } from './rolesContext'
+import { ADMIN_CODE } from './rolesContext'
 
 // #region Shapes and rules
 
@@ -113,7 +113,7 @@ function RoleForm({ role, existingNames, catalogue, nameLockedReason, requestOnl
   const asRequest = requestOnly && !editing
   const nameLocked = !!nameLockedReason
   // only Admin keeps its permissions (it can always open everything); Manager and Accountant can be changed
-  const locked = !!role?.system && role.name === ADMIN_ROLE
+  const locked = !!role?.system && role.code === ADMIN_CODE
 
   const [name, setName] = useState(role?.name ?? '')
   const [description, setDescription] = useState(role?.description ?? '')

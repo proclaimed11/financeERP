@@ -23,6 +23,7 @@ import {
   Banknote,
   Bell,
   Book,
+  BookOpenText,
   Building2,
   Calculator,
   Calendar,
@@ -110,7 +111,7 @@ import {
   TrendingUp,
   ChartPie,
   Tag,
-  // the Accounting & Finance module's icon (navItems.tsx MODULES)
+  // the Accounting module's icon (navItems.tsx MODULES)
   Wallet,
 } from 'lucide-react'
 
@@ -135,6 +136,7 @@ const icons = {
   banknote: Banknote,
   bell: Bell,
   book: Book,
+  'book-open-text': BookOpenText,
   'hand-coins': HandCoins,
   'building-2': Building2,
   calculator: Calculator,

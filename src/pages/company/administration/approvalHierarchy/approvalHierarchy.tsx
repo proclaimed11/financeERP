@@ -9,7 +9,7 @@
  *      "Company only" first (private matters, the company's last level decides), then "Platform approval" (company
  *      account matters, the platform admin approves last)
  *   2. {@link ActionTree}: on the left, the tab's modules → sections → actions from {@link APPROVAL_CATALOG}
- *      (e.g. Accounting & Finance → Invoices → Create / Approve / Delete), each with its status (levels or
+ *      (e.g. Accounting → Invoices → Create / Approve / Delete), each with its status (levels or
  *      "No approval"); search and fold a module when the list is long
  *   3. On the right, the picked action: "Needs approval" on or off, the path ({@link PathLine}) and its levels, which
  *      can be added, edited, moved, skipped and removed ({@link LevelDialog} / {@link ConfirmDialog})

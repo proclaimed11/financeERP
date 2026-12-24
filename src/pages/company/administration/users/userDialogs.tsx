@@ -10,7 +10,9 @@
  *   3. With branches, a "Branch" picker ({@link Place}) replaces the Region box: choosing Head Branch or a branch
  *      fills the user's region from that place and makes the Role picker ({@link roleChoices}) list only its roles.
  *      Without branches (e.g. an Individual account) the Region box and the full role list stay
- *   4. {@link UserInput}: what the form hands back to the Users page, which calls the API
+ *   4. Edit only: a new role or branch is a request that waits for approval (v5), so an optional "Reason" box
+ *      appears when the role changes; your own role and branch are locked ({@link UserDialogProps}.roleLockedReason)
+ *   5. {@link UserInput}: what the form hands back to the Users page, which calls the API
  */
 
 // ==========================================================================================
@@ -18,7 +20,7 @@
 // ==========================================================================================
 
 import { useState } from 'react'
-import { Alert, Button, Modal, Select, SimpleGrid, Text, TextInput } from '@mantine/core'
+import { Alert, Button, Modal, Select, SimpleGrid, Text, TextInput, Textarea } from '@mantine/core'
 import { AppIcon } from '../../../../components/appIcon'
 import { roleStyle, type CompanyUser } from './usersData'
 
@@ -41,6 +43,8 @@ export type UserInput = {
   region: string
   district: string
   roleId: string
+  /** why the role changes (Edit only, optional), sent with the request */
+  reason?: string
 }
 
 /** The fields that can show an error. */
@@ -104,6 +108,8 @@ type UserDialogProps = {
   saving?: boolean
   /** a message from the API, shown inside the dialog */
   serverError?: string | null
+  /** why the role and branch cannot change (e.g. it is your own); null = they can */
+  roleLockedReason?: string | null
   onClose: () => void
   onSubmit: (input: UserInput) => void
 }
@@ -124,7 +130,7 @@ export function UserDialog(props: UserDialogProps) {
 }
 
 /** The form fields, filled in from the user (Edit) or empty (New user). */
-function UserForm({ user, roles, places, saving = false, serverError, onClose, onSubmit }: UserDialogProps) {
+function UserForm({ user, roles, places, saving = false, serverError, roleLockedReason, onClose, onSubmit }: UserDialogProps) {
   const editing = user !== null
   const [form, setForm] = useState(() =>
     user
@@ -150,6 +156,10 @@ function UserForm({ user, roles, places, saving = false, serverError, onClose, o
     return places.length === 1 ? placeKey(places[0].branchId) : null
   })
   const [errors, setErrors] = useState<Errors>({})
+  const [reason, setReason] = useState('')
+  const locked = !!roleLockedReason
+  // a changed role on an existing user is sent for approval
+  const roleChanged = editing && !!roleId && roleId !== user?.roleId
 
   /** One text field bound to the form. */
   const field = (key: keyof typeof EMPTY) => ({
@@ -171,7 +181,7 @@ function UserForm({ user, roles, places, saving = false, serverError, onClose, o
     if (Object.keys(found).length > 0 || !roleId) return
     // with branches, the region comes from the chosen place (kept as typed when that place has none)
     const where = places.find((p) => placeKey(p.branchId) === place)
-    onSubmit({ ...trimmed, region: where?.region || trimmed.region, roleId })
+    onSubmit({ ...trimmed, region: where?.region || trimmed.region, roleId, reason: roleChanged ? reason.trim() : undefined })
   }
 
   /** Picks a place; a role from another place is cleared. */
@@ -213,6 +223,7 @@ function UserForm({ user, roles, places, saving = false, serverError, onClose, o
             allowDeselect={false}
             value={place}
             onChange={choosePlace}
+            disabled={locked}
             error={errors.place}
           />
         ) : (
@@ -224,7 +235,7 @@ function UserForm({ user, roles, places, saving = false, serverError, onClose, o
           withAsterisk
           description={roleHint}
           placeholder={withBranches && !place ? 'Select a branch first' : 'Select role'}
-          disabled={withBranches && !place}
+          disabled={locked || (withBranches && !place)}
           size="sm"
           data={roleChoices(roles, withBranches ? place : null)}
           maxDropdownHeight={300}
@@ -237,6 +248,32 @@ function UserForm({ user, roles, places, saving = false, serverError, onClose, o
           error={errors.roleId}
         />
       </SimpleGrid>
+
+      {locked && (
+        <Text size="xs" c="dimmed">
+          {roleLockedReason}
+        </Text>
+      )}
+
+      {roleChanged && (
+        <>
+          <Textarea
+            label="Reason for the change"
+            description="Optional. The approvers see it."
+            placeholder="e.g. Arusha needs a second accountant"
+            autosize
+            minRows={2}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.currentTarget.value)}
+          />
+          <Alert color="blue" variant="light" icon={<AppIcon name="list-ordered" />}>
+            <Text size="sm">
+              A new role or branch needs approval. The user keeps their current role until the last approver agrees.
+            </Text>
+          </Alert>
+        </>
+      )}
 
       {!editing && (
         <Alert color="blue" variant="light" icon={<AppIcon name="mail" />}>

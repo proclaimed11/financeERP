@@ -5,7 +5,7 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link Dashboard}: titled "Finance Overview" for everyone (more overviews, e.g. projects or inventory, will
+ *   1. {@link Dashboard}: titled "Accounting Overview" for everyone (more overviews, e.g. projects or inventory, will
  *      follow). Someone who has Company or Branch Overview is greeted there; everyone else gets "Hi, <full name>" in the line under
  *      the title (the company name is in the top bar, dashboardHeader.tsx)
  *   2. Top row: a left column (about 36%) with {@link StatWidget} Net Profit and Cash & Bank, then {@link QuickActions}
@@ -91,8 +91,8 @@ export function Dashboard() {
   /** The page frame: the title, the greeting line, and "+ New" (it hides itself when the role may create nothing). */
   const frame = (children: React.ReactNode) => (
     <DashboardLayout
-      title="Finance Overview"
-      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Finance Overview' }]}
+      title="Accounting Overview"
+      breadcrumbs={[{ label: 'Home', to: '/' }, { label: 'Accounting Overview' }]}
       subtitle={
         // whoever has Company or Branch Overview is greeted there; everyone else here: "Hi, Jane Doe. ..." (name in the theme colour)
         greetedElsewhere ? (

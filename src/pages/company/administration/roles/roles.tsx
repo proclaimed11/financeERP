@@ -28,7 +28,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { ActionIcon, Alert, Badge, Button, Drawer, Menu, Modal, Pagination, Text, Textarea } from '@mantine/core'
 import { useAuth } from '../../../../auth/authContext'
-import { ADMIN_ROLE } from './rolesContext'
+import { ADMIN_CODE } from './rolesContext'
 import { notifyError, notifyInfo, notifySuccess } from '../../../../utils/notify'
 import { AppIcon } from '../../../../components/appIcon'
 import { DashboardLayout } from '../../../../components/layout/dashboardLayout'
@@ -396,7 +396,7 @@ export function RolesPage() {
   const { user } = useAuth()
   // a branch user's new role waits for Head Branch; only a Head Branch Admin decides on such requests
   const branchUser = !!user?.branchId
-  const headAdmin = !branchUser && user?.role === ADMIN_ROLE
+  const headAdmin = !branchUser && user?.roleCode === ADMIN_CODE
   const { canCreate, canEdit, canDelete } = usePageAccess('administration', 'roles')
 
 
@@ -451,6 +451,7 @@ export function RolesPage() {
           ...input,
           id: dialogRow.id,
           system: dialogRow.system,
+          code: dialogRow.code,
           // a locked name (built-in, or used by an approval level) is never changed
           name: nameLockReason(dialogRow) ? dialogRow.name : input.name,
         })

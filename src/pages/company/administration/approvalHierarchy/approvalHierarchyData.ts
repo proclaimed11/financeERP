@@ -6,13 +6,13 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link APPROVAL_CATALOG}: every action that can need approval, from the system (never typed by a user), as
- *      module → section → action (e.g. Accounting & Finance → Invoices → Approve). A module's scope says who approves
+ *      module → section → action (e.g. Accounting → Invoices → Approve). A module's scope says who approves
  *      last: "platform" (company account matters, the platform admin always approves last) or "company" (private
  *      matters, the company's last level decides)
  *   2. {@link ApprovalOperation}: one action. live = the system runs this flow today; editable = the company can set
  *      its steps; money = a level can start from an amount; required = it can never be switched to "No approval"
  *   3. {@link ApprovalFlow} / {@link ApprovalLevel}: an action's chain: needs approval or not, and its levels in order
- *   4. {@link SAMPLE_FLOWS}: SAMPLE ONLY, the Users (role change, branch transfer), Accounting & Finance and Projects
+ *   4. {@link SAMPLE_FLOWS}: SAMPLE ONLY, the Users (role change, branch transfer), Accounting and Projects
  *      chains, until the backend supports them (docs/BACKEND_FINANCEERP_ISSUES.md). Account deactivation is real
  *      (company profile)
  */
@@ -109,7 +109,7 @@ export const APPROVAL_CATALOG: ApprovalModule[] = [
   },
   {
     key: 'finance',
-    label: 'Accounting & Finance',
+    label: 'Accounting',
     icon: 'wallet',
     scope: 'company',
     planned: false,
@@ -236,21 +236,21 @@ export const SAMPLE_FLOWS: Record<string, ApprovalFlow> = {
     needsApproval: true,
     levels: [
       lvl('ia-1', 1, 'Check', 'Accountant'),
-      lvl('ia-2', 2, 'Review', 'Finance Manager', 5_000_000),
+      lvl('ia-2', 2, 'Review', 'Accounts Manager', 5_000_000),
       lvl('ia-3', 3, 'Large invoices', 'Admin', 10_000_000),
     ],
   },
   INVOICE_DELETE: {
     needsApproval: true,
-    levels: [lvl('id-1', 1, 'Confirm', 'Finance Manager'), lvl('id-2', 2, 'Final', 'Admin')],
+    levels: [lvl('id-1', 1, 'Confirm', 'Accounts Manager'), lvl('id-2', 2, 'Final', 'Admin')],
   },
   BILL_APPROVE: { needsApproval: true, levels: [lvl('ba-1', 1, 'Check', 'Accountant'), lvl('ba-2', 2, 'Approve', 'Manager')] },
-  BILL_DELETE: { needsApproval: true, levels: [lvl('bd-1', 1, 'Confirm', 'Finance Manager')] },
+  BILL_DELETE: { needsApproval: true, levels: [lvl('bd-1', 1, 'Confirm', 'Accounts Manager')] },
   PAYMENT_RELEASE: {
     needsApproval: true,
-    levels: [lvl('pr-1', 1, 'Prepare', 'Finance Manager'), lvl('pr-2', 2, 'Release', 'Admin', 20_000_000)],
+    levels: [lvl('pr-1', 1, 'Prepare', 'Accounts Manager'), lvl('pr-2', 2, 'Release', 'Admin', 20_000_000)],
   },
-  JOURNAL_REVERSE: { needsApproval: true, levels: [lvl('jr-1', 1, 'Approve', 'Finance Manager')] },
+  JOURNAL_REVERSE: { needsApproval: true, levels: [lvl('jr-1', 1, 'Approve', 'Accounts Manager')] },
   BUDGET_CHANGE: {
     needsApproval: true,
     levels: [lvl('bc-1', 1, 'Review', 'Project Manager'), lvl('bc-2', 2, 'Approve', 'Admin', 50_000_000)],

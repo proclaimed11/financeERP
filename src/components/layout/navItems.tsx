@@ -5,13 +5,13 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link navSections}: every menu section and its links (Overview, Accounting & Finance, Insights & Workspace, System, Platform).
- *      Module formula: each module (Finance today; Projects, Inventory, Procurement... later) is one group with the
+ *   1. {@link navSections}: every menu section and its links (Overview, Accounting, Insights & Workspace, System, Platform).
+ *      Module formula: each module (Accounting today; Projects, Inventory, Procurement... later) is one group with the
  *      module's name, its "<Name> Overview" as the first link, then its own sections. The top group holds only the
  *      cross-module pages (Company / Branch Overview); Administration is shared by every module
- *   2. {@link MODULES}: the business modules (Finance live; Projects, Inventory... planned). A module's sections carry
+ *   2. {@link MODULES}: the business modules (Accounting live; Projects, Inventory... planned). A module's sections carry
  *      its key ({@link NavSection} module), so a plan can later switch a whole module on or off. All modules show
- *      together, since work crosses modules (e.g. a project's laptops: Projects + Inventory + Finance)
+ *      together, since work crosses modules (e.g. a project's laptops: Projects + Inventory + Accounting)
  *   3. {@link visibleSections}: keeps only the links the signed-in role may open; the first section is named
  *      "Company" for a Company's Head Branch users, "Business" for an Individual account (building icon both), and
  *      "My Branch" (branch diagram icon) for branch users ({@link NavSection} individualLabel / branchLabel / branchIcon)
@@ -61,7 +61,7 @@ export type AppModule = { key: string; name: string; icon: string; status: 'live
 
 /** Every business module, in menu order. A plan will later decide which ones a company has. */
 export const MODULES: AppModule[] = [
-  { key: 'finance', name: 'Accounting & Finance', icon: 'wallet', status: 'live' },
+  { key: 'finance', name: 'Accounting', icon: 'wallet', status: 'live' },
   // planned: add each icon to appIcon.tsx when the module is built
   { key: 'projects', name: 'Projects', icon: 'folder-kanban', status: 'planned' },
   { key: 'inventory', name: 'Inventory', icon: 'package', status: 'planned' },
@@ -85,14 +85,14 @@ export const navSections: NavSection[] = [
       { key: 'branch-overview', label: 'Branch Overview', icon: 'map-pin', path: '/branch-overview', area: 'administration', page: 'branch-overview' },
     ],
   },
-  // ---- the Finance module: its overview first, then its sections ----
+  // ---- the Accounting module: its overview first, then its sections ----
   {
-    label: 'Finance Overview', group: 'Accounting & Finance', module: 'finance', icon: 'wallet',
+    label: 'Accounting Overview', group: 'Accounting', module: 'finance', icon: 'wallet',
     // a module's overview uses the module's own icon (MODULES)
-    items: [{ key: 'dashboard', label: 'Finance Overview', icon: 'wallet', path: '/' }],
+    items: [{ key: 'dashboard', label: 'Accounting Overview', icon: 'wallet', path: '/accounting-overview' }],
   },
   {
-    label: 'General Ledger', group: 'Accounting & Finance', module: 'finance', icon: 'book',
+    label: 'General Ledger', group: 'Accounting', module: 'finance', icon: 'book-open-text',
     items: [
       { key: 'chart-of-accounts', label: 'Chart of Accounts', icon: 'list-ordered', path: '/chart-of-accounts', area: 'accounting', page: 'chart-of-accounts' },
       { key: 'gl-transactions', label: 'Ledger Transactions', icon: 'book', path: '/gl-transactions', area: 'accounting', page: 'gl-transactions' },
@@ -101,7 +101,7 @@ export const navSections: NavSection[] = [
     ],
   },
   {
-    label: 'Receivables', group: 'Accounting & Finance', module: 'finance', icon: 'banknote-arrow-down',
+    label: 'Receivables', group: 'Accounting', module: 'finance', icon: 'banknote-arrow-down',
     items: [
       { key: 'customers', label: 'Customers', icon: 'users', path: '/customers', area: 'receivables', page: 'customers' },
       { key: 'invoices', label: 'Invoices', icon: 'file-text', path: '/invoices', area: 'receivables', page: 'invoices' },
@@ -109,7 +109,7 @@ export const navSections: NavSection[] = [
     ],
   },
   {
-    label: 'Payables', group: 'Accounting & Finance', module: 'finance', icon: 'banknote-arrow-up',
+    label: 'Payables', group: 'Accounting', module: 'finance', icon: 'banknote-arrow-up',
     items: [
       { key: 'suppliers', label: 'Suppliers', icon: 'building-2', path: '/suppliers', area: 'payables', page: 'suppliers' },
       { key: 'bills', label: 'Bills', icon: 'file-check', path: '/bills', area: 'payables', page: 'bills' },
@@ -117,7 +117,7 @@ export const navSections: NavSection[] = [
     ],
   },
   {
-    label: 'Cash & Bank', group: 'Accounting & Finance', module: 'finance', icon: 'landmark',
+    label: 'Cash & Bank', group: 'Accounting', module: 'finance', icon: 'landmark',
     items: [
       { key: 'bank-accounts', label: 'Bank Accounts', icon: 'landmark', path: '/bank-accounts', area: 'cash-bank', page: 'bank-accounts' },
       { key: 'reconciliation', label: 'Reconciliation', icon: 'arrow-left-right', path: '/reconciliation', area: 'cash-bank', page: 'reconciliation' },
@@ -196,7 +196,7 @@ export function visibleSections(
 /** Finds the link whose path matches, including sub-routes like /invoices/new. */
 export function getActiveKey(pathname: string): string {
   const match = navItems
-    .filter((i) => (i.path === '/' ? pathname === '/' : pathname === i.path || pathname.startsWith(`${i.path}/`)))
+    .filter((i) => pathname === i.path || pathname.startsWith(`${i.path}/`))
     .sort((a, b) => b.path.length - a.path.length)[0]
   return match?.key ?? ''
 }
