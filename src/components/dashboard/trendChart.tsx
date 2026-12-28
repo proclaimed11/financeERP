@@ -24,7 +24,7 @@ import { useAppTheme } from '../../theme/themeContext'
 
 // #region Helpers
 
-/** The second bar's colour (expenses / cash out): a muted orange, calmer than a full orange. */
+/** The second bar's colour (expenses / cash out): brick red. */
 export const OUT_COLOR = '#fb923c'
 
 /** The Cash in arrow: always green, whatever the theme (money coming in is good news). */
@@ -111,8 +111,8 @@ export function TrendChart({
         ]
       : []
 
-  // the cash-in colour, a touch softer than the full theme colour
-  const inColor = lighten(surfaceColors.primary, 0.85)
+  // the cash-in colour, a lighter step of the theme colour
+  const inColor = lighten(surfaceColors.primary, 0.75)
   // one bar per month; earlier months are lighter than the latest one
   const bars = (values: number[]) =>
     values.map((value, i) => ({ value, itemStyle: { opacity: i === values.length - 1 ? 1 : PAST_OPACITY } }))

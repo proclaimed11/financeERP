@@ -194,7 +194,7 @@ export function StatFooter({ stats, caption, groups = [] }: StatFooterProps) {
                     borderColor: `color-mix(in srgb, ${r.group.color} 9%, white)`,
                   } as CSSProperties
                 }
-                className="min-w-0 rounded-lg border px-3 py-2 shadow-[0_1px_4px_rgba(76,87,125,0.05)] lg:[flex:var(--span)_1_0%]"
+                className="min-w-0 rounded-lg border px-3 py-2 shadow-[0_1px_6px_rgba(76,87,125,0.08)] lg:[flex:var(--span)_1_0%]"
               >
                 <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
                   <Marker group={r.group} size={13} />

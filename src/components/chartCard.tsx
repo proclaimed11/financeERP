@@ -99,7 +99,7 @@ export function ChartCard({
         <div className="p-4">
           {/* the totals first, with a faint line under them, when asked */}
           {footer && footerOnTop && (
-            <div className="mb-3 flex items-center justify-between border-b border-gray-100 pb-3">{footer}</div>
+            <div className="mb-3 flex items-center justify-between">{footer}</div>
           )}
           {children(cardHeight)}
           {footer && !footerOnTop && (
