@@ -505,7 +505,7 @@ export function ApprovalHierarchyPage() {
                 <TextInput
                   size="xs"
                   mt="sm"
-                  placeholder="Search module, section or action"
+                  placeholder="Search"
                   leftSection={<AppIcon name="search" size={14} />}
                   value={search}
                   onChange={(e) => setSearch(e.currentTarget.value)}

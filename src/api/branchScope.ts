@@ -8,8 +8,8 @@
  *   1. {@link branchSwitchAsk}.ask: picking a branch (top-bar switcher, Company Dashboard, branch profile) first opens
  *      the confirmation pop-up (switchBranchDialog.tsx, read with {@link useBranchSwitchAsk})
  *   2. {@link useBranchSwitcher}: once confirmed, the server switches the session (authContext switchBranch): the
- *      user's branch, data and permissions become that branch's. An Admin lands on Branch Dashboard; switching back
- *      lands on Company Dashboard; everyone else on Accounting Dashboard
+ *      user's branch, data and permissions become that branch's. An Admin or Manager lands on Branch Dashboard;
+ *      switching back lands on Company Dashboard; everyone else on Accounting Dashboard
  *   3. {@link useBranchScope}: the switched branch, read from the signed-in user (activeBranchId from GET /users/me),
  *      so it survives a page refresh; null = not switched. A new sign-in starts at Head Branch
  *   4. {@link useBranchSwitching}: the switch in progress (where it goes, and whether it has moved there); the page
@@ -32,7 +32,7 @@ import { BRANCHES_KEY, useBranches, type Branch } from './branches'
 import { queryClient } from './queryClient'
 import { tokenStore } from './token'
 import { notifyError } from '../utils/notify'
-import { ADMIN_CODE } from '../pages/company/administration/roles/rolesContext'
+import { ADMIN_CODE, MANAGER_CODE } from '../pages/company/administration/roles/rolesContext'
 
 // #region Asking first
 
@@ -175,8 +175,8 @@ export function useBranchSwitcher() {
 
   /** Returns true when the switch worked (a toast shows the error otherwise). */
   const go = async (choice: BranchChoice | null) => {
-    const admin = user?.roleCode === ADMIN_CODE
-    const to = admin ? (choice ? '/branch-overview' : '/company-overview') : '/accounting-overview'
+    const lead = user?.roleCode === ADMIN_CODE || user?.roleCode === MANAGER_CODE
+    const to = lead ? (choice ? '/branch-overview' : '/company-overview') : '/accounting-overview'
     const branch = choice?.name ?? null
     setBusy(true)
     setSwitching({ branch, to, step: 'session', navigated: false })

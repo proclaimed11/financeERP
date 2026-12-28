@@ -11,8 +11,9 @@
  *      without a known role name -> {@link permitsReal} (areas the backend has no permission for stay Admin only)
  *   3. The Branches page ({@link BRANCHES_PAGE}) is for Companies only: hidden for an Individual account
  *      ({@link useMyCompany}); otherwise it follows the Company Profile rights, as the backend does
- *   4. Company Dashboard ({@link COMPANY_OVERVIEW_PAGE}) is for the Head Branch of a Company only; Branch Dashboard
- *      ({@link BRANCH_OVERVIEW_PAGE}) is for a branch's Admin only (also a Head Branch Admin switched into a branch)
+ *   4. Company Dashboard ({@link COMPANY_OVERVIEW_PAGE}) is for a Company's Head Admin and Head Manager; Branch Dashboard
+ *      ({@link BRANCH_OVERVIEW_PAGE}) for a branch's Admin and Manager (also a Head Admin / Manager switched into a
+ *      branch). Accountants and custom roles never see either; they land on the Accounting Dashboard
  *   5. A branch user (role tied to a branch, even a branch Admin) may only VIEW the company-level pages
  *      ({@link COMPANY_LEVEL_PAGES}); changing them is for head office. On Branches they may edit their own branch
  *   6. A Head Branch user switched into a branch ({@link useBranchScope}) is treated like that branch's user, with
@@ -23,6 +24,8 @@
  *      anyone else (a branch user, or a Head Accountant / custom head office role) once they have sent a request ({@link sentBy}), to follow its status, or when a request
  *      waits at their approval step ({@link useWaitingForMe}, e.g. a Branch Admin approving a transfer in), or
  *      when a request has a step for their role in their branch (so the page stays open after they decide it)
+ *   9. Security Settings and Theme Settings ({@link HEAD_ADMIN_PAGES}): the Head Admin only (company-wide settings);
+ *      a Branch Admin, a switched-in Head Admin and every other role cannot open them
  */
 
 // ==========================================================================================
@@ -34,7 +37,7 @@ import { useAuth } from '../../../../auth/authContext'
 import { isRequestDecider, sentBy, useMyPermissions } from '../../../../api/roles'
 import { useMyChangeRequests, useMyCompany, useWaitingForMe } from '../../../../api/companies'
 import { useBranchScope } from '../../../../api/branchScope'
-import { ADMIN_CODE, RolesContext, type RolesContextValue } from './rolesContext'
+import { ADMIN_CODE, MANAGER_CODE, RolesContext, type RolesContextValue } from './rolesContext'
 import { permitsReal } from './rolesData'
 
 // #region Provider
@@ -53,6 +56,9 @@ const APPROVAL_HIERARCHY_PAGE = 'approval-hierarchy'
 
 /** The Requests page key: for those who decide requests, and for branch users who sent one. */
 const REQUESTS_PAGE = 'requests'
+
+/** Company-wide settings only the Head Admin may open (decided by the product owner, 28 Dec 2026). */
+const HEAD_ADMIN_PAGES = ['security', 'theme-settings']
 
 /** Pages a branch user may look at but not change (the backend answers 403 to a branch user). */
 const COMPANY_LEVEL_PAGES = ['company-profile', 'subscription']
@@ -101,11 +107,12 @@ export function RolesProvider({ children }: { children: ReactNode }) {
         // the Head Admin only (the backend lets only the Head Admin change a hierarchy)
         return !individual && !branchUser && currentRole?.code === ADMIN_CODE
       }
-      if (page === BRANCH_OVERVIEW_PAGE) return !individual && branchUser && currentRole?.code === ADMIN_CODE
-      if (page === COMPANY_OVERVIEW_PAGE) {
-        if (individual || branchUser) return false
-        page = 'company-profile'
-      } else if (page === BRANCHES_PAGE) {
+      if (HEAD_ADMIN_PAGES.includes(page ?? '')) return !branchUser && currentRole?.code === ADMIN_CODE
+      // the dashboards: Admins and Managers only (decided by the product owner, 28 Dec 2026)
+      const lead = currentRole?.code === ADMIN_CODE || currentRole?.code === MANAGER_CODE
+      if (page === BRANCH_OVERVIEW_PAGE) return !individual && branchUser && lead
+      if (page === COMPANY_OVERVIEW_PAGE) return !individual && !branchUser && lead
+      if (page === BRANCHES_PAGE) {
         if (individual) return false
         // a branch user may open and edit their own branch, never add or delete one
         if (branchUser && (action === 'create' || action === 'delete')) return false

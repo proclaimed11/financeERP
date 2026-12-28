@@ -5,11 +5,12 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link MyBranchOverviewPage}: the branch Admin's first page after sign-in (App.tsx), with the "Hi, <name>"
+ *   1. {@link MyBranchOverviewPage}: the Branch Admin's and Branch Manager's first page after sign-in (App.tsx), with the "Hi, <name>"
  *      greeting. The branch is the user's own, or the one a Head Branch user switched into ({@link useBranchScope}).
  *      The backend already limits a branch user's branches, users and roles to their branch
  *   2. {@link BranchDetails}: Branch ID, region, district, created, and Edit (reuses {@link BranchDialog})
- *   3. Stat cards ({@link StatWidget}): staff, active, invites pending, roles, role requests waiting
+ *   3. Stat cards ({@link StatWidget}): staff, active, invites pending, roles (only for someone who may open Roles; a
+ *      Manager gets 403), role requests waiting
  *   4. {@link MyRequests}: the branch's newest 5 role requests with their status ({@link RequestStatusBadge});
  *      "View all" opens the Requests page
  *   5. {@link StaffPreview}: the newest 5 staff with role and status; "View all" opens Users
@@ -223,6 +224,8 @@ export function MyBranchOverviewPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { can } = useRoles()
+  // a Manager may not read roles (403), so the Roles card is left out instead of a false 0
+  const showRoles = can('administration', 'view', 'roles')
   const scope = useBranchScope()
   const branchId = scope?.id ?? user?.branchId ?? null
 
@@ -275,11 +278,11 @@ export function MyBranchOverviewPage() {
           <div className="space-y-4">
             <BranchDetails branch={branch} canEdit={can('administration', 'edit', 'branches')} />
 
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <div className={`grid gap-4 sm:grid-cols-2 ${showRoles ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
               <StatWidget label="Staff" value={usersQuery.isLoading ? '—' : staff.length} icon="users" color="#0ea5e9" hint="Everyone in this branch" />
               <StatWidget label="Active staff" value={usersQuery.isLoading ? '—' : active} icon="circle-user-round" color="#10b981" hint="Signed up and switched on" />
               <StatWidget label="Invites pending" value={usersQuery.isLoading ? '—' : pending} icon="mail" color="#f59e0b" hint="Have not set a password yet" />
-              <StatWidget label="Roles" value={rolesLoading ? '—' : branchRoles.length} icon="key-round" color="#6366f1" hint="Roles in this branch" />
+              {showRoles && <StatWidget label="Roles" value={rolesLoading ? '—' : branchRoles.length} icon="key-round" color="#6366f1" hint="Roles in this branch" />}
               <StatWidget
                 label="Role requests"
                 value={requestsLoading ? '—' : waiting}

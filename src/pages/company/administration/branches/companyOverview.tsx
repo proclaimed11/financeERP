@@ -5,10 +5,11 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link CompanyOverviewPage}: the Head Branch Admin's first page after sign-in (App.tsx), with the "Hi, <name>"
+ *   1. {@link CompanyOverviewPage}: the Head Admin's and Head Manager's first page after sign-in (App.tsx), with the "Hi, <name>"
  *      greeting (Accounting Dashboard then skips it). Reads the branches,
  *      users, roles, new-role requests and the plan
- *   2. {@link buildRows}: one line per place (Head Branch first, then each branch) with its staff counts
+ *   2. {@link buildRows}: one line per place (Head Branch first, then each branch) with its staff counts; the roles
+ *      count shows only for someone who may open Roles (a Manager may not: the server answers 403)
  *   3. Stat cards ({@link StatWidget}): branches and staff (with the plan's limits as a hint), active staff, invites pending,
  *      role requests waiting (just figures, not clickable)
  *   4. {@link WaitingRequests}: the newest 5 requests waiting for this user (approve / reject from the ⋮ menu), with
@@ -40,6 +41,7 @@ import type { RoleResponse } from '../../../../api/schemas'
 import { type ChangeRequest } from '../../../../api/platform'
 import { WaitingRequests } from '../requests/requests'
 import { useAuth } from '../../../../auth/authContext'
+import { useRoles } from '../roles/rolesContext'
 
 // #region Rows
 
@@ -110,7 +112,7 @@ function Figure({ value, label, tone }: { value: number; label: string; tone?: s
 }
 
 /** The list card of every place: search, 8 per page, click to open, ⋮ to switch. */
-function BranchList({ rows }: { rows: PlaceRow[] }) {
+function BranchList({ rows, showRoles }: { rows: PlaceRow[]; showRoles: boolean }) {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -187,7 +189,7 @@ function BranchList({ rows }: { rows: PlaceRow[] }) {
                   <Figure value={r.users} label="staff" />
                   <Figure value={r.active} label="active" tone="text-emerald-600" />
                   {r.pending > 0 && <Figure value={r.pending} label="invited" tone="text-amber-600" />}
-                  <Figure value={r.roles} label="roles" />
+                  {showRoles && <Figure value={r.roles} label="roles" />}
                 </div>
               </div>
               {r.branchId && (
@@ -236,6 +238,9 @@ function BranchList({ rows }: { rows: PlaceRow[] }) {
 /** The Company Dashboard page (route /company-overview). */
 export function CompanyOverviewPage() {
   const { user } = useAuth()
+  const { can } = useRoles()
+  // a Manager may not read roles (403), so no roles count instead of a false 0
+  const showRoles = can('administration', 'view', 'roles')
   const branchesQuery = useBranches()
   const usersQuery = useCompanyUsers()
   const { data: roles = [] } = useCompanyRoles()
@@ -306,7 +311,7 @@ export function CompanyOverviewPage() {
               <WaitingRequests limit={5} branchOf={(id) => (!id ? HEAD_OFFICE : (rows.find((r) => r.branchId === id)?.name ?? id))} />
             </div>
             <div className="min-w-0 xl:col-span-2">
-              <BranchList rows={rows} />
+              <BranchList rows={rows} showRoles={showRoles} />
             </div>
           </div>
         </div>

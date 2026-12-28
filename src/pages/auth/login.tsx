@@ -8,6 +8,7 @@
  *   1. {@link Login}: checks the form, then calls onLogin (the auth context signs in with the backend)
  *   2. A refusal is shown under the form; when the account is locked ({@link isLocked}) it also offers
  *      "Unlock my account", which opens the Account locked page with the email filled in
+ *   3. "Forgot password?" sits at the right end of the Password label; Sign in spans the full width
  */
 
 // ==========================================================================================
@@ -99,7 +100,15 @@ export function Login({ onLogin }: LoginProps) {
 
         <div>
           <PasswordInput
-            label="Password"
+            label={
+              <span className="flex w-full items-center justify-between gap-2">
+                <span>Password</span>
+                <Link to="/forgot-password" className="text-xs font-normal text-brand-dark no-underline hover:underline">
+                  Forgot password?
+                </Link>
+              </span>
+            }
+            labelProps={{ className: 'w-full' }}
             placeholder="Your password"
             autoComplete="current-password"
             value={password}
@@ -111,11 +120,6 @@ export function Login({ onLogin }: LoginProps) {
             leftSection={<AppIcon name="lock-keyhole" />}
             error={errors.password}
           />
-          <div className="mt-1.5 text-right">
-            <Link to="/forgot-password" className="text-xs text-brand-dark no-underline hover:underline">
-              Forgot password?
-            </Link>
-          </div>
         </div>
 
         {error && (

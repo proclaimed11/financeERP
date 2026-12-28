@@ -18,6 +18,8 @@
  *   6. Only requests at the platform stage can be decided ({@link canDecide}); account deactivation goes through
  *      the company's own approval steps first
  *   7. {@link stageRole}: names the role of each company step from the company's approval chain
+ *   8. A chain change for one action shows the action and its levels in order ({@link levelWords}, e.g. "Head Manager →
+ *      Platform admin"); an older company-wide chain change shows the chain now and after approval
  */
 
 // ==========================================================================================
@@ -102,6 +104,21 @@ function parsePayload(text?: string | null): Record<string, unknown> | null {
     return null
   }
 }
+
+/** A role code as a word: MANAGER → Manager. */
+const codeWord = (code: string) => code.charAt(0) + code.slice(1).toLowerCase()
+
+/** One chain level in words: "Head Manager", "Branch Admin · Tanga Branch" or a custom role's name. */
+function levelWords(l: Record<string, unknown>): string {
+  const branch = typeof l.branchName === 'string' && l.branchName ? ` · ${l.branchName}` : ''
+  if (typeof l.roleCode === 'string' && l.roleCode)
+    return `${l.where === 'HEAD_BRANCH' ? 'Head' : 'Branch'} ${codeWord(l.roleCode)}${branch}`
+  if (typeof l.customRoleName === 'string' && l.customRoleName) return `${l.customRoleName}${branch}`
+  return typeof l.levelName === 'string' && l.levelName ? l.levelName : 'A role'
+}
+
+/** An action key in words: ACCOUNT_DEACTIVATION → "Account deactivation". */
+const actionWords = (key: string) => codeWord(key.replace(/_/g, ' '))
 
 /** Any value in words, for the payload of a change type this page does not draw specially. */
 const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
@@ -356,7 +373,27 @@ function ProposedChange({ request: r }: { request: ChangeRequest }) {
     )
   }
 
-  // the company's internal approval chain: the steps now, next to the steps asked for (the platform admin stays last)
+  // a chain for one action (approval-hierarchies): which action, and its levels in order (the platform admin last)
+  if (r.changeType === 'APPROVAL_HIERARCHY' && Array.isArray(payload?.levels)) {
+    const levels = (payload.levels as unknown[]).map((l) => (l && typeof l === 'object' ? (l as Record<string, unknown>) : {}))
+    const steps = levels.filter((l) => l.platform !== true).map(levelWords)
+    const action = typeof payload.action === 'string' ? actionWords(payload.action) : 'An action'
+    const off = payload.needsApproval === false
+    return (
+      <div className="space-y-2">
+        <Field label="Action" value={action} />
+        <Field
+          label="After approval"
+          value={off ? 'No approval' : steps.length ? `${steps.join(' → ')} → Platform admin` : 'Straight to the platform admin'}
+        />
+        <Text size="xs" c="dimmed">
+          These company roles approve this action, in this order, before it reaches you.
+        </Text>
+      </div>
+    )
+  }
+
+  // the older company-wide chain: the steps now, next to the steps asked for (the platform admin stays last)
   if (r.changeType === 'APPROVAL_HIERARCHY') {
     const raw: unknown = Array.isArray(payload) ? payload : payload?.roles
     const asked = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
