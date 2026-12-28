@@ -166,7 +166,7 @@ function BranchList({ rows, showRoles }: { rows: PlaceRow[]; showRoles: boolean 
               tabIndex={0}
               onClick={() => open(r)}
               onKeyDown={(e) => e.key === 'Enter' && open(r)}
-              className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2.5 hover:bg-gray-50"
+              className="lift-row flex cursor-pointer items-center gap-3 rounded-md px-2 py-2.5"
             >
               <div
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${

@@ -7,7 +7,7 @@
  * ------------------------------------------------------------------------
  *   1. {@link CustomTable}: a page passes its rows, columns and which columns can be filtered
  *   2. {@link FilterButton}: the filter bar beside the search box, one button per filter ("Status: All")
- *   3. {@link CustomTable}: the rows are searched, filtered, sorted and split into pages
+ *   3. {@link CustomTable}: the rows are searched, filtered, sorted and split into pages (10 rows per page by default)
  *   4. {@link downloadCsv} / {@link printTable}: export or print what is showing (or what is selected), from two
  *      small icon buttons joined into one control (Export CSV menu, Print)
  *   5. {@link useRefreshing}: while any save / create / delete runs, and until the lists it changed have loaded
@@ -451,8 +451,8 @@ const SORT_ICONS = { sorted: <SortTriangles active />, unsorted: <SortTriangles 
 // again for compact rows (first 6 / 10 / 14 / 18 / 22, then 4 / 7 / 10 / 13 / 16); px: the side padding,
 // one step smaller than before (was sm / md / md / lg / xl); md widened again from sm to lg so columns have room,
 // a table wider than the screen scrolls sideways instead
-// the cell text size of every table, whatever its size: the same 14px as the values pages draw with text-sm (src/index.css)
-const TABLE_TEXT = '14px'
+// the cell text size of every table, whatever its size: the same 13.5px as the values pages draw with text-sm (src/index.css)
+const TABLE_TEXT = '13.5px'
 
 const SIZES = {
   xs: { fz: 'xs', text: TABLE_TEXT,   py: 3,  px: 'xs', head: 12, pagination: 'xs' },
@@ -505,7 +505,7 @@ export function CustomTable<T extends object>({
   size = 'xs',
 
   pagination = true,
-  pageSize: pageSizeProp = 8,
+  pageSize: pageSizeProp = 10,
   pageSizeOptions,
   defaultSort,
   onRowClick,

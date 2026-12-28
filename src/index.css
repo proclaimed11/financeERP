@@ -631,24 +631,75 @@ h6 {
 
 .custom-table tbody td .text-xs,
 .custom-table tbody td .mantine-Text-root[data-size='xs'] {
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.35;
 }
 
 .custom-table tbody td .text-\[11px\],
 .custom-table tbody td .text-\[11\.5px\] {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.35;
 }
 
 .custom-table tbody td .text-\[10px\],
 .custom-table tbody td .text-\[10\.5px\] {
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .custom-table tbody td .text-sm,
 .custom-table tbody td .mantine-Text-root[data-size='sm'] {
-  font-size: 14px;
+  font-size: 13.5px; /* the same as TABLE_TEXT in customTable.tsx */
+}
+
+/* ---------- custom tables: rows lift on hover (src/components/customTable/customTable.tsx) ----------
+   Also used by any list row with class "lift-row" (e.g. the Branches list on the Company Dashboard) */
+/* the row under the pointer rises a little with a soft shadow, drawn above its neighbours. Only a 1px move,
+   no scaling, so text stays sharp and nothing is cut off in a table that scrolls sideways. Off on touch
+   screens and for anyone who turned off animations in their system settings */
+.custom-table tbody tr,
+.lift-row {
+  position: relative;
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .custom-table tbody tr:hover,
+  .lift-row:hover {
+    z-index: 2;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(76, 87, 125, 0.14);
+  }
+  /* the pinned Actions cell is drawn on its own layer: give it the same white so the raised row looks whole */
+  .custom-table tbody tr:hover td,
+  .lift-row:hover {
+    background-color: #fff;
+  }
+}
+
+/* ---------- custom tables: slightly softer dark text ---------- */
+/* plain cell text was pure black and many cells use Tailwind's darkest greys. Each is eased one small step,
+   so the data reads a little gentler; lighter greys, badges and coloured text keep theirs */
+.custom-table tbody td {
+  color: #1f2430;
+}
+.custom-table tbody td .text-gray-900,
+.custom-table tbody td .text-slate-900,
+.custom-table tbody td .text-black {
+  color: #1f2430;
+}
+.custom-table tbody td .text-gray-800 {
+  color: #2a303b;
+}
+.custom-table tbody td .text-slate-800 {
+  color: #283244;
+}
+
+/* ---------- custom tables: text half a pixel smaller ---------- */
+/* cells drawn without a size class take the table's own size; this trims that by half a pixel too,
+   matching the fixed sizes above (13.5 / 13 / 12 / 11px). The header and badges keep their sizes */
+.custom-table tbody td {
+  font-size: calc(1em - 0.5px);
 }
 
 

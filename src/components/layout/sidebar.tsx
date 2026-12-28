@@ -5,7 +5,7 @@
  *
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
- *   1. {@link Sidebar}: lists the sections (links 14px, sub links 13.5px, headings 11.5px) and links the role may see (full width or icon rail); every module's group
+ *   1. {@link Sidebar}: lists the sections (links 13.5px, sub links 13px, headings 11px; 14.25rem wide) and links the role may see (full width or icon rail); every module's group
  *      shows at once, since work crosses modules (e.g. a project's laptops: Projects + Inventory + Accounting)
  *   2. {@link RailSection}: on the icon rail, a section's links open in a small menu beside its icon
  *   3. {@link CountPill}: red counts for items waiting (KYC review, approvals)
@@ -334,14 +334,14 @@ export function Sidebar({
       <aside
         className={`${
           open
-            ? 'fixed bottom-0 left-0 top-12 z-40 w-[14rem]'
+            ? 'fixed bottom-0 left-0 top-12 z-40 w-[14.25rem]'
             : 'relative z-20 h-full w-14'
         // a very faint shadow, only to the right: clip-path cuts it off at the top and bottom edges (none on the header).
         // On desktop the sidebar floats (as in the Fundora app): 4px clear of the window's left and bottom edges,
         // rounded, with a soft shadow all round
         } flex shrink-0 flex-col overflow-hidden rounded-tr-[6px] bg-sidebar-background shadow-[1px_0_5px_rgba(15,23,42,0.025)] [clip-path:inset(0_-16px_0_0)] transition-[width,transform] duration-200 lg:relative lg:inset-auto lg:z-20 lg:mb-1 lg:ml-1 lg:h-auto lg:translate-x-0 lg:rounded-lg lg:shadow-[0_2px_10px_rgba(15,23,42,0.08)] lg:[clip-path:none] ${
-          // open width (was 13.5rem, 13.75rem, 14rem, 13.25rem, 13.5rem, 12.75rem, 12.7rem, 13.25rem, 12.75rem, 12.25rem, 12.5rem, 12.625rem, 12.75rem); the header's logo area in dashboardHeader.tsx uses the same value
-          collapsed ? 'lg:w-14' : 'lg:w-[14rem]'
+          // open width (was 14rem, 13.5rem, 13.75rem, 14rem, 13.25rem, 13.5rem, 12.75rem, 12.7rem, 13.25rem, 12.75rem, 12.25rem, 12.5rem, 12.625rem, 12.75rem); the header's logo area in dashboardHeader.tsx uses the same value
+          collapsed ? 'lg:w-14' : 'lg:w-[14.25rem]'
         }`}
       >
         {/* thin scrollbar that only appears while scrolling */}
@@ -377,7 +377,7 @@ export function Sidebar({
                     {/* small uppercase label in the full sidebar (weight 450, was 600, 550, 500; 12px above its first link,
                         was 8px), a thin divider on the icon rail */}
                     <Text
-                      className={`px-5 pb-3 text-[11.5px] font-[450] uppercase tracking-[0.06em] text-sidebar-text ${expandedOnly}`}
+                      className={`px-5 pb-3 text-[11px] font-[450] uppercase tracking-[0.06em] text-sidebar-text ${expandedOnly}`}
                     >
                       {section.group}
                     </Text>
@@ -415,7 +415,7 @@ export function Sidebar({
                       />
                     </span>
                     <Text
-                      size="14px"
+                      size="13.5px"
                       // not current: the theme's weight (thin on the dark sidebar, normal on the light one)
                       fw={keys.includes(active) ? 400 : undefined}
                       className={`flex-1 ${
@@ -529,7 +529,7 @@ export function Sidebar({
                       </span>
                       <Text
                         // sub navs inside a foldable section are one step smaller than the main navs
-                        size={foldable ? '13.5px' : '14px'}
+                        size={foldable ? '13px' : '13.5px'}
                         // weight from the theme: thin on the dark sidebar, normal on the light one (appThemeProvider)
                         className={`[font-weight:var(--app-sidebar-text-weight)] ${
                           isActive
