@@ -8,9 +8,9 @@
  *   1. {@link Dashboard}: titled "Accounting Dashboard" for everyone (more overviews, e.g. projects or inventory, will
  *      follow). Someone who has Company or Branch Dashboard is greeted there; everyone else gets "Hi, <full name>" in the line under
  *      the title (the company name is in the top bar, dashboardHeader.tsx)
- *   2. Top row: a left column (about 36%) with {@link StatWidget} Net Profit and Cash & Bank, then {@link QuickActions}
- *      filling the height left; {@link TrendChart} beside it (about 64%): "Cash Flow", with revenue,
- *      receivables, expenses, payables and tax above the two areas
+ *   2. Top row: {@link StatWidget} Net Profit, Cash & Bank, Total Cash In and Total Cash Out (the chart's six months),
+ *      all the same width; then {@link QuickActions} (about 32%) beside {@link TrendChart} "Cash Flow" (about 68%),
+ *      with revenue, receivables, expenses, payables and tax above the two areas
  *   3. Below, same widths: {@link OverdueCustomers} (who owes money past the due date, Receivables roles only) and
  *      {@link NoticeboardCard} (TRA deadlines, due dates; full width when the overdue card is hidden)
  *   4. without Dashboard -> View the page shows only the welcome line and {@link QuickActions} (full width);
@@ -24,7 +24,7 @@
 
 import dayjs from 'dayjs'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
-import { TrendChart } from '../../components/dashboard/trendChart'
+import { OUT_COLOR, TrendChart } from '../../components/dashboard/trendChart'
 import { NoticeboardCard } from '../../components/dashboard/financeCalendar'
 import { OverdueCustomers } from '../../components/dashboard/overdueCustomers'
 import type { FooterStat } from '../../components/dashboard/statFooter'
@@ -37,6 +37,9 @@ import { formatTzs } from '../../utils/format'
 import { SAMPLE_TOTALS, SAMPLE_TREND } from './financeSample'
 
 // #region Page
+
+/** Wide screens: one column per key-figure card, so they always share the row equally. */
+const STAT_COLS: Record<number, string> = { 1: 'xl:grid-cols-1', 2: 'xl:grid-cols-2', 3: 'xl:grid-cols-3', 4: 'xl:grid-cols-4' }
 
 /** The company dashboard. */
 export function Dashboard() {
@@ -62,6 +65,12 @@ export function Dashboard() {
   // how long the cash would pay this month's expenses, e.g. "2.0 months cover" (short, so it fits the small card)
   const monthsOfCover = t.expenses > 0 ? `${(t.cash / t.expenses).toFixed(1)} months cover` : undefined
   const sideStats = showProfit || showCash
+  // the chart's six months added up: everything that came in and everything that went out (sample data)
+  const totalIn = SAMPLE_TREND.reduce((sum, p) => sum + p.income, 0)
+  const totalOut = SAMPLE_TREND.reduce((sum, p) => sum + p.expenses, 0)
+  const sixMonths = `${SAMPLE_TREND[0].month} – ${SAMPLE_TREND[SAMPLE_TREND.length - 1].month}`
+  // how many key-figure cards this role sees (Total Cash In and Out come with the chart)
+  const statCount = [showProfit, showCash, showTrend, showTrend].filter(Boolean).length
 
   /** 6350000 -> "6.35M", for the short notes */
   const short = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(n)
@@ -96,7 +105,7 @@ export function Dashboard() {
       subtitle={
         // whoever has Company or Branch Dashboard is greeted there; everyone else here: "Hi, Jane Doe. ..." (name in the theme colour)
         greetedElsewhere ? (
-          'Cash, profit and what is due'
+          'How your money is moving this month'
         ) : (
           <>
             Hi{user?.name ? <>, <span className="font-semibold text-brand">{user.name}</span></> : ''}.{' '}
@@ -120,36 +129,57 @@ export function Dashboard() {
       {!showTrend && !sideStats && <HomeFallback />}
 
       <div className="space-y-4">
-        {/* 1. the left column (about 36%): Net profit and Cash & bank, then Quick Actions filling the height left;
-            the Cash Flow chart beside it (about 64%). On smaller screens they sit one under another */}
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]">
-          <div className="flex flex-col gap-4">
-            {sideStats && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {showProfit && (
-                  <StatWidget
-                    label={net < 0 ? 'Net Loss' : 'Net Profit'}
-                    value={formatTzs(Math.abs(net))}
-                    icon="chart-pie"
-                    color={net < 0 ? '#ef4444' : '#10b981'}
-                    valueColor={net < 0 ? '#dc2626' : undefined}
-                    change={profitChange}
-                    changeLabel="vs last month"
-                  />
-                )}
-                {showCash && (
-                  <StatWidget
-                    label="Cash & Bank"
-                    value={formatTzs(t.cash)}
-                    icon="landmark"
-                    color="#6366f1"
-                    valueColor="#475569"
-                    hint={monthsOfCover}
-                  />
-                )}
-              </div>
+        {/* 1. the key figures in one row, every card the same width: Net Profit, Cash & Bank, Total Cash In, Total
+            Cash Out (each only when the role may see its area). Two per row on small screens, one on phones */}
+        {statCount > 0 && (
+          <div className={`grid gap-4 sm:grid-cols-2 ${STAT_COLS[statCount]}`}>
+            {showProfit && (
+              <StatWidget
+                label={net < 0 ? 'Net Loss' : 'Net Profit'}
+                value={formatTzs(Math.abs(net))}
+                icon="chart-pie"
+                color={net < 0 ? '#ef4444' : '#10b981'}
+                valueColor={net < 0 ? '#dc2626' : undefined}
+                change={profitChange}
+                changeLabel="vs last month"
+              />
             )}
-            {/* takes whatever height is left under the two widgets, so the column ends level with the chart */}
+            {showCash && (
+              <StatWidget
+                label="Cash & Bank"
+                value={formatTzs(t.cash)}
+                icon="landmark"
+                color="#6366f1"
+                valueColor="#475569"
+                hint={monthsOfCover}
+              />
+            )}
+            {showTrend && (
+              <StatWidget
+                label="Total Cash In"
+                value={formatTzs(totalIn)}
+                icon="banknote-arrow-down"
+                color="var(--app-brand)"
+                hint={sixMonths}
+              />
+            )}
+            {showTrend && (
+              <StatWidget
+                label="Total Cash Out"
+                value={formatTzs(totalOut)}
+                icon="banknote-arrow-up"
+                color={OUT_COLOR}
+                hint={sixMonths}
+              />
+            )}
+          </div>
+        )}
+
+        {/* 2. Quick Actions (about 32%, filling the height) beside the Cash Flow chart (about 68%); on smaller
+            screens they sit one under another */}
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2.15fr)]">
+          <div className="flex flex-col">
+            {/* takes the full height of the row, so it ends level with the chart */}
             <QuickActions fillColumn={showTrend} />
           </div>
           {showTrend && (

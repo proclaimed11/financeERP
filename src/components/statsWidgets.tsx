@@ -188,14 +188,14 @@ export function StatWidget({
                 className={`flex items-baseline gap-1 truncate font-bold leading-none tracking-tight text-[#3a4556] tabular-nums ${sizeFor(shown)}`}
                 style={valueColor ? { color: valueColor } : undefined}
               >
-                {prefix && <span className="text-[10px] font-semibold tracking-wide text-slate-400">{prefix}</span>}
+                {prefix && <span className="text-[10px] font-semibold tracking-wide text-brand">{prefix}</span>}
                 <span className="truncate">
                   {num}
                   {unit && (
                     <span style={{ color: 'color-mix(in srgb, var(--app-brand) 55%, transparent)' }}>{unit}</span>
                   )}
                 </span>
-                {suffix && <span className="text-[10px] font-medium text-slate-400">{suffix}</span>}
+                {suffix && <span className="text-[10px] font-medium text-brand">{suffix}</span>}
               </div>
 
               {progress !== undefined && (

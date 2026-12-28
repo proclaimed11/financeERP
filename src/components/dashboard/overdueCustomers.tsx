@@ -104,7 +104,7 @@ export function OverdueCustomers() {
               <Link
                 key={r.id}
                 to="/invoices"
-                className="flex items-center gap-3 rounded-md px-1.5 py-2 no-underline transition-colors hover:bg-slate-50"
+                className="lift-row flex items-center gap-3 rounded-md px-1.5 py-2 no-underline"
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-semibold text-slate-600">
                   {initials(r.customer)}

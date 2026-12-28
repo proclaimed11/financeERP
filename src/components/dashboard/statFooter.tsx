@@ -6,16 +6,19 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link FooterStat}: one figure: a value and a label, plus a change arrow or a short coloured note
- *   2. {@link StatFooter}: lays the figures out side by side (2 per line on phones, all in one line on wide
- *      screens), with a faint line between them and an optional caption underneath
- *   3. {@link bigShort}: amounts from 1 billion are shortened like the stat widgets (1.25B), smaller ones stay full
- *   4. {@link StatGroup}: optional headings over the figures (e.g. Cash in | Cash out), coloured like the chart lines
+ *   2. {@link StatFooter}: with groups (e.g. Cash in | Cash out) each group is a softly tinted panel in its chart
+ *      colour, its name on top and its figures in equal columns; without groups the figures sit in one row. Phones:
+ *      the panels stack, two figures per line. An optional caption goes underneath
+ *   3. {@link Figure}: one figure, left-aligned: a quiet label, the amount, then its change or note in its colour
+ *      ({@link TopLine})
+ *   4. {@link bigShort}: amounts from 1 billion are shortened like the stat widgets (1.25B), smaller ones stay full
  */
 
 // ==========================================================================================
 //  CODE STARTS HERE
 // ==========================================================================================
 
+import type { CSSProperties } from 'react'
 import { AppIcon } from '../appIcon'
 
 // #region Shapes
@@ -36,8 +39,9 @@ export type FooterStat = {
   group?: string
 }
 
-/** A group heading: its name, the colour of its line in the chart, and an optional icon (e.g. 'arrow-up'; a dot when left out). */
-export type StatGroup = { key: string; name: string; color: string; icon?: string }
+/** A group heading: its name, the colour of its line in the chart, and an optional icon (e.g. 'arrow-up'; a dot when left
+    out). iconColor paints just the icon a fixed colour (e.g. always green for Cash in, whatever the theme). */
+export type StatGroup = { key: string; name: string; color: string; icon?: string; iconColor?: string }
 
 /** The props of the row. */
 type StatFooterProps = {
@@ -68,7 +72,7 @@ function Marker({ group, size }: { group?: StatGroup; size: number }) {
   if (!group) return null
   if (group.icon) {
     return (
-      <span className="inline-flex shrink-0" style={{ color: group.color }}>
+      <span className="inline-flex shrink-0" style={{ color: group.iconColor ?? group.color }}>
         <AppIcon name={group.icon} size={size} strokeWidth={2.5} />
       </span>
     )
@@ -76,7 +80,7 @@ function Marker({ group, size }: { group?: StatGroup; size: number }) {
   return <span className="shrink-0 rounded-full" style={{ backgroundColor: group.color, width: size / 2, height: size / 2 }} />
 }
 
-/** The colour of each note tone. */
+/** The colour of each note tone (text only, no background). */
 const NOTE_INK = { risk: 'text-red-500', attention: 'text-amber-500', good: 'text-green-500' }
 
 /** The colour of a change: green when good, red when bad, grey when flat or neutral. */
@@ -85,6 +89,12 @@ function tone(direction: 'up' | 'down' | 'flat', upIs: FooterStat['upIs']) {
   const good = (direction === 'up') === (upIs !== 'bad')
   return good ? 'text-green-500' : 'text-red-500'
 }
+
+/** The shared look of the small line under an amount. */
+const SMALL_LINE = 'inline-flex max-w-full items-center gap-1 truncate text-[11px] font-medium'
+
+/** A group's columns on wide screens (full class names, so Tailwind can find them). */
+const GROUP_COLS: Record<number, string> = { 1: 'lg:grid-cols-1', 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4' }
 
 // #endregion
 
@@ -99,24 +109,55 @@ function Caret({ up }: { up: boolean }) {
   )
 }
 
-/** The top line of a figure: its change arrow, or its note. */
+/** The line under an amount: its change or its note, in its colour. */
 function TopLine({ s }: { s: FooterStat }) {
   if (s.note) {
     return (
-      <div className={`flex items-center justify-center gap-1 truncate text-xs font-medium ${NOTE_INK[s.note.tone]}`}>
-        <AppIcon name={s.note.tone === 'good' ? 'circle-check' : 'triangle-alert'} size={12} />
+      <span className={`${SMALL_LINE} ${NOTE_INK[s.note.tone]}`}>
+        <AppIcon name={s.note.tone === 'good' ? 'circle-check' : 'triangle-alert'} size={11} />
         <span className="truncate">{s.note.text}</span>
-      </div>
+      </span>
     )
   }
-  if (s.change === undefined) return <div className="h-4" />
+  if (s.change === undefined) return <div className="h-[18px]" />
   const direction = Math.abs(s.change) < FLAT_BELOW ? 'flat' : s.change > 0 ? 'up' : 'down'
   return (
-    <div className={`flex items-center justify-center gap-1 text-xs font-medium ${tone(direction, s.upIs ?? 'good')}`}>
+    <span className={`${SMALL_LINE} ${tone(direction, s.upIs ?? 'good')}`}>
       {direction === 'up' && <Caret up />}
       {direction === 'down' && <Caret up={false} />}
       {direction === 'flat' ? '0' : Math.abs(s.change).toFixed(1)}
       {s.unit ?? '%'}
+    </span>
+  )
+}
+
+/** One figure, left-aligned: a quiet label, the amount, then its change or note. */
+function Figure({ s, marker }: { s: FooterStat; marker?: StatGroup }) {
+  return (
+    <div className="min-w-0 py-1">
+      <div className="flex items-center gap-1 truncate text-[10.5px] font-medium uppercase tracking-wide text-slate-400">
+        {/* on phones a panel's name can scroll away, so the group's small marker sits before each label */}
+        {marker && (
+          <span className="inline-flex lg:hidden">
+            <Marker group={marker} size={11} />
+          </span>
+        )}
+        {s.label}
+      </div>
+      {/* "TZS 36,800,000": the TZS small and grey (as on the stat widgets), the number in full size */}
+      <div className="mt-0.5 flex items-baseline gap-1 truncate text-[15px] font-semibold text-[#3a4556]">
+        {s.value.startsWith('TZS ') ? (
+          <>
+            <span className="text-[10px] font-semibold tracking-wide text-slate-400">TZS</span>
+            <span className="truncate">{bigShort(s.value.slice(4))}</span>
+          </>
+        ) : (
+          s.value
+        )}
+      </div>
+      <div className="mt-1">
+        <TopLine s={s} />
+      </div>
     </div>
   )
 }
@@ -134,66 +175,50 @@ export function StatFooter({ stats, caption, groups = [] }: StatFooterProps) {
   }
   const headed = runs.length > 0 && runs.reduce((n, r) => n + r.count, 0) === stats.length
 
-  // where one group ends and the next begins (e.g. between Receivables and Expenses): a stronger line, drawn from the
-  // heading down through the figures, so the groups read as two halves
-  const startsGroup = (i: number) => headed && i > 0 && stats[i].group !== stats[i - 1].group
-  const GROUP_LINE = 'lg:border-l-2 lg:border-gray-100'
-
   return (
     <div className="w-full">
-      {/* the group headings: the name with its arrow in its chart colour, over its figures (wide screens only);
-          no gap and no bottom margin, so the dividing line runs on into the figures below */}
-      {headed && (
-        <div className={`hidden lg:grid ${WIDE_COLS[stats.length] ?? 'lg:grid-cols-4'}`}>
-          {runs.map((r, ri) => (
-            <div
-              key={r.group.key}
-              style={{ gridColumn: `span ${r.count} / span ${r.count}` }}
-              className={`min-w-0 px-3 pb-1 ${ri > 0 ? GROUP_LINE : ''}`}
-            >
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-600">
-                <Marker group={r.group} size={14} />
-                {r.group.name}
+      {headed ? (
+        // one softly tinted panel per group, raised like a card with a soft shadow, as wide as its share of the
+        // figures (wide screens); stacked on phones
+        <div className="flex flex-col gap-3 lg:flex-row">
+          {runs.map((r, ri) => {
+            const start = runs.slice(0, ri).reduce((n, x) => n + x.count, 0)
+            const mine = stats.slice(start, start + r.count)
+            return (
+              <div
+                key={r.group.key}
+                style={
+                  {
+                    '--span': r.count,
+                    backgroundColor: `color-mix(in srgb, ${r.group.color} 4.5%, white)`,
+                    borderColor: `color-mix(in srgb, ${r.group.color} 9%, white)`,
+                  } as CSSProperties
+                }
+                className="min-w-0 rounded-lg border px-3 py-2 shadow-[0_1px_4px_rgba(76,87,125,0.05)] lg:[flex:var(--span)_1_0%]"
+              >
+                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                  <Marker group={r.group} size={13} />
+                  {r.group.name}
+                </div>
+                <div className={`grid grid-cols-2 gap-x-4 ${GROUP_COLS[r.count] ?? 'lg:grid-cols-3'}`}>
+                  {mine.map((s) => (
+                    <Figure key={s.label} s={s} marker={r.group} />
+                  ))}
+                </div>
               </div>
+            )
+          })}
+        </div>
+      ) : (
+        // no groups: the figures side by side with a faint line between them
+        <div className={`grid grid-cols-2 ${WIDE_COLS[stats.length] ?? 'lg:grid-cols-4'}`}>
+          {stats.map((s, i) => (
+            <div key={s.label} className={`min-w-0 px-3 ${i > 0 ? 'lg:border-l lg:border-gray-100' : ''} ${i % 2 === 1 ? 'border-l border-gray-100' : ''}`}>
+              <Figure s={s} />
             </div>
           ))}
         </div>
       )}
-      <div className={`grid grid-cols-2 ${WIDE_COLS[stats.length] ?? 'lg:grid-cols-4'}`}>
-        {stats.map((s, i) => (
-          <div
-            key={s.label}
-            className={`min-w-0 px-3 py-2 text-center ${
-              startsGroup(i) ? GROUP_LINE : i > 0 ? 'lg:border-l lg:border-gray-100' : ''
-            } ${i % 2 === 1 ? `border-l border-gray-100 ${startsGroup(i) ? '' : 'lg:border-l'}` : ''}`}
-          >
-            {/* the name first, then the amount, then its change or note */}
-            <div className="flex items-center justify-center gap-1 truncate text-[11px] uppercase tracking-wide text-gray-500">
-              {/* on phones there are no headings, so the group's small marker sits before each name instead */}
-              {headed && (
-                <span className="inline-flex lg:hidden">
-                  <Marker group={groups.find((g) => g.key === s.group)} size={12} />
-                </span>
-              )}
-              {s.label}
-            </div>
-            {/* "TZS 36,800,000": the TZS small and grey (as on the stat widgets), the number in full size */}
-            <div className="mt-0.5 flex items-baseline justify-center gap-1 truncate text-[15px] font-semibold text-gray-800">
-              {s.value.startsWith('TZS ') ? (
-                <>
-                  <span className="text-[10px] font-semibold tracking-wide text-slate-400">TZS</span>
-                  <span className="truncate">{bigShort(s.value.slice(4))}</span>
-                </>
-              ) : (
-                s.value
-              )}
-            </div>
-            <div className="mt-0.5">
-              <TopLine s={s} />
-            </div>
-          </div>
-        ))}
-      </div>
       {caption && <div className="mt-2 text-center text-[11px] text-gray-400">{caption}</div>}
     </div>
   )

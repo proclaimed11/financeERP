@@ -6,7 +6,8 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link ChartCard}: a chart passes its title, its drawing and (optionally) a totals line
- *   2. The totals line sits under the chart, or above it when footerOnTop is set
+ *   2. The totals line sits under the chart, or above it when footerOnTop is set; headerLine={false} drops the line
+ *      under the title
  *   3. The ⋮ menu opens the same chart larger in a window, with date filters and download buttons
  */
 
@@ -42,6 +43,8 @@ type ChartCardProps = {
   footerOnTop?: boolean
   /** chart height inside the card, in px */
   cardHeight?: number
+  /** false = no line under the title and subtitle (default true) */
+  headerLine?: boolean
 }
 
 /** One chart in its card. */
@@ -53,6 +56,7 @@ export function ChartCard({
   footer,
   footerOnTop = false,
   cardHeight = 240,
+  headerLine = true,
 }: ChartCardProps) {
   const [open, setOpen] = useState(false)
 
@@ -81,11 +85,11 @@ export function ChartCard({
   return (
     <>
       <ContentCard className={className} flush>
-        <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-4 pb-3 pt-3">
+        <div className={`flex items-start justify-between gap-3 px-4 pt-3 ${headerLine ? 'border-b border-gray-100 pb-3' : 'pb-1'}`}>
           <div className="min-w-0">
-            <Text size="sm" fw={600}>{title}</Text>
+            <Text size="15px" fw={600}>{title}</Text>
             {subtitle && (
-              <Text size="xs" c="dimmed" mt={3}>
+              <Text size="13px" c="dimmed" mt={3}>
                 {subtitle}
               </Text>
             )}

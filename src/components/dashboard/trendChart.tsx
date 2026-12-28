@@ -7,7 +7,8 @@
  * ------------------------------------------------------------------------
  *   1. {@link TrendPoint}: one month of income and expenses
  *   2. {@link TrendChart}: shows the figures it is given (or works out six-month totals, profit and margin), then
- *      draws two bars side by side for each month (a grouped bar chart, e.g. Cash in vs Cash out)
+ *      draws two slim solid bars side by side for each month (a grouped bar chart, e.g. Cash in vs Cash out); the
+ *      latest month is at full strength and earlier months are lighter ({@link PAST_OPACITY})
  */
 
 // ==========================================================================================
@@ -23,8 +24,17 @@ import { useAppTheme } from '../../theme/themeContext'
 
 // #region Helpers
 
-/** The second line's colour (expenses / cash out). */
-const OUT_COLOR = '#f97316'
+/** The second bar's colour (expenses / cash out): a muted orange, calmer than a full orange. */
+export const OUT_COLOR = '#fb923c'
+
+/** The Cash in arrow: always green, whatever the theme (money coming in is good news). */
+const IN_ARROW = '#22c55e'
+
+/** How strong the earlier months' bars are (the latest month is 1), so the eye goes to "now". */
+const PAST_OPACITY = 0.55
+
+/** The app's font, so every chart label matches the page. */
+const CHART_FONT = "'Inter Variable', sans-serif"
 
 /** "#3b82f6" mixed with white (share = how much colour stays, 0-1); other colour formats are returned as they are. */
 function lighten(color: string, share: number) {
@@ -34,19 +44,6 @@ function lighten(color: string, share: number) {
   const mix = (c: number) => Math.round(c * share + 255 * (1 - share))
   return `rgb(${mix((n >> 16) & 255)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`
 }
-
-/** A bar's fill: its full colour at the top, fading a little lighter towards the base (softer than a flat colour). */
-const barFill = (color: string) => ({
-  type: 'linear' as const,
-  x: 0,
-  y: 0,
-  x2: 0,
-  y2: 1,
-  colorStops: [
-    { offset: 0, color },
-    { offset: 1, color: lighten(color, 0.55) },
-  ],
-})
 
 /** One month of money in (income) and money out (expenses). */
 export type TrendPoint = { month: string; income: number; expenses: number }
@@ -114,11 +111,18 @@ export function TrendChart({
         ]
       : []
 
+  // the cash-in colour, a touch softer than the full theme colour
+  const inColor = lighten(surfaceColors.primary, 0.85)
+  // one bar per month; earlier months are lighter than the latest one
+  const bars = (values: number[]) =>
+    values.map((value, i) => ({ value, itemStyle: { opacity: i === values.length - 1 ? 1 : PAST_OPACITY } }))
+
   const option: EChartsOption = {
     animationDuration: 350,
-    // the app's font (Source Sans 3) for every label, legend and tooltip; ECharts would otherwise use the browser's default
-    textStyle: { fontFamily: "'Source Sans 3 Variable', sans-serif" },
+    // the app's font for every label, legend and tooltip; ECharts would otherwise use the browser's default
+    textStyle: { fontFamily: CHART_FONT },
     grid: { top: 12, right: 12, bottom: 48, left: 48 },
+    // the keys under the bars (Cash in / Cash out)
     legend: {
       bottom: 0,
       icon: 'circle',
@@ -131,7 +135,7 @@ export function TrendChart({
       // a soft grey band behind the month under the mouse
       axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(148, 163, 184, 0.08)' } },
       padding: [4, 8],
-      textStyle: { fontSize: 11, lineHeight: 14, fontFamily: "'Source Sans 3 Variable', sans-serif" },
+      textStyle: { fontSize: 11, lineHeight: 14, fontFamily: CHART_FONT },
       valueFormatter: (value) => formatTzs(Number(value)),
     },
     xAxis: {
@@ -151,29 +155,29 @@ export function TrendChart({
         color: '#868e96',
         formatter: (value: number) => compact(value),
       },
-      splitLine: { lineStyle: { color: '#e9ecef', type: 'dashed' } },
+      splitLine: { lineStyle: { color: '#f1f3f5', type: 'dashed' } },
     },
     series: [
       {
         name: names.in,
         type: 'bar',
-        data: data.map((point) => point.income),
-        barMaxWidth: 34,
-        // a small gap between the two bars of a month, a wider one between months
-        barGap: '20%',
-        barCategoryGap: '24%',
-        // rounded tops, square bottoms
-        itemStyle: { color: barFill(surfaceColors.primary), borderRadius: [4, 4, 0, 0] },
-        // the hovered bar shows its full colour
-        emphasis: { itemStyle: { color: surfaceColors.primary } },
+        data: bars(data.map((point) => point.income)),
+        // slim bars: a small gap between the two bars of a month, a wide one between months
+        barMaxWidth: 24,
+        barGap: '12%',
+        barCategoryGap: '40%',
+        // one solid colour, rounded tops, square bottoms
+        itemStyle: { color: inColor, borderRadius: [4, 4, 0, 0] },
+        // the hovered month shows at full strength
+        emphasis: { itemStyle: { opacity: 1 } },
       },
       {
         name: names.out,
         type: 'bar',
-        data: data.map((point) => point.expenses),
-        barMaxWidth: 34,
-        itemStyle: { color: barFill(OUT_COLOR), borderRadius: [4, 4, 0, 0] },
-        emphasis: { itemStyle: { color: OUT_COLOR } },
+        data: bars(data.map((point) => point.expenses)),
+        barMaxWidth: 24,
+        itemStyle: { color: OUT_COLOR, borderRadius: [4, 4, 0, 0] },
+        emphasis: { itemStyle: { opacity: 1 } },
       },
     ],
   }
@@ -181,18 +185,20 @@ export function TrendChart({
   return (
     <ChartCard
       title={title}
-      subtitle={subtitle}
+      // the "what the figures cover" note sits with the subtitle, not alone between the figures and the bars
+      subtitle={caption ? `${subtitle} · ${caption}` : subtitle}
       className="lg:col-span-2"
       cardHeight={256}
+      // the tinted Cash in / Cash out panels right under the title need no line between them
+      headerLine={!stats}
       footerOnTop
       footer={
         stats ? (
           // figures tagged 'in' / 'out' get a heading in their line's colour, so the row doubles as the legend
           <StatFooter
             stats={stats}
-            caption={caption}
             groups={[
-              { key: 'in', name: names.in, color: surfaceColors.primary, icon: 'arrow-up' },
+              { key: 'in', name: names.in, color: inColor, icon: 'arrow-up', iconColor: IN_ARROW },
               { key: 'out', name: names.out, color: OUT_COLOR, icon: 'arrow-down' },
             ]}
           />
