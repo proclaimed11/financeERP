@@ -25,7 +25,7 @@
 
 import { AppIcon } from '../appIcon'
 import { LONG_TEXT_CLASS, LONG_TEXT_COLUMNS } from './longText'
-import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useIsFetching, useIsMutating } from '@tanstack/react-query'
 import {
   ActionIcon,
@@ -644,25 +644,26 @@ export function CustomTable<T extends object>({
     ? records.slice((page - 1) * pageSize, page * pageSize)
     : records
 
+  // these adjust state while rendering, when a value changed since the last render (React's
+  // "storing information from previous renders" pattern), instead of in an effect that renders twice
+
   // a new search or filter goes back to page 1 and clears the selection,
   // so you never act on rows that are hidden from view
-  useEffect(() => {
+  const [lastQuery, setLastQuery] = useState({ search, selectValues, dateRanges })
+  if (lastQuery.search !== search || lastQuery.selectValues !== selectValues || lastQuery.dateRanges !== dateRanges) {
+    setLastQuery({ search, selectValues, dateRanges })
     setPage(1)
     setSelectedRecords([])
-  }, [search, selectValues, dateRanges])
-
-  useEffect(() => {
-    setPage(1)
-  }, [pageSize])
+  }
 
   // if rows disappear and the current page no longer exists, step back
-  useEffect(() => {
-    if (page > lastPage) setPage(lastPage)
-  }, [page, lastPage])
+  if (page > lastPage) setPage(lastPage)
 
   // when the parent changes the data (for example after a delete),
   // drop selections and open rows that no longer exist
-  useEffect(() => {
+  const [lastData, setLastData] = useState(data)
+  if (lastData !== data) {
+    setLastData(data)
     const ids = new Set(data.map((r) => field(r, idAccessor)))
     setSelectedRecords((prev) => {
       const next = prev.filter((r) => ids.has(field(r, idAccessor)))
@@ -672,7 +673,13 @@ export function CustomTable<T extends object>({
       const next = prev.filter((id) => ids.has(id))
       return next.length === prev.length ? prev : next
     })
-  }, [data, idAccessor])
+  }
+
+  /** A new number of rows per page goes back to page 1. */
+  const changePageSize = (n: number) => {
+    setPageSize(n)
+    setPage(1)
+  }
 
   /* ---------- selection ---------- */
 
@@ -906,7 +913,7 @@ export function CustomTable<T extends object>({
           page,
           onPageChange: setPage,
           ...(pageSizeOptions
-            ? { recordsPerPageOptions: pageSizeOptions, onRecordsPerPageChange: setPageSize }
+            ? { recordsPerPageOptions: pageSizeOptions, onRecordsPerPageChange: changePageSize }
             : {}),
         }
       : {}
