@@ -126,8 +126,10 @@ export function StatWidget({
       radius="md"
       withBorder={false}
       shadow="none"
-      className={`border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition duration-150 ${
-        onClick ? 'hover:border-slate-300 hover:shadow-[0_6px_18px_rgba(15,23,42,0.08)]' : ''
+      // always raised: a faint border and the same soft shadow the Quick Actions tiles get on hover; a clickable
+      // widget rises a little further on hover
+      className={`border border-slate-100 bg-white shadow-[0_6px_16px_rgba(15,23,42,0.09)] transition duration-150 ${
+        onClick ? 'hover:-translate-y-0.5 hover:border-slate-200 hover:shadow-[0_10px_24px_rgba(15,23,42,0.11)] motion-reduce:hover:translate-y-0' : ''
       }`}
     >
            <Tag
