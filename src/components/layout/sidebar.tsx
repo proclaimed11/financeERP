@@ -399,7 +399,7 @@ export function Sidebar({
                     aria-expanded={isOpen}
                     // the section holding the current page shows the same active state as a single nav (Dashboard):
                     // the highlighted pill and the filled theme-coloured icon chip
-                    className={`group flex ml-5 mr-2 w-[calc(100%-28px)] rounded-md items-center gap-3 pl-1.5 pr-3 py-[3px] text-left transition-colors hover:bg-sidebar-highlight hover:text-sidebar-highlight-text ${
+                    className={`group flex ml-5 mr-2 w-[calc(100%-1.75rem)] rounded-md items-center gap-3 pl-1.5 pr-3 py-[3px] text-left transition-colors hover:bg-sidebar-highlight hover:text-sidebar-highlight-text ${
                       keys.includes(active) ? 'bg-sidebar-highlight text-sidebar-highlight-text' : 'text-sidebar-text'
                     } ${grouped ? 'rounded-b-none' : ''} ${expandedOnly}`}
                   >
@@ -473,7 +473,7 @@ export function Sidebar({
                       // is a soft pill (no bar on the left edge any more)
                       // the highlight starts 6px before the icon chip; on the icon rail it is centred instead
                       className={`group relative ${
-                        grouped ? 'w-full' : 'ml-5 mr-2 w-[calc(100%-28px)]'
+                        grouped ? 'w-full' : 'ml-5 mr-2 w-[calc(100%-1.75rem)]'
                       } rounded-md flex items-center text-left transition-colors ${
                         // rows trimmed for a tighter menu (was 7px / 5px above and below)
                         foldable ? 'gap-2 py-[5px] pl-[50px] pr-3' : 'gap-3 pl-1.5 pr-3 py-[3px]'

@@ -8,7 +8,10 @@
  *   1. {@link TrendPoint}: one month of income and expenses
  *   2. {@link TrendChart}: shows the figures it is given (or works out six-month totals, profit and margin), then
  *      draws two slim solid bars side by side for each month (a grouped bar chart, e.g. Cash in vs Cash out); the
- *      latest month is at full strength and earlier months are lighter ({@link PAST_OPACITY})
+ *      latest month is at full strength and earlier months are lighter ({@link PAST_OPACITY}); each bar fades from
+ *      its colour at the top to a lighter shade at the bottom ({@link fade}), and the bars grow up when the chart loads
+ *   3. {@link tooltipHtml}: hovering a month shades its column and shows both amounts plus the Net (in minus out),
+ *      green when positive and red when negative
  */
 
 // ==========================================================================================
@@ -24,8 +27,11 @@ import { useAppTheme } from '../../theme/themeContext'
 
 // #region Helpers
 
-/** The second bar's colour (expenses / cash out): brick red. */
-export const OUT_COLOR = '#fb923c'
+/** The second bar's colour (expenses / cash out): a soft coral red. */
+export const OUT_COLOR = '#f58b8b'
+
+/** The Cash out icon: a deeper coral than the bars, so a white icon on its gradient tile stays clear. */
+export const OUT_ICON = '#ec6a6a'
 
 /** The Cash in arrow: always green, whatever the theme (money coming in is good news). */
 const IN_ARROW = '#22c55e'
@@ -43,6 +49,45 @@ function lighten(color: string, share: number) {
   const n = parseInt(hex[1], 16)
   const mix = (c: number) => Math.round(c * share + 255 * (1 - share))
   return `rgb(${mix((n >> 16) & 255)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`
+}
+
+/** A bar fill that fades from its colour at the top to a lighter shade at the bottom. */
+const fade = (top: string, bottom: string) => ({
+  type: 'linear' as const,
+  x: 0,
+  y: 0,
+  x2: 0,
+  y2: 1,
+  colorStops: [
+    { offset: 0, color: top },
+    { offset: 1, color: bottom },
+  ],
+})
+
+/** Makes text safe to put inside the hover box's HTML. */
+const esc = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
+
+/** The hover box: the month, both amounts with their colour dot, then the Net in green (up) or red (down). */
+function tooltipHtml(point: TrendPoint, names: { in: string; out: string }, colors: { in: string; out: string }) {
+  const net = point.income - point.expenses
+  const row = (dot: string, label: string, value: string, valueColor = '#1f2430') =>
+    `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:4px">` +
+    `<span style="display:inline-flex;align-items:center;gap:6px;color:#64748b">${dot}${esc(label)}</span>` +
+    `<span style="font-weight:600;color:${valueColor};font-variant-numeric:tabular-nums">${value}</span></div>`
+  const dot = (color: string) =>
+    `<span style="width:8px;height:8px;border-radius:50%;background:${color};display:inline-block"></span>`
+  const netColor = net > 0 ? '#16a34a' : net < 0 ? '#dc2626' : '#64748b'
+  const sign = net > 0 ? '+' : net < 0 ? '−' : ''
+  return (
+    `<div style="min-width:180px">` +
+    `<div style="font-weight:600;color:#1f2430;margin-bottom:2px">${esc(point.month)}</div>` +
+    row(dot(colors.in), names.in, formatTzs(point.income)) +
+    row(dot(colors.out), names.out, formatTzs(point.expenses)) +
+    `<div style="border-top:1px solid #f1f3f5;margin-top:6px"></div>` +
+    row('', 'Net', `${sign}${formatTzs(Math.abs(net))}`, netColor) +
+    `</div>`
+  )
 }
 
 /** One month of money in (income) and money out (expenses). */
@@ -111,14 +156,18 @@ export function TrendChart({
         ]
       : []
 
-  // the cash-in colour, a lighter step of the theme colour
+  // the cash-in colour, a lighter step of the theme colour; the bars fade to a lighter step still at the bottom
   const inColor = lighten(surfaceColors.primary, 0.75)
+  const inBottom = lighten(surfaceColors.primary, 0.42)
+  const outBottom = lighten(OUT_COLOR, 0.6)
   // one bar per month; earlier months are lighter than the latest one
   const bars = (values: number[]) =>
     values.map((value, i) => ({ value, itemStyle: { opacity: i === values.length - 1 ? 1 : PAST_OPACITY } }))
 
   const option: EChartsOption = {
-    animationDuration: 350,
+    // the bars grow up from the bottom, one month after another
+    animationDuration: 700,
+    animationEasing: 'cubicOut',
     // the app's font for every label, legend and tooltip; ECharts would otherwise use the browser's default
     textStyle: { fontFamily: CHART_FONT },
     grid: { top: 12, right: 12, bottom: 48, left: 48 },
@@ -133,10 +182,16 @@ export function TrendChart({
     tooltip: {
       trigger: 'axis',
       // a soft grey band behind the month under the mouse
-      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(148, 163, 184, 0.08)' } },
-      padding: [4, 8],
-      textStyle: { fontSize: 11, lineHeight: 14, fontFamily: CHART_FONT },
-      valueFormatter: (value) => formatTzs(Number(value)),
+      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(148, 163, 184, 0.12)' } },
+      padding: [8, 12],
+      borderWidth: 0,
+      extraCssText: 'border-radius:8px;box-shadow:0 6px 20px rgba(15,23,42,0.12);',
+      textStyle: { fontSize: 12, lineHeight: 16, fontFamily: CHART_FONT },
+      formatter: (params) => {
+        const first = Array.isArray(params) ? params[0] : params
+        const point = data[first?.dataIndex ?? -1]
+        return point ? tooltipHtml(point, names, { in: inColor, out: OUT_COLOR }) : ''
+      },
     },
     xAxis: {
       type: 'category',
@@ -166,18 +221,20 @@ export function TrendChart({
         barMaxWidth: 24,
         barGap: '12%',
         barCategoryGap: '40%',
-        // one solid colour, rounded tops, square bottoms
-        itemStyle: { color: inColor, borderRadius: [4, 4, 0, 0] },
+        // fades from its colour at the top to a lighter shade at the bottom; rounded tops, square bottoms
+        itemStyle: { color: fade(inColor, inBottom), borderRadius: [4, 4, 0, 0] },
         // the hovered month shows at full strength
         emphasis: { itemStyle: { opacity: 1 } },
+        animationDelay: (i: number) => i * 60,
       },
       {
         name: names.out,
         type: 'bar',
         data: bars(data.map((point) => point.expenses)),
         barMaxWidth: 24,
-        itemStyle: { color: OUT_COLOR, borderRadius: [4, 4, 0, 0] },
+        itemStyle: { color: fade(OUT_COLOR, outBottom), borderRadius: [4, 4, 0, 0] },
         emphasis: { itemStyle: { opacity: 1 } },
+        animationDelay: (i: number) => i * 60 + 30,
       },
     ],
   }
@@ -199,7 +256,7 @@ export function TrendChart({
             stats={stats}
             groups={[
               { key: 'in', name: names.in, color: inColor, icon: 'arrow-up', iconColor: IN_ARROW },
-              { key: 'out', name: names.out, color: OUT_COLOR, icon: 'arrow-down' },
+              { key: 'out', name: names.out, color: OUT_COLOR, icon: 'arrow-down', iconColor: OUT_ICON },
             ]}
           />
         ) : footerStats.length > 0 ? (

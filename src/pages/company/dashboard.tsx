@@ -24,7 +24,7 @@
 
 import dayjs from 'dayjs'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
-import { OUT_COLOR, TrendChart } from '../../components/dashboard/trendChart'
+import { OUT_ICON, TrendChart } from '../../components/dashboard/trendChart'
 import { NoticeboardCard } from '../../components/dashboard/financeCalendar'
 import { OverdueCustomers } from '../../components/dashboard/overdueCustomers'
 import type { FooterStat } from '../../components/dashboard/statFooter'
@@ -77,22 +77,22 @@ export function Dashboard() {
   // the next statutory deadline: the 20th of this month, or of next month once it has passed
   const nextDeadline = (dayjs().date() <= 20 ? dayjs().date(20) : dayjs().add(1, 'month').date(20)).format('D MMM')
 
-  // the figures above the chart: cash in (revenue, receivables), then cash out (expenses, payables, tax), each only
-  // when the role may see its area
+  // the figures above the chart, each only when the role may see its area. Cash in: what was received this month,
+  // then what customers still owe (To collect). Cash out: what was paid, then what is still owed (Bills, Tax)
   const cashStats: FooterStat[] = [
     ...(showProfit
-      ? [{ group: 'in', label: 'Revenue', value: formatTzs(t.revenue), change: t.revenueChange, upIs: 'good' as const }]
+      ? [{ group: 'in', label: 'Received', value: formatTzs(t.revenue), change: t.revenueChange, vs: 'vs last month', upIs: 'good' as const }]
       : []),
     ...(showReceivables
-      ? [{ group: 'in', label: 'Receivables', value: formatTzs(t.receivables), note: { text: `${short(t.receivablesOverdue)} overdue`, tone: 'risk' as const } }]
+      ? [{ group: 'in', label: 'To collect', value: formatTzs(t.receivables), note: { text: `${short(t.receivablesOverdue)} overdue`, tone: 'risk' as const } }]
       : []),
     ...(showProfit
-      ? [{ group: 'out', label: 'Expenses', value: formatTzs(t.expenses), change: t.expensesChange, upIs: 'neutral' as const }]
+      ? [{ group: 'out', label: 'Paid', value: formatTzs(t.expenses), change: t.expensesChange, vs: 'vs last month', upIs: 'neutral' as const }]
       : []),
     ...(showPayables
       ? [
-          { group: 'out', label: 'Payables', value: formatTzs(t.payables), note: { text: `${short(t.billsDueThisWeek)} due this week`, tone: 'attention' as const } },
-          { group: 'out', label: 'Tax & Statutory', value: formatTzs(t.statutoryOwed), note: { text: `${short(t.statutoryNextDue)} due ${nextDeadline}`, tone: 'attention' as const } },
+          { group: 'out', label: 'Bills to pay', value: formatTzs(t.payables), note: { text: `${short(t.billsDueThisWeek)} due this week`, tone: 'attention' as const } },
+          { group: 'out', label: 'Tax to pay', value: formatTzs(t.statutoryOwed), note: { text: `${short(t.statutoryNextDue)} due ${nextDeadline}`, tone: 'attention' as const } },
         ]
       : []),
   ]
@@ -168,7 +168,7 @@ export function Dashboard() {
                 label="Total Cash Out"
                 value={formatTzs(totalOut)}
                 icon="banknote-arrow-up"
-                color={OUT_COLOR}
+                color={OUT_ICON}
                 hint={sixMonths}
               />
             )}
@@ -190,7 +190,7 @@ export function Dashboard() {
                 subtitle="Money coming in each month compared with money going out"
                 names={{ in: 'Cash in', out: 'Cash out' }}
                 stats={cashStats}
-                caption="This month so far · arrows compare with last month"
+                caption="This month so far"
               />
             </div>
           )}

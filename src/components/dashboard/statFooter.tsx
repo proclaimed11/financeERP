@@ -6,11 +6,11 @@
  * How it works, start to end (Ctrl+Click a name to jump to its code):
  * ------------------------------------------------------------------------
  *   1. {@link FooterStat}: one figure: a value and a label, plus a change arrow or a short coloured note
- *   2. {@link StatFooter}: with groups (e.g. Cash in | Cash out) each group is a softly tinted panel in its chart
- *      colour, its name on top and its figures in equal columns; without groups the figures sit in one row. Phones:
+ *   2. {@link StatFooter}: with groups (e.g. Cash in | Cash out) each group is a white card with its name as a dark
+ *      heading and its white icon on a bold gradient tile ({@link IconTile}), its name on top and its figures in equal columns; without groups the figures sit in one row. Phones:
  *      the panels stack, two figures per line. An optional caption goes underneath
- *   3. {@link Figure}: one figure, left-aligned: a quiet label, the amount, then its change or note in its colour
- *      ({@link TopLine})
+ *   3. {@link Figure}: one figure, left-aligned: a quiet label, the amount, then its change or note
+ *      ({@link TopLine}): the marker and number in colour, the words in grey ("▲ 4.2% vs last month", "6.35M overdue")
  *   4. {@link bigShort}: amounts from 1 billion are shortened like the stat widgets (1.25B), smaller ones stay full
  */
 
@@ -29,6 +29,8 @@ export type FooterStat = {
   value: string
   /** change vs the previous period, in percent (or points when `unit` is 'pts') */
   change?: number
+  /** what the change is compared with, shown after it in grey, e.g. 'vs last month' */
+  vs?: string
   /** what the change is measured in, default '%' */
   unit?: '%' | 'pts'
   /** 'good' = green when it goes up, 'bad' = red when it goes up, 'neutral' = never coloured */
@@ -80,6 +82,22 @@ function Marker({ group, size }: { group?: StatGroup; size: number }) {
   return <span className="shrink-0 rounded-full" style={{ backgroundColor: group.color, width: size / 2, height: size / 2 }} />
 }
 
+/** A group's icon in white on a bold rounded tile, a diagonal gradient of its colour (like the Quick Actions icons). */
+function IconTile({ group }: { group: StatGroup }) {
+  const c = group.iconColor ?? group.color
+  return (
+    <span
+      className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[7px] text-white"
+      style={{
+        background: `linear-gradient(135deg, color-mix(in srgb, ${c} 70%, white) 0%, ${c} 100%)`,
+        boxShadow: `0 2px 5px color-mix(in srgb, ${c} 35%, transparent)`,
+      }}
+    >
+      <AppIcon name={group.icon ?? 'circle'} size={13} strokeWidth={2.75} />
+    </span>
+  )
+}
+
 /** The colour of each note tone (text only, no background). */
 const NOTE_INK = { risk: 'text-red-500', attention: 'text-amber-500', good: 'text-green-500' }
 
@@ -109,24 +127,32 @@ function Caret({ up }: { up: boolean }) {
   )
 }
 
-/** The line under an amount: its change or its note, in its colour. */
+/** The line under an amount: the marker and number in colour, the words after them in grey. */
 function TopLine({ s }: { s: FooterStat }) {
   if (s.note) {
+    // "6.35M overdue": the first word (the amount) in colour, the rest grey
+    const [lead, ...rest] = s.note.text.split(' ')
     return (
-      <span className={`${SMALL_LINE} ${NOTE_INK[s.note.tone]}`}>
-        <AppIcon name={s.note.tone === 'good' ? 'circle-check' : 'triangle-alert'} size={11} />
-        <span className="truncate">{s.note.text}</span>
+      <span className={`${SMALL_LINE} text-slate-400`}>
+        <span className={`inline-flex shrink-0 items-center gap-1 ${NOTE_INK[s.note.tone]}`}>
+          <AppIcon name={s.note.tone === 'good' ? 'circle-check' : 'triangle-alert'} size={11} />
+          {lead}
+        </span>
+        {rest.length > 0 && <span className="truncate">{rest.join(' ')}</span>}
       </span>
     )
   }
   if (s.change === undefined) return <div className="h-[18px]" />
   const direction = Math.abs(s.change) < FLAT_BELOW ? 'flat' : s.change > 0 ? 'up' : 'down'
   return (
-    <span className={`${SMALL_LINE} ${tone(direction, s.upIs ?? 'good')}`}>
-      {direction === 'up' && <Caret up />}
-      {direction === 'down' && <Caret up={false} />}
-      {direction === 'flat' ? '0' : Math.abs(s.change).toFixed(1)}
-      {s.unit ?? '%'}
+    <span className={`${SMALL_LINE} text-slate-400`}>
+      <span className={`inline-flex shrink-0 items-center gap-1 ${tone(direction, s.upIs ?? 'good')}`}>
+        {direction === 'up' && <Caret up />}
+        {direction === 'down' && <Caret up={false} />}
+        {direction === 'flat' ? '0' : Math.abs(s.change).toFixed(1)}
+        {s.unit ?? '%'}
+      </span>
+      {s.vs && <span className="truncate">{s.vs}</span>}
     </span>
   )
 }
@@ -187,20 +213,15 @@ export function StatFooter({ stats, caption, groups = [] }: StatFooterProps) {
             return (
               <div
                 key={r.group.key}
-                style={
-                  {
-                    '--span': r.count,
-                    backgroundColor: `color-mix(in srgb, ${r.group.color} 4.5%, white)`,
-                    borderColor: `color-mix(in srgb, ${r.group.color} 9%, white)`,
-                  } as CSSProperties
-                }
-                className="min-w-0 rounded-lg border px-3 py-2 shadow-[0_1px_6px_rgba(76,87,125,0.08)] lg:[flex:var(--span)_1_0%]"
+                // white card with its icon and name as a dark heading
+                style={{ '--span': r.count } as CSSProperties}
+                className="min-w-0 overflow-hidden rounded-lg border border-slate-100 bg-white shadow-[0_1px_6px_rgba(76,87,125,0.08)] lg:[flex:var(--span)_1_0%]"
               >
-                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <Marker group={r.group} size={13} />
+                <div className="flex items-center gap-2 px-3 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-700">
+                  <IconTile group={r.group} />
                   {r.group.name}
                 </div>
-                <div className={`grid grid-cols-2 gap-x-4 ${GROUP_COLS[r.count] ?? 'lg:grid-cols-3'}`}>
+                <div className={`grid grid-cols-2 gap-x-4 px-3 py-1.5 ${GROUP_COLS[r.count] ?? 'lg:grid-cols-3'}`}>
                   {mine.map((s) => (
                     <Figure key={s.label} s={s} marker={r.group} />
                   ))}

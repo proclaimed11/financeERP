@@ -9,7 +9,7 @@
  *   2. {@link shorten} / {@link sizeFor}: numbers up to 999,999,999 show in full; from 1 billion they are
  *      shortened (1.25B, 3T); long ones shrink to fit
  *   3. The tile shows a header band with the label and change (a solid arrowhead, {@link ArrowTip}), then the
- *      icon, value and a short note
+ *      icon (white, on a rounded-square gradient of the widget's colour that pops out with a soft coloured shadow), value and a short note
  */
 
 // ==========================================================================================
@@ -24,7 +24,7 @@ type StatWidgetProps = {
   label: string
   /** Lucide icon name, e.g. 'users' */
   icon: string
-  /** color of the icon circle, any CSS color */
+  /** color of the icon tile, any CSS color */
   color: string
   /** optional override for the value color, defaults to the normal dark text */
   valueColor?: string
@@ -173,11 +173,15 @@ export function StatWidget({
             </div>
 
             <div className="flex w-full items-center gap-3">
-            {/* a solid circle in the widget's own colour with a white icon, bold like the quick-action icons */}
+            {/* a white icon on a diagonal gradient of the widget's colour, lifted by a soft shadow in the same colour
+                (the same look as the Cash in / Cash out icon tiles) */}
             <span
               aria-hidden="true"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white shadow-[0_1px_2px_rgba(15,23,42,0.18)]"
-              style={{ backgroundColor: color }}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-white"
+              style={{
+                background: `linear-gradient(135deg, color-mix(in srgb, ${color} 70%, white) 0%, ${color} 100%)`,
+                boxShadow: `0 2px 5px color-mix(in srgb, ${color} 35%, transparent)`,
+              }}
             >
               <AppIcon name={icon} size={15} strokeWidth={1.75} />
             </span>

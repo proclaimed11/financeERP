@@ -193,18 +193,18 @@ function IconSquare({ icon, color, large = false }: { icon: string; color: Swatc
   )
 }
 
-/** A pinned tile's shape (white with a grey border, see Tile). On hover it lifts with a soft shadow. */
+/** A pinned tile's shape (white with a faint grey border, see Tile). On hover it rises 2px with a soft shadow. */
 const TILE =
-  'group relative flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-md border px-2 py-2.5 text-center no-underline transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[0_4px_12px_rgba(15,23,42,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
+  'group relative flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-md border px-2 py-2.5 text-center no-underline transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-slate-200 hover:shadow-[0_6px_16px_rgba(15,23,42,0.09)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
 
 /**
- * One pinned tile, plain white with a light grey border: the coloured icon on top, the name centred below it,
+ * One pinned tile, plain white with a faint grey border: the coloured icon on top, the name centred below it,
  * and the red count in the top-right corner (the hint shows on hover).
  */
 function Tile({ a, large = false }: { a: Action; large?: boolean }) {
   const count = countFor(a.key)
   return (
-    <Link to={a.to} title={a.hint} className={`${TILE} border-slate-200 bg-white ${large ? '!gap-2.5 !px-4 !py-7' : ''}`}>
+    <Link to={a.to} title={a.hint} className={`${TILE} border-slate-100 bg-white ${large ? '!gap-2.5 !px-4 !py-7' : ''}`}>
       <IconSquare icon={a.icon} color={a.color} large={large} />
       <span
         className={`w-full truncate font-medium text-slate-800 group-hover:text-brand ${large ? 'text-[14px]' : 'text-[12.5px]'}`}

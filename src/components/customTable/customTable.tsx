@@ -7,7 +7,10 @@
  * ------------------------------------------------------------------------
  *   1. {@link CustomTable}: a page passes its rows, columns and which columns can be filtered
  *   2. {@link FilterButton}: the filter bar beside the search box, one button per filter ("Status: All")
- *   3. {@link CustomTable}: the rows are searched, filtered, sorted and split into pages (10 rows per page by default)
+ *   3. {@link CustomTable}: the rows are searched, filtered, sorted and split into pages
+ *   3b. {@link TablePager}: the page bar under the table, "Showing 1–10 of 248" on the left, rows per page and the
+ *      page buttons on the right; {@link readPageSize} starts at 10, or the 10 / 25 / 50 picked last time on this
+ *      table (remembered in the browser by {@link savePageSize})
  *   4. {@link downloadCsv} / {@link printTable}: export or print what is showing (or what is selected), from two
  *      small icon buttons joined into one control (Export CSV menu, Print)
  *   5. {@link useRefreshing}: while any save / create / delete runs, and until the lists it changed have loaded
@@ -27,6 +30,7 @@ import { AppIcon } from '../appIcon'
 import { LONG_TEXT_CLASS, LONG_TEXT_COLUMNS } from './longText'
 import { useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useIsFetching, useIsMutating } from '@tanstack/react-query'
+import { useLocation } from 'react-router-dom'
 import {
   ActionIcon,
   Button,
@@ -35,7 +39,9 @@ import {
   Group,
   Menu,
   Modal,
+  Pagination,
   Popover,
+  Select,
   Skeleton,
   Stack,
   Text,
@@ -158,13 +164,6 @@ export type CustomTableProps<T extends object> = {
 type FilterDef =
   | { key: string; type: 'select'; options: ComboboxData }
   | { key: string; type: 'date' }
-
-type PaginationProps = {
-  totalRecords: number
-  recordsPerPage: number
-  page: number
-  onPageChange: (page: number) => void
-}
 
 const field = (row: object, key: string): unknown =>
   (row as unknown as Record<string, unknown>)[key]
@@ -451,8 +450,92 @@ const SORT_ICONS = { sorted: <SortTriangles active />, unsorted: <SortTriangles 
 // again for compact rows (first 6 / 10 / 14 / 18 / 22, then 4 / 7 / 10 / 13 / 16); px: the side padding,
 // one step smaller than before (was sm / md / md / lg / xl); md widened again from sm to lg so columns have room,
 // a table wider than the screen scrolls sideways instead
-// the cell text size of every table, whatever its size: the same 13.5px as the values pages draw with text-sm (src/index.css)
-const TABLE_TEXT = '13.5px'
+// the cell text size of every table, whatever its size: the same 13px as the values pages draw with text-sm (src/index.css)
+const TABLE_TEXT = '13px'
+
+/** The rows-per-page choices every table offers, unless a page passes its own. */
+const DEFAULT_PAGE_SIZES = [10, 25, 50]
+
+/** Where a table's choice is kept in the browser: one per page and table (its export name). */
+const pageSizeKey = (path: string, table: string) => `finerp.table-rows:${path}:${table}`
+
+/** The rows per page picked last time on this table, if it is still one of the choices. */
+function readPageSize(key: string, fallback: number, options: number[]): number {
+  try {
+    const saved = Number(localStorage.getItem(key))
+    return options.includes(saved) ? saved : fallback
+  } catch {
+    return fallback
+  }
+}
+
+/** Remembers the rows per page for next time; a browser that blocks storage just forgets. */
+function savePageSize(key: string, size: number) {
+  try {
+    localStorage.setItem(key, String(size))
+  } catch {
+    // storage blocked (private mode): the choice lasts until the page is left
+  }
+}
+
+/** The page bar under a table: the count on the left, rows per page and the page buttons on the right. */
+function TablePager({
+  page,
+  lastPage,
+  pageSize,
+  total,
+  options,
+  onPage,
+  onPageSize,
+}: {
+  page: number
+  lastPage: number
+  pageSize: number
+  total: number
+  options: number[]
+  onPage: (page: number) => void
+  onPageSize: (size: number) => void
+}) {
+  const from = (page - 1) * pageSize + 1
+  const to = Math.min(page * pageSize, total)
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-1 pt-3 text-[12.5px] text-slate-500">
+      <span aria-live="polite">
+        Showing{' '}
+        <span className="font-medium text-slate-700 tabular-nums">
+          {from.toLocaleString()}–{to.toLocaleString()}
+        </span>{' '}
+        of <span className="font-medium text-slate-700 tabular-nums">{total.toLocaleString()}</span>{' '}
+        {total === 1 ? 'record' : 'records'}
+      </span>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex items-center gap-2">
+          <span>Rows per page</span>
+          <Select
+            aria-label="Rows per page"
+            size="xs"
+            w={72}
+            allowDeselect={false}
+            withCheckIcon={false}
+            data={options.map(String)}
+            value={String(pageSize)}
+            onChange={(v) => v && onPageSize(Number(v))}
+          />
+        </div>
+        <Pagination
+          size="sm"
+          radius="md"
+          total={lastPage}
+          value={page}
+          onChange={onPage}
+          siblings={1}
+          boundaries={1}
+          getControlProps={(control) => ({ 'aria-label': control === 'previous' ? 'Previous page' : 'Next page' })}
+        />
+      </div>
+    </div>
+  )
+}
 
 const SIZES = {
   xs: { fz: 'xs', text: TABLE_TEXT,   py: 3,  px: 'xs', head: 12, pagination: 'xs' },
@@ -520,7 +603,11 @@ export function CustomTable<T extends object>({
   const [selectValues, setSelectValues] = useState<Record<string, string[]>>({})
   const [dateRanges, setDateRanges] = useState<Record<string, DateRange>>({})
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(pageSizeProp)
+  // 10 by default, or what was picked last time on this table (10 / 25 / 50)
+  const { pathname } = useLocation()
+  const sizeOptions = pageSizeOptions ?? DEFAULT_PAGE_SIZES
+  const sizeKey = pageSizeKey(pathname, exportFileName)
+  const [pageSize, setPageSize] = useState(() => readPageSize(sizeKey, pageSizeProp, sizeOptions))
   // a unique id per table, so the "Search" label points at its own box (pages can show several tables)
   const searchId = useId()
   const [sortStatus, setSortStatus] = useState<DataTableSortStatus<T>>(() => {
@@ -678,6 +765,7 @@ export function CustomTable<T extends object>({
   /** A new number of rows per page goes back to page 1. */
   const changePageSize = (n: number) => {
     setPageSize(n)
+    savePageSize(sizeKey, n)
     setPage(1)
   }
 
@@ -903,22 +991,6 @@ export function CustomTable<T extends object>({
       }
     : {}
 
-  // cast to the "pagination on" shape so DataTable's props union type-checks;
-  // when pagination is off, an empty object is spread at runtime
-  const paginationProps = (
-    pagination
-      ? {
-          totalRecords: records.length,
-          recordsPerPage: pageSize,
-          page,
-          onPageChange: setPage,
-          ...(pageSizeOptions
-            ? { recordsPerPageOptions: pageSizeOptions, onRecordsPerPageChange: changePageSize }
-            : {}),
-        }
-      : {}
-  ) as PaginationProps
-
   const showToolbar = Boolean(
     searchInput || exportCsv || print || filterList.length > 0 || toolbarLeft || toolbarRight
   )
@@ -943,7 +1015,8 @@ export function CustomTable<T extends object>({
                 leftSectionPointerEvents="none"
                 value={search}
                 onChange={(e) => setSearch(e.currentTarget.value)}
-                w={280}
+                // 240px (was 280): enough for a name or number without crowding the filters beside it
+                w={240}
                 classNames={{ input: 'border-slate-200 placeholder:text-slate-400' }}
                 // the typed text and the placeholder a little larger than the xs default (12px)
                 // the magnifier's outline takes the theme colour
@@ -1117,7 +1190,6 @@ export function CustomTable<T extends object>({
         noRecordsIcon={noRecordIcon ?? <FolderOpenIcon />}
         minHeight={records.length === 0 && !showSkeleton ? 200 : undefined}
         maxHeight={maxHeight}
-        paginationSize={s.pagination}
         // when the table is wider than the screen and scrolls sideways, the last column (usually the row
         // actions) stays in place and the other columns slide under it, with a soft shadow on its edge
         pinLastColumn
@@ -1144,7 +1216,6 @@ export function CustomTable<T extends object>({
         onSortStatusChange={setSortStatus}
         sortIcons={SORT_ICONS}
         {...selectionProps}
-        {...paginationProps}
         rowClassName={
           onRowClick
             ? 'cursor-pointer transition-colors hover:bg-gray-50 active:bg-gray-100'
@@ -1169,6 +1240,19 @@ export function CustomTable<T extends object>({
             : undefined
         }
       />
+
+      {/* our own page bar (the rows are already cut into pages above); hidden while loading or when empty */}
+      {pagination && !showSkeleton && records.length > 0 && (
+        <TablePager
+          page={page}
+          lastPage={lastPage}
+          pageSize={pageSize}
+          total={records.length}
+          options={sizeOptions}
+          onPage={setPage}
+          onPageSize={changePageSize}
+        />
+      )}
 
       <Modal
         opened={confirmOpen}
