@@ -34,7 +34,7 @@ export const OUT_COLOR = '#f58b8b'
 export const OUT_ICON = '#ec6a6a'
 
 /** The Cash in arrow: always green, whatever the theme (money coming in is good news). */
-const IN_ARROW = '#22c55e'
+export const IN_ARROW = '#22c55e'
 
 /** How strong the earlier months' bars are (the latest month is 1), so the eye goes to "now". */
 const PAST_OPACITY = 0.55

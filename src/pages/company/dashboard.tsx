@@ -24,7 +24,7 @@
 
 import dayjs from 'dayjs'
 import { DashboardLayout } from '../../components/layout/dashboardLayout'
-import { OUT_ICON, TrendChart } from '../../components/dashboard/trendChart'
+import { IN_ARROW, OUT_ICON, TrendChart } from '../../components/dashboard/trendChart'
 import { NoticeboardCard } from '../../components/dashboard/financeCalendar'
 import { OverdueCustomers } from '../../components/dashboard/overdueCustomers'
 import type { FooterStat } from '../../components/dashboard/statFooter'
@@ -159,7 +159,8 @@ export function Dashboard() {
                 label="Total Cash In"
                 value={formatTzs(totalIn)}
                 icon="banknote-arrow-down"
-                color="var(--app-brand)"
+                // always green, whatever the theme (money coming in is good news)
+                color={IN_ARROW}
                 hint={sixMonths}
               />
             )}
